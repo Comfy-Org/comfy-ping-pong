@@ -4,7 +4,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 import { shopCount } from '../landmarks/MarinerShops.js';
 import { postalBays } from '../landmarks/PostalHall.js';
 import { inletApron } from './BoulevardFrontage.js';
-import { forkPans, gutterPans, marinerVerge, poseyVerge } from './ChurchVerges.js';
+import { forkPans, gutterPans, marinerVerge, poseyVerge, sapling } from './ChurchVerges.js';
 import { driveSill, eastGutter } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
 
@@ -456,4 +456,61 @@ export function marinerWalk(avenues, surfaces, ring, drive, lot, pave, plates) {
   curb(east, 1);
   brick.shape([...upper, ...lower, ...east, [444, 309], [410, 306.74]]);
   marinerVerge(avenues, surfaces, arc, lot);
+}
+
+// The Fenchurch footway cuts across three parking aisles. Leave the
+// full width of each drive flush and run two files of scored concrete
+// through it. Turn the curb back on the planted strips at each mouth.
+export function fenchurchAisles(avenues, surfaces, walk, roads, pave, freemason) {
+  const { grass, landings } = avenues;
+  const { mass, paving, shadows } = surfaces;
+  const curb = courtCurb(avenues, surfaces);
+  // At Freemason the three service lanes stop in the grass behind
+  // the sidewalk. Wrap each gutter around its mapped end cap.
+  const lawn = [...freemason.slice(2, 7), [416.91, 211.79], [418.15, 212.31]];
+  for (const id of [1285433580, 1285433581, 1285433577]) {
+    const { pts, width } = roads.get(id);
+    const { point } = edgeFrame(pts.at(-1), pts.at(-2));
+    const radius = width / 2;
+    const nose = Array.from({ length: 9 }, (_, i) => {
+      const a = i * Math.PI / 8;
+      return point(-radius * Math.sin(a), -radius * Math.cos(a));
+    });
+    const left = point(2.8, -radius), right = point(2.8, radius);
+    curb([left, ...nose, right], 1);
+    lawn.push(left, right);
+  }
+  grass.shape([...lawn, [457, 303], [475, 305], [487, 188]]);
+
+  const outer = roads.get(1285433578), middle = roads.get(1285433579);
+  const lanes = [outer, middle, outer];
+  const frames = walk.slice(1).map((b, i) => edgeFrame(walk[i], b));
+  let start = frames[0].point(1.2);
+  for (const [i, lane] of lanes.entries()) {
+    const { point, length } = frames[i];
+    const next = frames[i + 1];
+    const half = lane.width / 2 + 0.51;
+    const a = point(length - half), b = next.point(half);
+    pave([start, a]);
+    const apron = edgeFrame(a, b);
+    landings.push({ at: apron.point, length: apron.length, width: 2.4, files: 2 });
+    start = b;
+  }
+  pave([start, walk.at(-1)]);
+
+  // Both noses of each lawn are chamfered. Drop the last stone at
+  // the walking line, including on the oblique outer aisle.
+  for (let i = 1; i < lanes.length; i++) {
+    const { point, length } = frames[i];
+    const l = lanes[i - 1].width / 2 + 0.44, r = length - lanes[i].width / 2 - 0.44;
+    for (const side of [-1, 1]) {
+      const at = (t, d) => point(t, side * d);
+      const edge = [at(l, 1.57), at(l, 2.81), at(l + 0.24, 3.32), at(l + 0.81, 3.56),
+        at(r - 0.81, 3.56), at(r - 0.24, 3.32), at(r, 2.81), at(r, 1.57)];
+      curb(edge, -side);
+      grass.shape([...edge, at(r, 1.12), at(l, 1.12)]);
+      const id = 13248289380 + 2 * i + (side > 0 ? 1 : 0);
+      sapling(avenues, mass, paving, shadows, at, id, length / 2 + side * 1.82, 2.27, 0.59, 0.67);
+    }
+  }
 }

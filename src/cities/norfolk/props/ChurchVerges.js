@@ -37,7 +37,7 @@ function valveBox(mass, at, t, d) {
 
 // The nursery stakes straddle the trunk along the street, leaving
 // the narrow side of the well clear of both the curb and the flags.
-function sapling(avenues, mass, paving, shadows, at, id, t, d, size, radius) {
+export function sapling(avenues, mass, paving, shadows, at, id, t, d, size, radius) {
   const ring = treeWell(avenues, paving, shadows, id, at(t, d), size, radius);
   paving.loft(ring(radius - 0.06), ring(radius * 0.59), 0.022, 0.039, FRONTAGE.masonry[2], { cap: true });
   const timber = (l, r, width, base, top, tone) => mass.block([
@@ -377,8 +377,8 @@ export function churchLink(avenues, mass, shadows, { id, pts, width }, westEnd, 
   walks.shape([...far, [535.37, 176.8], [532.4, 179.8], [525.62, 178.04], [525, 170.55]]);
 
   // Widen the turf as the two sidewalks diverge from the carriageway.
-  grass.shape([lower.end, lower.start, [522.1, 158.89], [502, 161.22]]);
-  grass.shape([upper.end, upper.start, [526.02, 177.88], [506.65, 180.68]]);
+  grass.shape([lower.stations[1](0), lower.start, [522.1, 158.89], [502, 161.22]]);
+  grass.shape([upper.stations[1](0), upper.start, [526.02, 177.88], [506.65, 180.68]]);
 }
 
 // On the opposite bank the drive diverges from the sidewalk. Turn its
@@ -599,4 +599,22 @@ export function marinerVerge(avenues, { mass, paving, shadows }, arc, lot) {
   plant([439, 315], [436, 332], 4076022483, [[0.8, 0, 0.61], [13.35, 0, 0.67]]);
   plant(lot[8], lot[9], 4076022490, [[2.6, 3, 0.72], [15.6, 3.2, 0.88], [24.8, 3.4, 0.76]]);
   plant(lot[9], lot[10], 4076022493, [[9.8, 3.35, 0.89], [21.5, 3.49, 0.74]]);
+}
+
+// East Freemason bends away from the sidewalk. Follow the changing
+// width of the lawn, keeping each tree back from the curb.
+export function fenchurchVerge(avenues, { mass, paving, shadows }, stations, walk, fen) {
+  const { grass } = avenues;
+  grass.shape([...stations.slice(1).map(at => at(0.28)), ...walk.slice(1, 7).reverse()]);
+  for (const [i, [leg, t]] of [[1, 6], [2, 12], [3, 13], [4, 8], [4, 21], [5, 13]].entries()) {
+    const { point } = edgeFrame(walk[leg], walk[leg + 1]);
+    sapling(avenues, mass, paving, shadows, point, 13248307010 + i, t, -3.42, 0.71, 0.78);
+  }
+  // The open bank follows Fenchurch up to the Mariner approach.
+  grass.shape([walk[2], walk[1], [504.45, 182.53], [503.54, 184.13],
+    [498.52, 240.9], [490.31, 285.61], [488.26, 287.54], [478.41, 286.6]]);
+  const bank = edgeFrame(fen.pts[0], fen.pts[1]);
+  for (const [i, t] of [5, 21, 38, 55, 74, 87].entries()) {
+    treeWell(avenues, paving, shadows, 206023900 + i, bank.point(t + 4, fen.width / 2 + 4.6), 0.89, 0.92);
+  }
 }
