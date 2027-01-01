@@ -9,7 +9,7 @@ import { banks, panels } from './WalkRuns.js';
 
 // A short slatted seat on iron frames. The arms, back and feet are
 // all on the tree side of the brick header, facing the carriageway.
-function seat(mass, point, x, depth) {
+export function seat(mass, point, x, depth) {
   const strip = (l, r, a, b) => [point(x + l, depth + b), point(x + r, depth + b),
     point(x + r, depth + a), point(x + l, depth + a)];
   const bar = (l, r, a, b, base, top, tone) => {

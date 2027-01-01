@@ -15,7 +15,7 @@ import { yarmouthAisle } from './YarmouthAisle.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
 import { belmontReturn, yorkWalk } from './YorkWalk.js';
 import {
-  dukeBute, dukeDrives, dukeWalk, dukeYork, farragutWalk, hallApproach, hallLantern, warning, yorkApproach,
+  dukeBute, dukeDrives, dukeWalk, dukeYork, farragutWalk, hallApproach, hallLantern, seat, warning, yorkApproach,
 } from './DukeWalk.js';
 import { banks, panels } from './WalkRuns.js';
 
@@ -284,7 +284,10 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   dukeCourts({ mass, borders, clay, gardens, paving, tables, trees, landings }, duke, alley, south, {
     court: courtWall, corner: footprint(407401989), block: footprint(407401977), end: footprint(407401901),
   });
-  collegeLandings({ mass, borders, landings, clay, paving }, paths.get(392769220));
+  const dukeEnd = borders.at(-1).stations.at(-1);
+  const collegeRamp = collegeLandings({ mass, borders, landings, clay, paving }, paths.get(392769220), dukeEnd);
+  collegeWalk({ mass, borders, clay, gardens, trees, paving }, collegeRamp,
+    paths.get(1317014268), road(1114824587), footprint(407401901));
   freemasonLandings({ mass, borders, landings, clay, paving }, paths.get(392769140), duke);
   terracePaths({ clay, gardens, paving, trees }, terraceWalk, front, edgeFrame(...terrace), freemason.width / 2);
 
@@ -812,7 +815,7 @@ function freemasonLandings({ mass, borders, landings, clay, paving }, { id, pts,
   }
 }
 
-function collegeLandings({ mass, borders, landings, clay, paving }, { id, width }) {
+function collegeLandings({ mass, borders, landings, clay, paving }, { id, width }, dukeEnd) {
   const ramps = landings.filter(r => r.crossing === id);
   for (let i = 0; i < ramps.length; i += 2) {
     pairedRamps(paving, ramps.at(i - 1), ramps[i]);
@@ -823,8 +826,68 @@ function collegeLandings({ mass, borders, landings, clay, paving }, { id, width 
   const toe = south.at(south.length, width / 2);
   const turn = paving.returnGutter(lip, [-409.98, 425.16], toe);
   banks(mass, borders, turn, 0, [-1], false);
-  clay.shape([[-413.69, 417.06], [-409.66, 416.86], east.at(east.length, width / 2),
-    ...turn, south.at(south.length, -width / 2), [-414.43, 419.12]]);
+  // Continue the channel from the last Duke stone at walking grade.
+  const apron = { width: 0, stations: [dukeEnd, d => east.at(east.length - d, width / 2)] };
+  paving.gutter(apron);
+  paving.trim.curbBorder(apron);
+  clay.shape([[-413.69, 417.06], dukeEnd(0), apron.stations[1](0),
+    ...turn, south.at(south.length, -width / 2), south.at(0, -width / 2)]);
+  return south;
+}
+
+// College Place diverges from the storefronts west of Duke. Keep the
+// brick walk on the mapped line and give the extra width to the verge.
+// End the last course just beyond the block, inside the survey circle.
+function collegeWalk({ mass, borders, clay, gardens, trees, paving }, ramp, walk, street, front) {
+  const axis = [walk.pts[3], walk.pts[2]], half = walk.width / 2;
+  const { point: p } = edgeFrame(...axis);
+  const road = edgeFrame(street.pts[5], street.pts[6]);
+  const curb = t => road.point(t, -street.width / 2);
+  const depth = walkReach([curb(0), curb(1)])(p, 0);
+  const [x, z] = axis[0], [u, v] = p(1);
+  const station = ([a, b]) => (a - x) * (u - x) + (b - z) * (v - z);
+  const end = station(front[14]) + 0.54;
+  const heel = ramp.at(0, -ramp.width / 2), lip = ramp.at(ramp.length, -ramp.width / 2);
+  const start = walkReach([heel, lip])((d, t) => p(t, d), 0);
+  const join = p(4, depth(4)), tail = p(end, depth(end));
+  clay.shape([...front.slice(9, 15), p(end, -2.2), tail, join, lip, heel]);
+
+  // Follow the skewed landing edge all the way across both headers.
+  // Break the straight courses at the two returns of the projecting bay.
+  let from = start;
+  for (const t of [station(front[11]) - 0.16, station(front[12]) - 0.16, end - 0.32]) {
+    for (const side of [-1, 1]) {
+      const offset = d => side * (half - 0.22 + d);
+      paving.trim.curbBorder({ width: 0, stations: [
+        d => p(from(offset(d)), offset(d)), d => p(t, offset(d)),
+      ] });
+    }
+    paving.sill(p(t, half), p(t, -half));
+    from = () => t + 0.32;
+  }
+  for (const i of [9, 11, 13]) paving.sill(front[i], front[i + 1]);
+
+  // The ramp lip is slightly back from the road tangent. Ease the
+  // first stones into line before the first grate and tree opening.
+  banks(mass, borders, [lip, join, tail], 0, [-1]);
+  paving.gutter(borders.at(-1), { frameInlets: true, fitEnds: true });
+  const verge = (t, d) => p(t, depth(t) - d);
+  for (const [i, t] of [8.1, 19.2, 31.8].entries()) {
+    gardens.treeStrip(verge, t, s => depth(s) - half - 0.24);
+    trees.push({ id: 13170142680 + i, at: verge(t, 1.48), size: 0.84, clearance: 4.4, spreading: true });
+  }
+  for (const t of [4, 26.9]) {
+    const at = (s, d) => p(t + s - 0.34, depth(t) - 0.98 + d);
+    paving.trim.landing({ at, length: 0.68, width: 0.68, files: 1 });
+    hallLantern(mass, at(0.34, 0));
+  }
+
+  // The bench looks in towards the walk. Keep its pad, back and
+  // the two low planting beds on the street side of the brick header.
+  gardens.bed(verge(10.58, 1.36), verge(15.4, 1.36));
+  gardens.bed(verge(27.85, 1.36), verge(30, 1.36));
+  paving.trim.landing({ at: (t, d) => p(22.58 + t, 3.15 + d), length: 3.26, width: 2.16 });
+  seat(mass, p, 24.06, 3.42);
 }
 
 // The short zebra at the park drive stops inside the asphalt on both
