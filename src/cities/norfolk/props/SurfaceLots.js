@@ -10,6 +10,7 @@ import { lotFittings, courtIsland, plantedIsland, stopBase, lampCrown } from './
 // The Market Street court keeps its own approach and original bays.
 const marketCourt = 1195338300;
 const brambletonLot = 400696237;
+const festivalLot = 407837888;
 
 // Local rectangles run along the rank, then across it into the bay.
 function rect(at, w, d, t = 0, v = 0) {
@@ -211,9 +212,9 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
 
   function shoulder(id, at) {
     const [x, z] = at(0, 0), [a, b] = at(1, 0);
-    // The rounded court is paved with the street asphalt. Its paint
-    // belongs over that layer, not under the road with the other bays.
-    const street = id === 407837883;
+    // These courts share the street asphalt. Lay their markings
+    // over that layer along with the existing bay dividers.
+    const street = id === 407837883 || id === festivalLot;
     const loading = id === 407836630;
     const paint = street ? avenues.white : avenues.stalls;
     const stripe = (t, d, u, v) => paint.ribbon([at(t, d), at(u, v)], 0.1, false);
@@ -521,6 +522,63 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
     }
   }
   yorkCourt();
+
+  // Match the twelve spaces in BankStreet.rearLane. The drive
+  // overlaps their open ends, so keep the full aisle free of cars.
+  function festivalCourt() {
+    const [nw, ne] = areas.find(a => a.id === festivalLot).ring;
+    const { point, length } = edgeFrame(nw, ne);
+    const count = 12, pitch = 2.78, margin = (length - count * pitch) / 2;
+    const at = (t, d) => point(margin + t, -d);
+    // The mapped edge is the toe of the sidewalk curb. Bring the
+    // pans up to it, centring an inlet in every third space.
+    const row = shoulder(festivalLot, (t, d) => at(t, d - 0.19));
+    for (let j = 0; j < count; j += 3) row.gutter(j * pitch, (j + 3) * pitch, false, 0.014);
+    row.stripe(0, 0.72, count * pitch, 0.72);
+    for (let j = 0; j < count; j++) {
+      const t = (j + 0.5) * pitch;
+      stops.push(row.site(t, 3.09));
+      // Street asphalt covers the usual bay texture. Feather the
+      // wheel tracks out before the lane, on the contact shade layer.
+      const drift = 0.14 * Math.sin(j * 2.67);
+      for (const side of [-1, 1]) {
+        const u = t + side * 0.77;
+        const track = (w, start, end) => [at(u - w, start), at(u + w, start),
+          at(u + drift + w, end), at(u + drift - w, end)];
+        shadows.patch(0, STREET, 0, 0, [[track(0.065, 1.32, 2.12), 0.085 + 0.035 * Math.cos(j)],
+          [track(0.33, 0.97, 3.38), 0]]);
+      }
+    }
+
+    // The shoulders are too short for a full island. Wrap a low
+    // bed around each end of the rank, against the sidewalk curb.
+    for (const end of [0, count * pitch]) {
+      const x = end + (end ? 1 : -1) * margin / 2;
+      const radius = margin / 2 - 0.33, tangent = 1.93;
+      const arc = Array.from({ length: 13 }, (_, j) => {
+        const a = j * Math.PI / 12;
+        return d => at(x + (radius - d) * Math.cos(a), tangent + (radius - d) * Math.sin(a));
+      });
+      const stations = back => [d => at(x + radius - d, back), ...arc, d => at(x - radius + d, back)];
+      sidewalkCurb(mass, stations(0.018), 0.18, false, false);
+      const rim = (d, back = 0.018) => stations(back).map(p => p(d));
+      mass.block(rim(0.165), { top: 0.037, tone: tone.bronze, roof: tone.bronze, edges: false });
+      shadows.patch(0, STREET, 0, 0, [[rim(0.16, 0.21), 0.46], [rim(0, 0.075), 0.34], [rim(-0.19), 0]]);
+      // Trace the open nose with a narrow painted return, short
+      // of the service lane and the arrows on the west approach.
+      const inner = rim(-0.09, 0.52), outer = rim(-0.185, 0.52);
+      for (let i = 1; i < inner.length; i++) {
+        avenues.white.shape([outer[i - 1], outer[i], inner[i], inner[i - 1]]);
+      }
+      for (const [u, d] of [[-0.39, 0.7], [0.39, 0.82], [-0.38, 1.56], [0.39, 1.67], [0, 2.29]]) {
+        const [a, b] = at(x + u, d);
+        const h = 0.29 + 0.085 * Math.sin(a * 4.7);
+        shrubs.add(new IcosahedronGeometry(1, 1).scale(0.52, h, 0.51), a, STREET + 0.037 + h * 0.78, b, a);
+        shadows.disc(a, STREET + 0.037, b, 0.32, 0.35, 0.55);
+      }
+    }
+  }
+  festivalCourt();
 
   // Keep the gap opposite the cross drive open. Short planting islands
   // replace full-height trees next to the walls and at the turning ends.
