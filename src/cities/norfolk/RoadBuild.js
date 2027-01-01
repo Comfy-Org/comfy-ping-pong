@@ -114,10 +114,12 @@ export async function installRoads(street, mass, shadows, districts) {
   greenStreets(avenues, kerbs, roadway, mass, turf);
   bankStreet(plan, avenues, kerbs, roadway, mass, { turf, shrubs, shadows, street: STREET });
   terraceLawns(plan.buildings, avenues);
-  const transit = await chunks.preloadId('transit-boarding', { avenues, roadway, kerbs, shrubs });
-  const seats = await chunks.preloadId('benches-green', { avenues, paving: paths });
+  const [transit, seats, platform] = await chunks.preloadLayers([
+    ['transit-boarding', { avenues, roadway, kerbs, shrubs }],
+    ['benches-green', { avenues, paving: paths }],
+    ['monticello-platform', { avenues, tracks, kerbs, roadway, shrubs }],
+  ]);
   colliders.push(...seats.colliders);
-  const platform = await chunks.preloadId('monticello-platform', { avenues, tracks, kerbs, roadway, shrubs });
   await chunks.preloadLayers([
     ['monticello-track', platform.track],
     ['monticello-overhead', platform.overhead],
@@ -171,13 +173,13 @@ export async function installRoads(street, mass, shadows, districts) {
   stationPlanting(shrubs, shadows);
   poseyCourts(plan, avenues, kerbs, roadway, mass, turf, shrubs, shadows, STREET);
   const { early, late } = splitLanePaint(chunks, avenues);
-  await chunks.preloadLayers([
+  const [, , asphalt] = await chunks.preloadLayers([
     ['scope-verge', turf],
     ['street-planting', shrubs],
     ['street-asphalt', { kerbs, roadway, ...early }],
   ]);
   // Paint the boarding lanes just above the asphalt, below its markings.
-  transit.group.renderOrder = chunks.get('street-asphalt').group.renderOrder + .5;
+  transit.group.renderOrder = asphalt.group.renderOrder + .5;
   // The sloping divider and boarding stripes stay above their slabs.
   await chunks.preloadLayers([
     ['scope-garage-ramp', ramp.slab],

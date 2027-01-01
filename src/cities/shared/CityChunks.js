@@ -311,18 +311,18 @@ export class StagedCityChunks {
 
   /**
    * Install [id, input] pairs in paint order, which can differ from the
-   * manifest. Keep temporary surfaces local to this stage of the build.
+   * manifest. Return one result per input in that same order, including
+   * repeated IDs and previously installed layers. Only the first build
+   * consumes its layout input.
    */
   async preloadLayers(layers) {
     const wanted = [], inputs = [];
     for (const [id, input] of layers) {
-      const c = this._requireChunk(id);
-      if (!c.result) {
-        wanted.push(c);
-        inputs.push(input);
-      }
+      wanted.push(this._requireChunk(id));
+      inputs.push(input);
     }
     await this._prepare(wanted, inputs);
+    return wanted.map(c => c.result);
   }
 
   // Resolve all downloads before mutating shared batches, then install in order.
@@ -609,6 +609,7 @@ function distance(b, x, z) {
 }
 
 function request(c) {
+  if (c.result) return;
   const source = c.source ?? c;
   return source.request ??= Promise.resolve().then(() => source.load()).catch(error => {
     source.request = null;
