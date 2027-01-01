@@ -126,7 +126,7 @@ function fountain(group, x, z, w, d, trim, courses, dark) {
   // Keep the nozzle triangles first in the shared granite draw, ahead
   // of the basin courses, flag mounts and seat walls.
   dark.list.unshift(...nozzles.list);
-  const water = streams.mesh(poolPlume(), 'Fountain jets');
+  const water = streams.mesh(poolPlume(), 'Fountain jets', { keepIndex: true });
   water.castShadow = false;
   const churn = froth.mesh(aeration(), 'White water');
   churn.castShadow = false;
