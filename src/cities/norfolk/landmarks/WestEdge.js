@@ -22,7 +22,7 @@ import {
 } from './WestCivic.js';
 import { studioRoof } from './StudioRoof.js';
 import { studioSpan, studioTerrace } from './StudioTerrace.js';
-import { buteFlats, buteRow, deckFront, westUpper, westWall, yorkWorkshop } from './WestFront.js';
+import { buteFlats, buteRow, deckFront, laneShop, westUpper, westWall, yorkWorkshop } from './WestFront.js';
 import { buteHouseBay, terraceCuts, terraceDormer, terraceWalls } from './WestHouses.js';
 
 const { masonry, brick, slate, roofs, precast, lintel, wilsonSage, bronze } = FRONTAGE;
@@ -234,6 +234,10 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
   const { holes, id } = b;
   const [entrance, height, tone, foot = tone] = finish;
   const top = height ?? b.top;
+  if (id === 407401934 || id === 407403262) {
+    laneShop(mass, bricks, glass, decks, b.ring, { entrance, top, tone, york: id === 407401934 });
+    return true;
+  }
   const hip = houses.get(id);
   const base = foot === tone ? 0 : top / Math.max(2, Math.round(top / 3.65));
   const deck = id === 407401924;

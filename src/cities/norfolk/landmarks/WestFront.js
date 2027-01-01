@@ -1,7 +1,7 @@
 import { FRONTAGE, leafTints } from '../materials.js';
 import { doors } from './NorthTrim.js';
-import { rainLeader } from './FreemasonJoinery.js';
-import { roofLight } from './Tazewell.js';
+import { dentils, flatArch, rainLeader } from './FreemasonJoinery.js';
+import { courtRoof, roofLight } from './Tazewell.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, canopy, face, lights, sash, windowBay } from './StreetFront.js';
 import { brickHead, crownBrackets, mansardDormer, mansardSeams, yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
@@ -650,6 +650,123 @@ function studio(mass, glass, f, i, w) {
   }
 }
 
+function recessedBrick(mass, bricks, tone) {
+  // Return the brick into each opening. Fill back to the recessed
+  // plane above the lintel and below the stone without covering glass.
+  return function wall(f, base, top, openings, depth) {
+    const { length, band, point } = f;
+    const back = face(mass, point(0, -depth), point(length, -depth));
+    const cuts = [point(0)];
+    function bond(l, r, y, h) {
+      brickFace(bricks, point(l), point(r), h, tone, y, { offset: length - r, rise: y });
+    }
+    let start = 0;
+    for (const [l, r, sill, head] of openings) {
+      bond(start, l, base, top);
+      const left = point(l), right = point(r), p = back.point(l), q = back.point(r);
+      cuts.push(left, p, q, right);
+      for (const [u, v] of [[left, p], [q, right]]) {
+        brickFace(bricks, u, v, head, tone, sill, { rise: sill });
+      }
+      if (sill > base) {
+        band(l, r, base, sill - 0.115, 0, tone, -depth);
+        bond(l, r, base, sill - 0.115);
+        band(l - 0.084, r + 0.084, sill - 0.115, sill, 0.107, precast, -depth);
+      }
+      if (top > head) {
+        band(l, r, head, top, 0, tone, -depth);
+        bond(l, r, head, top);
+      }
+      start = r;
+    }
+    bond(start, length, base, top);
+    return { cuts, back };
+  };
+}
+
+// Two low shopfronts on the west walks. The openings and roof fittings
+// are estimates. Keep the existing wall heights and door axes, especially
+// the offset stone landing in mewsPassage and the tight rear bend on York.
+export function laneShop(mass, bricks, glass, decks, ring, { entrance, top, tone, york }) {
+  const street = face(mass, ring[entrance], ring[entrance + 1]);
+  const { length: w, band } = street;
+  const wall = recessedBrick(mass, bricks, tone);
+  const x = w * (york ? 0.5 : 0.75), head = york ? 3.18 : 2.82;
+  const door = [x - 1.77, x + 1.77, 0, head];
+  const bays = [[0.52, york ? door[0] - 0.59 : w / 2 - 0.34, 0.54, head], door];
+  if (york) bays.push([door[1] + 0.59, w - 0.52, 0.54, head]);
+  const depth = york ? 0.62 : 0.44;
+  const { cuts, back } = wall(street, 0, top, bays, depth);
+  entry(glass, back, x, 3.39, head, bronze);
+  band(door[0], door[1], 0, 0.027, 0.13, precast, -depth);
+  for (const u of [door[0], door[1]]) {
+    band(u - 0.092, u + 0.092, 0, head, 0.088, lintel, -depth);
+    band(u - 0.13, u + 0.13, 0, 0.36, 0.119, cornice);
+  }
+  function display(frame, [l, r, sill, h], seed) {
+    lights(glass, frame, l, r, sill, h, Math.round(r - l), slate, seed);
+    shopLight(frame, (l + r) / 2, r - l, sill, h, true, { panels: false });
+  }
+  for (const [j, bay] of bays.entries()) {
+    if (bay === door) continue;
+    display(back, bay, j);
+    const [l, r] = bay;
+    if (york) {
+      canopy(mass, street, l - 0.12, r + 0.12, 2.87, 3.48, 1.07, patina);
+      band(l - 0.12, r + 0.12, 2.71, 2.75, 1.08, lintel, 1.03);
+    } else band(l - 0.12, r + 0.12, head, head + 0.17, 0.09, precast);
+  }
+
+  // High lights around the garden, with solid brick on the short
+  // returns of the Mews dogleg. Stop the side coping behind the front.
+  const outline = [], cap = top + (york ? 0.48 : 0.32);
+  around(mass, ring, (f, i) => {
+    if (i === entrance) {
+      outline.push(...cuts);
+      return;
+    }
+    const n = Math.floor(f.length / 3), pitch = f.length / (n || 1);
+    const width = Math.min(2.79, pitch - 0.7);
+    const openings = Array.from({ length: n }, (_, j) => {
+      const middle = pitch * (j + 0.5);
+      return [middle - width / 2, middle + width / 2, york ? 1.22 : 1.49, head];
+    });
+    const side = wall(f, 0, top, openings, 0.29);
+    outline.push(...side.cuts);
+    for (const [j, bay] of openings.entries()) {
+      display(side.back, bay, i + j);
+      f.band(bay[0] - 0.12, bay[1] + 0.12, head, head + 0.17, 0.075, brown);
+    }
+    f.band(0, f.length, top, top + 0.19, 0, tone, -0.24);
+    f.band(i === entrance + 1 ? 0.29 : -0.04, f.length + (i === entrance - 1 ? -0.29 : 0.04),
+      top + 0.19, top + 0.27, 0.058, precast, -0.3);
+  });
+  mass.block(outline, { top, tone, roof: FRONTAGE.roofs[1], edges: false });
+  roofSheets(decks, ring, top + 0.024, entrance);
+  band(0, w, top, cap, 0, tone, -0.3);
+  brickFace(bricks, street.point(0), street.point(w), cap, tone, top, { rise: top });
+  if (york) {
+    // Raised centre between the two awnings. Leave the brick field bare.
+    flatArch(mass, street, x, head, 1.82, 0.16);
+    dentils(street, 0.09, w - 0.09, top - 0.18, 0.215);
+    band(-0.06, w + 0.06, top - 0.05, top + 0.082, 0.31, lintel);
+    const l = x - 2.11, r = x + 2.11;
+    band(l, r, cap, cap + 0.47, 0, tone, -0.3);
+    brickFace(bricks, street.point(l), street.point(r), cap + 0.47, tone, cap, { rise: cap });
+    band(l - 0.08, r + 0.08, cap + 0.47, cap + 0.59, 0.14, precast, -0.39);
+    for (const [a, b] of [[-0.06, l], [r, w + 0.06]]) {
+      band(a, b, cap, cap + 0.11, 0.12, precast, -0.37);
+    }
+    for (const u of [w / 4, 3 * w / 4]) roofLight(mass, street, u, top + 0.024);
+  } else {
+    band(x - 2.04, x + 2.04, head, head + 0.1, 0.89, slate, -depth);
+    band(x - 2.07, x + 2.07, head + 0.1, head + 0.16, 0.93, silver);
+    band(0, w, top - 0.16, top - 0.05, 0.102, brown);
+    band(-0.05, w + 0.05, cap, cap + 0.09, 0.124, precast, -0.36);
+    courtRoof(mass, bricks, street, top + 0.024, x);
+  }
+}
+
 // York Street beside the deck. Retain the two storeys at the street
 // and step down to high workshop lights along the parking aisle. The
 // split is estimated. Both halves follow the taper of the mapped walls.
@@ -662,37 +779,7 @@ export function yorkWorkshop(mass, bricks, glass, decks, ring) {
   const street = face(mass, a, b), w = street.length;
   const red = masonry[0], head = 3.28, low = 4.32, high = 7.18;
 
-  // Return the brick into each opening. Fill back to the recessed
-  // plane above the lintel and below the stone without covering glass.
-  function wall(f, base, top, openings, depth) {
-    const { length, band, point } = f;
-    const back = face(mass, point(0, -depth), point(length, -depth));
-    const cuts = [point(0)];
-    function bond(l, r, y, h) {
-      brickFace(bricks, point(l), point(r), h, red, y, { offset: length - r, rise: y });
-    }
-    let start = 0;
-    for (const [l, r, sill, head] of openings) {
-      bond(start, l, base, top);
-      const left = point(l), right = point(r), p = back.point(l), q = back.point(r);
-      cuts.push(left, p, q, right);
-      for (const [u, v] of [[left, p], [q, right]]) {
-        brickFace(bricks, u, v, head, red, sill, { rise: sill });
-      }
-      if (sill > base) {
-        band(l, r, base, sill - 0.115, 0, red, -depth);
-        bond(l, r, base, sill - 0.115);
-        band(l - 0.084, r + 0.084, sill - 0.115, sill, 0.107, precast, -depth);
-      }
-      if (top > head) {
-        band(l, r, head, top, 0, red, -depth);
-        bond(l, r, head, top);
-      }
-      start = r;
-    }
-    bond(start, length, base, top);
-    return { cuts, back };
-  }
+  const wall = recessedBrick(mass, bricks, red);
 
   // An offset stone portal beside a single wide steel display. The
   // grille and the splayed stone approach sit flush with the brick walk.
