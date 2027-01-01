@@ -1,5 +1,5 @@
 import timetable from './bus-schedule.json?city-timetable' with { type: 'json' };
-import { unpackTimetable } from '../shared/Timetable.js';
+import { tripWindows, unpackTimetable } from '../shared/Timetable.js';
 import { serviceDays } from './BusClock.js';
 import { busRoute, projectBus } from './BusRoute.js';
 
@@ -8,7 +8,7 @@ const dwell = 12;
 
 // Only trips in the current service window need a lane. Run rows contain
 // service, pattern, then the arrival/departure pair for each timing point.
-function active(data, snapshot, now) {
+function active(data, candidates, snapshot, now) {
   const days = serviceDays(now);
   const calendar = data.services.map(s => days.filter(d =>
     s.exceptions[d.date] ?? (+d.date >= s.start && +d.date <= s.end && s.days[d.weekday])));
@@ -18,7 +18,7 @@ function active(data, snapshot, now) {
   }
   const closures = fresh(now, snapshot?.time, 180) ? snapshot.closures ?? [] : [];
   const runs = [];
-  for (const [id, row] of Object.entries(data.trips)) {
+  for (const [id, row] of candidates(days, fixes, snapshot?.trips)) {
     const pattern = data.patterns[row[1]], { calls, dir, route } = pattern;
     const change = snapshot?.trips?.[id];
     const fix = fixes.get(id);
@@ -72,12 +72,14 @@ function scheduled(timed, t) {
 
 export function busService(initial = timetable) {
   let data = unpackTimetable(initial), snapshot, second, runs;
+  let candidates = tripWindows(data.trips, dwell);
   const routes = new Map(), last = new Map();
   function receive(live, replacement) {
     if (!Array.isArray(live?.vehicles)) return;
     if (live.version && live.version !== data.version) {
       if (replacement?.version !== live.version || !replacement?.patterns?.length || !replacement.trips) return;
       data = replacement;
+      candidates = tripWindows(data.trips, dwell);
       routes.clear();
       last.clear();
     }
@@ -88,7 +90,7 @@ export function busService(initial = timetable) {
   function sample(now) {
     if (second !== Math.floor(now)) {
       second = Math.floor(now);
-      runs = active(data, snapshot, second);
+      runs = active(data, candidates, snapshot, second);
       for (const [id, v] of last) if (!fresh(now, v.time, 75)) last.delete(id);
     }
     const result = [];

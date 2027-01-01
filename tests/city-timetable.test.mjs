@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
-import { cityTimetables, unpackTimetable } from '../src/cities/shared/Timetable.js';
+import { cityTimetables, tripWindows, unpackTimetable } from '../src/cities/shared/Timetable.js';
 import schedule from '../src/cities/norfolk/bus-schedule.json' with { type: 'json' };
 
 const size = text => gzipSync(text).length;
@@ -35,6 +35,44 @@ test('trip columns retain opaque IDs, overnight times, dwell and out-of-order st
   const decoded = unpackTimetable(packed);
   assert.deepEqual(Object.entries(decoded.trips), Object.entries(trips));
   assert.notEqual(decoded.trips[1], decoded.trips[7]);
+});
+
+test('whole-minute columns preserve overnight and negative start steps, falling back for a single second', () => {
+  const trips = {};
+  for (let i = 0; i < 100; i++) {
+    const start = i % 2 ? 60 : 90000;
+    trips[i] = [0, 0, start, start, start + 60, start + 120];
+  }
+  for (const unit of [60, 1]) {
+    if (unit === 1) trips[0][3]++;
+    const packed = JSON.parse(plugin.transform(JSON.stringify({ trips }), file));
+    assert.equal(packed.trips[6] ?? 1, unit);
+    assert.deepEqual(unpackTimetable(packed).trips, trips);
+  }
+});
+
+test('trip windows pad both ends, union service days and preserve feed order for live exceptions', () => {
+  const trips = {
+    delayed: [0, 0, 3600, 3700],
+    today: [0, 0, 301, 590],
+    other: [0, 0, 1500, 1600],
+    overnight: [0, 0, 86700, 86800],
+    tracked: [0, 0, 7200, 7300],
+  };
+  const select = tripWindows(trips, 12);
+  const days = [{ seconds: 299 }, { seconds: 86699 }];
+  const fixes = new Map([['tracked', {}], ['today', {}], ['unknown', {}]]);
+  assert.deepEqual(select(days, fixes, { delayed: {}, tracked: {}, missing: {} }).map(([id]) => id),
+    ['delayed', 'today', 'overnight', 'tracked']);
+  assert.deepEqual(select([{ seconds: 600 }], new Map()), [['today', trips.today]]);
+  assert.deepEqual(select([{ seconds: 900 }], new Map()), []);
+  assert.deepEqual(select(days, new Map()).map(([id]) => id), ['today', 'overnight']);
+});
+
+test('long trips remain candidates without indexing every intervening bucket', () => {
+  const trips = { long: [0, 0, 0, 172800], short: [0, 0, 10, 20] };
+  const select = tripWindows(trips, 12);
+  assert.deepEqual(select([{ seconds: 90000 }], new Map()), [['long', trips.long]]);
 });
 
 test('routes share exact positions while retaining separate distances across clipped parts and loops', () => {
