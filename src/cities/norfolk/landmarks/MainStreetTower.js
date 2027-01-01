@@ -46,24 +46,27 @@ function curtain(glass, f, base, shoulder, head, tint, floors = 12, recessed = f
   const { point, length: w, band, panel } = f;
   const panes = Math.max(1, Math.round(w / 1.54));
   const rise = (shoulder - base) / floors;
-  // Split the reflection at the opaque spandrels. Run one strip
-  // across each fold behind the projecting vertical glazing bars.
-  const frame = recessed ? t.tires : t.windows[1];
+  // Carry the reflection up each stack of panes. Adjacent stacks
+  // pick up slightly different sky tones, with the slot kept in shade.
+  const frame = recessed ? t.tires : t.slate;
   const a = point(0), b = point(w);
   const pitch = w / panes;
+  const skyline = [tint, t.officeGlass[2], tint, t.sky, tint, t.officeGlass[1]];
+  const low = recessed ? t.tires : floors === 1 ? t.officeGlass[1] : t.windows[2];
+  for (let j = 0; j < panes; j++) {
+    const high = recessed ? t.glass : skyline[j % skyline.length];
+    glass.panel(point(j * pitch), point((j + 1) * pitch), base, shoulder, low, 0.047, high);
+  }
   for (let k = 0; k < floors; k++) {
     const y = base + k * rise;
-    const low = recessed ? t.tires : k < 4 ? t.glass : t.officeGlass[0];
-    const high = recessed ? t.glass : k < 4 ? t.lancet : tint;
-    glass.panel(a, b, y + 0.055, y + 1.04, recessed ? t.tires : t.lancet, 0.031, low);
-    glass.panel(a, b, y + 1.11, y + rise - 0.045, low, 0.047, high);
-    panel(0, w, y, y + 0.092, frame, 0.075);
-    panel(0, w, y + 1.035, y + 1.115, frame, 0.078);
+    panel(0, w, y, y + 0.112, t.tires, 0.092);
+    panel(0, w, y + 1.035, y + 1.115, frame, 0.09);
   }
   if (head > shoulder) glass.panel(a, b, shoulder, head, t.lancet, 0.047, tint);
   for (let j = 1; j < panes; j++) {
     const x = j * pitch;
     band(x - 0.045, x + 0.045, base, head, 0.102, frame);
+    if (!recessed) panel(x - 0.032, x + 0.024, base, head, t.windows[3], 0.114, t.silver);
   }
   if (recessed) return;
   // Bright arrises on the sawtooth bays and a doubled head rail on
@@ -100,20 +103,27 @@ function portal(mass, glass, f) {
 function stoneBase(mass, glass, ring, base, high, cx, cz) {
   const inset = ring.map(([x, z]) => [cx + (x - cx) * 0.974, cz + (z - cz) * 0.974]);
   const sill = base + 0.36, lintel = high - 1.65;
-  mass.block(ring, { base: base - 0.56, top: sill, tone: t.hotelGlass[0], soffit: true, edges: false });
+  mass.block(ring, { base: base - 0.56, top: sill, tone: t.tires, soffit: true, edges: false });
   mass.block(inset, { base: sill, top: lintel, tone: t.tires, edges: false });
-  mass.block(ring, { base: lintel, top: high, tone: t.hotelGlass[0], soffit: true, edges: false });
+  mass.block(ring, { base: lintel, top: high, tone: t.tires, soffit: true, edges: false });
   around(mass, inset, (f, i) => {
-    lights(glass, f, 0, f.length, sill, lintel, Math.ceil(f.length / 2.42), t.bronze, i);
-    const wall = face(mass, ring[i], ring[(i + 1) % ring.length]);
-    const { band, panel, length: w } = wall;
-    band(0, w, sill - 0.14, sill, 0.09, t.bronze);
-    band(0, w, high - 0.23, high, 0.1, t.tires);
+    const { band, panel, length: w } = face(mass, ring[i], ring[(i + 1) % ring.length]);
     const n = Math.ceil(w / 2.42);
+    // Deep granite returns divide pairs of mezzanine lights. Carry the
+    // polished slab joints down through the sill over the colonnade.
+    lights(glass, f, 0, f.length, sill, lintel, n, t.tires, i);
+    band(0, w, sill - 0.12, sill, 0.09, t.slate);
+    band(0, w, high - 0.21, high, 0.1, t.tires);
+    panel(0, w, high - 0.12, high - 0.06, t.silver, 0.115);
     for (let j = 0; j < n; j++) {
       const l = w * j / n, r = w * (j + 1) / n;
-      panel(l + 0.016, r - 0.016, lintel, high - 0.23, t.hotelGlass[1], 0.032, t.hotelGlass[0]);
-      if (j % 2 === 0) band(l, l + 0.32, sill, lintel, 0.01, t.hotelGlass[0], -0.87);
+      panel(l + 0.018, r - 0.018, base - 0.53, sill - 0.12, t.tires, 0.032, t.paint[6]);
+      panel(l + 0.018, r - 0.018, lintel, high - 0.21, t.paint[6], 0.032, t.slate);
+      if (j % 2 === 0) {
+        const end = Math.min(l + 0.56, r);
+        band(l, end, sill, lintel, 0.01, t.tires, -0.87);
+        panel(l + 0.018, end - 0.018, sill, lintel, t.slate, 0.032, t.paint[6]);
+      }
     }
   });
 }
@@ -165,6 +175,36 @@ function towerCrown(mass, decks, rear, shoulder, top) {
   }
 }
 
+// The two long elevations either side of the clipped corner have a
+// recessed slot below the last floor and a second setback above it.
+// Use the same shoulder cuts for glass, returns and roof membranes.
+function shoulderCuts({ point, length }) {
+  const end = 3.54, far = length - end;
+  return [point(end), point(end, -3.16), point(far, -3.16), point(far)];
+}
+
+function upperGallery(mass, glass, decks, cuts, shoulder, top, left, right) {
+  const [a, b, c, d] = cuts;
+  for (const [p, q, head] of [[a, b, left], [b, c, top], [c, d, right]]) {
+    const { band, length: w, panel } = face(mass, p, q);
+    const low = shoulder + 0.12;
+    glass.panel(p, q, low, head, t.glass, 0.052, t.sky);
+    const count = Math.ceil(w / 1.46);
+    for (let i = 0; i <= count; i++) {
+      const x = i * w / count;
+      band(x - 0.045, x + 0.045, low, head, 0.106, t.slate);
+      panel(x - 0.026, x + 0.026, low, head, t.silver, 0.124);
+    }
+    band(0, w, shoulder, low, 0.15, t.slate, -0.16);
+    band(0, w, head - 0.17, head, 0.15, t.tires, -0.16);
+    if (head > top) panel(0, w, top - 0.07, top + 0.07, t.silver, 0.085);
+  }
+  const f = face(mass, b, c);
+  const roof = f.rect(0, f.length, 0, -1.92);
+  mass.block(roof, { base: shoulder, top, tone: t.slate, edges: false });
+  roofSheets(decks, roof, top + 0.026, 0);
+}
+
 export function mainStreetTower(mass, glass, decks, { ring, top }) {
   const base = 5.28, shoulder = top - 1.64;
   const centre = face(mass, ring[8], ring[9]);
@@ -187,21 +227,26 @@ export function mainStreetTower(mass, glass, decks, { ring, top }) {
   // end bays on Main and Atlantic. The centre rises one panel higher.
   const west = face(mass, ring[12], ring[13]);
   const rear = face(mass, ring[17], ring[18]);
+  const north = shoulderCuts(rear);
+  const bank = shoulderCuts(face(mass, ring[19], ring[20]));
   const peak = top + 1.64;
   const westReturn = 4.21;
   const beam = shoulder - rise;
   const crowns = [
-    [[...ring.slice(21), ...ring.slice(0, 3), rear.point(23.9, -35.2)], top],
+    [[bank[2], bank[3], ...ring.slice(20), ...ring.slice(0, 3), rear.point(23.9, -30.2)], top],
     [[...ring.slice(3, 8), rear.point(13.2, -35.8)], top],
     [[...ring.slice(7, 11), rear.point(5.3, -28.1)], peak],
     [[...ring.slice(10, 13), west.point(westReturn), rear.point(-2.3, -20.6)], top],
-    [[...ring.slice(13, 17), rear.point(-1.6, -8.2)], top],
+    [[...ring.slice(13, 18), north[0], north[1], rear.point(-1.6, -8.2)], top],
+    [[north[2], north[3], ring[18], ring[19], bank[0], bank[1]], peak],
   ];
+  upperGallery(mass, glass, decks, north, shoulder, top, top, peak);
+  upperGallery(mass, glass, decks, bank, shoulder, top, peak, top);
   const shell = [];
   around(mass, ring, (f, i) => {
     const { point, length: w, band } = f;
-    const raised = i <= 1 || (i >= 3 && i <= 11) || (i >= 13 && i <= 15) || i >= 21;
-    const head = i >= 7 && i <= 9 ? peak : raised ? top : shoulder;
+    const raised = i !== 2 && i !== 12;
+    const head = (i >= 7 && i <= 9) || i === 18 ? peak : raised ? top : shoulder;
     const fold = i === 6 || i === 7 || i === 9 || i === 10;
     const tint = fold ? t.lancet : t.officeGlass[i % 3 + 1];
     const count = i === 2 ? 2 : Math.ceil(w / 6);
@@ -214,20 +259,30 @@ export function mainStreetTower(mass, glass, decks, { ring, top }) {
       f.panel(x - 0.33, x + 0.33, 0.86, base - 0.71, t.slate, -0.4, t.windows[0]);
     }
     shell.push(ring[i]);
-    if (i !== 2 && i !== 12) {
+    const gallery = i === 17 ? north : i === 19 ? bank : null;
+    if (!gallery && raised) {
       curtain(glass, f, glassBase, shoulder, head, tint);
       return;
     }
-    const l = i === 12 ? westReturn : (w - 2.87) / 2, r = l + 2.87;
+    const width = gallery ? 3.46 : 2.87;
+    const l = i === 12 ? westReturn : (w - width) / 2, r = l + width;
     const cut = [point(l), point(l, -1.76), point(r, -1.76), point(r)];
     shell.push(...cut);
-    curtain(glass, face(mass, ring[i], cut[0]), glassBase, shoulder, i === 12 ? top : head, tint);
+    const lip = gallery ? shoulder : head;
+    const left = gallery ? gallery[0] : ring[i], right = gallery ? gallery[3] : ring[i + 1];
+    if (gallery) {
+      curtain(glass, face(mass, ring[i], left), glassBase, shoulder, i === 19 ? peak : top, t.sky);
+      curtain(glass, face(mass, right, ring[i + 1]), glassBase, shoulder, i === 17 ? peak : top, t.sky);
+    }
+    curtain(glass, face(mass, left, cut[0]), glassBase, shoulder, i === 12 ? top : lip, tint);
     for (let j = 0; j < 3; j++) {
       curtain(glass, face(mass, cut[j], cut[j + 1]), glassBase, beam, beam, t.glass, 11, true);
     }
-    curtain(glass, face(mass, cut[3], ring[i + 1]), glassBase, shoulder, head, tint);
+    curtain(glass, face(mass, cut[3], right), glassBase, shoulder, lip, tint);
     band(l, r, beam, shoulder, 0, t.slate, -1.76);
-    curtain(glass, face(mass, cut[0], cut[3]), beam, shoulder, head, tint, 1);
+    // The warm metal soffit returns to the back of the glass slot.
+    band(l, r, beam - 0.09, beam, 0.02, t.hotelGlass[1], -1.76);
+    curtain(glass, face(mass, cut[0], cut[3]), beam, shoulder, lip, tint, 1);
   });
   mass.block(shell, { base: glassBase, top: shoulder, tone: t.slate, roof: t.roofs[1], edges: false });
   roofSheets(decks, ring, shoulder + 0.024, 8);

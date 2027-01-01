@@ -10,6 +10,15 @@ import { banks, panels } from './props/WalkRuns.js';
 const plume = 81975320, atlantic = 807445342, bankSouth = 20587030;
 const bankWest = 4.55;
 
+// Widen the walk through the pinch beside the two outer glass bays.
+// Ease the gutter back to its original line before the Plume shops.
+// Measure the lane paint, curb stones and flags from the same stations.
+function bankGutter(axis, offset = 0) {
+  return [[0, bankWest], [2, 4.45], [5.7, 4.11], [8, 4.08],
+    [25, 4.29], [28, 4.35], [36, bankWest], [axis.length, bankWest]]
+    .map(([t, d]) => axis.point(t, d + offset));
+}
+
 // Keep the library forecourt and both junctions. The east gutter
 // of Atlantic eases in to clear the projecting bays of the tower.
 const south = [[-103.34, 741.84], [-96.22, 741.31], [-83.23, 740.4],
@@ -32,14 +41,13 @@ export function libraryRoad(r, kerbs, roadway) {
     // walk past the glass bays and flare back into both crossings.
     const [, a, b, c, d] = r.pts;
     const axis = edgeFrame(b, c);
+    const south = edgeFrame(a, b), north = edgeFrame(d, c);
     for (const [layer, lip] of [[kerbs, 0.28], [roadway, 0]]) {
       const half = r.width / 2 + lip;
       layer.ribbon(r.pts.slice(0, 2), half * 2);
       layer.ribbon(r.pts.slice(4), half * 2);
-      const side = offset => [edgeFrame(a, b).point(0, offset > 0 ? half : -half),
-        axis.point(0, offset), axis.point(axis.length, offset),
-        edgeFrame(d, c).point(0, offset > 0 ? -half : half)];
-      layer.shape([...side(bankWest + lip), ...side(-half).reverse()]);
+      layer.shape([south.point(0, half), ...bankGutter(axis, lip), north.point(0, -half),
+        north.point(0, half), axis.point(axis.length, -half), axis.point(0, -half), south.point(0, -half)]);
     }
     return true;
   }
@@ -275,7 +283,8 @@ function storefrontWalk({ walks, landings }, ring, start, corner) {
 // Measure the Plume return in the street frame. The surveyed crossing
 // is oblique, so its stripes and landing ends are cut on the gutter
 // line. The Bank ladder starts immediately beyond the curved stones.
-function plumeCornerWalk({ roads, paths, buildings }, avenues, mass, kerbs, asphalt, bankLip) {
+function plumeCornerWalk({ roads, paths, buildings }, avenues, mass, kerbs, asphalt, gutter) {
+  const bankLip = gutter.at(-1);
   const { brick, walks, borders, landings, bars, crossingBed } = avenues;
   const road = roads.find(r => r.id === plume);
   const { point: p } = edgeFrame(road.pts.at(-3), road.pts.at(-1));
@@ -314,7 +323,7 @@ function plumeCornerWalk({ roads, paths, buildings }, avenues, mass, kerbs, asph
   // through the raised granite for each crossing and the narrow alley.
   asphalt.shape([p(35.8, -half), ...turn, bankEnd, bankStart, bankLip,
     p(52.82, -15.39), p(52.92, -1.4), p(35.8, 0)]);
-  brick.shape([p(-3.55, -half), ...turn, bankEnd, bankStart, bankLip,
+  brick.shape([p(-3.55, -half), ...turn, bankEnd, bankStart, ...gutter.slice().reverse(),
     [78, 813], [35, 832], ...east.slice(1, -1).reverse()]);
 
   const apron = (from, to, span, files) => {
@@ -348,20 +357,23 @@ export function financialWalk(plan, avenues, mass, kerbs, asphalt) {
   };
   const bank = roads.find(r => r.id === bankSouth);
   const axis = edgeFrame(bank.pts[2], bank.pts[3]);
-  const plumeWalk = plumeCornerWalk(plan, avenues, mass, kerbs, asphalt, axis.point(axis.length, bankWest));
+  const gutter = bankGutter(axis);
+  const plumeWalk = plumeCornerWalk(plan, avenues, mass, kerbs, asphalt, gutter);
 
   // The straight survey chord clips the tower's west wall. Follow
   // the two outer facets and join the same landings at both ends.
   const loop = path(611704389);
-  const bend = [74.68, 805.6];
+  const bend = axis.point(-1.34, bankWest + 1.53);
   const corner = [14.65, 763.96];
-  flags([bend, [73.01, 799.1], [67.08, 778.7], loop[2], ...plumeWalk, loop[6],
+  const sidewalk = bankGutter(axis, 1.62).slice(1, -1);
+  flags([bend, ...sidewalk, loop[2], ...plumeWalk, loop[6],
     corner, [20.32, 784.7], [26.21, 803.6], ...loop.slice(7),
     ...path(611704383).slice(1), bend]);
   storefrontWalk(avenues, buildings.find(b => b.id === 833942974).ring, loop[6], corner);
   // Carry the entrance paving from the inner edge of the through walk
   // to the line of the piers, then turn in to meet the door leaves.
-  const [a, b, c, d] = towerEntry(buildings.find(b => b.id === 407401928).ring);
+  const { ring } = buildings.find(b => b.id === 407401928);
+  const [a, b, c, d] = towerEntry(ring);
   const front = edgeFrame(a, d), doors = edgeFrame(b, c);
   const [, start, end] = path(611704383);
   const walk = edgeFrame(start, end);
@@ -376,11 +388,22 @@ export function financialWalk(plan, avenues, mass, kerbs, asphalt) {
   arcadeFlags(avenues.landings, fan, mouth, edgeFrame(fan(0), centre).length, width, 7);
   arcadeFlags(avenues.landings, mouth, entry, edgeFrame(centre, entry(0)).length, width, 7);
 
+  // Turn the paving square to the clipped corner before it reaches
+  // the piers. The far end is cut on the inner edge of the walk.
+  const wall = edgeFrame(ring[18], ring[19]);
+  const side = edgeFrame(sidewalk.at(-1), loop[2]);
+  const bay = 3.84;
+  const sill = d => wall.point(wall.length / 2 + d);
+  const edge = d => side.point(5.12 - d, 1.2);
+  walks.shape([sill(-bay), sill(bay), edge(bay), edge(-bay)]);
+  arcadeFlags(avenues.landings, sill, edge, edgeFrame(sill(0), edge(0)).length, 2 * bay, 6);
+
   const span = d => [axis.point(0, d), axis.point(axis.length, d)];
-  banks(mass, borders, span(bankWest), 0, [1]);
+  banks(mass, borders, gutter, 0, [1]);
   fountainWalk(buildings, bank, axis, avenues, mass, kerbs, asphalt, flags);
   for (const d of [-0.14, 0.14]) yellow.ribbon(span(d), 0.115, false);
-  for (const d of [bankWest - 0.39, 0.39 - bank.width / 2]) white.ribbon(span(d), 0.13, false);
+  white.ribbon(bankGutter(axis, -0.39), 0.13, false);
+  white.ribbon(span(0.39 - bank.width / 2), 0.13, false);
 
   // Keep the returns flush between the crossing landings.
   // Cut the corner out of the brick before drawing the granite arc.
@@ -400,7 +423,7 @@ export function financialWalk(plan, avenues, mass, kerbs, asphalt) {
   });
   const atlanticLip = [main.point(-10, 9.98), ...cornerArc(-10, 3.8, 1), lip(-3.85)];
   const bankLip = [lip(main.length + 4.78), ...cornerArc(main.length + 8.16, 2.95, -1).reverse()];
-  const bankRun = [main.point(main.length + 8.33, 12.1), axis.point(0, bankWest)];
+  const bankRun = [main.point(main.length + 8.33, 12.1), gutter[0]];
   turn([east.at(-2), ...atlanticLip, lip(0)], [32.13, 836.15]);
   turn([lip(main.length), ...bankLip, ...bankRun], bank.pts[0]);
   banks(mass, borders, east.slice(1, -1), 0, [1]);
