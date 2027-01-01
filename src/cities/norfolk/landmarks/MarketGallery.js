@@ -1,7 +1,7 @@
 import { FRONTAGE as t, leafTints } from '../materials.js';
 import { around, face, brickFace, lights } from './StreetFront.js';
 import { tube } from './NauticusSteel.js';
-import { riverSteps, riverWindows } from './MarketRiverSteps.js';
+import { plantedEdge, riverSteps, riverWindows } from './MarketRiverSteps.js';
 import { STREET } from './Podium.js';
 
 const terrace = 0.96, deck = 4.94;
@@ -72,6 +72,10 @@ function platform(mass, bricks, f, backA, backB, opening, i) {
     const ring = [point(l), point(r), r === w ? backB : point(r, -6),
       l === 0 ? backA : point(l, -6)];
     mass.block(ring, { top: terrace, tone: t.cornice, roof: t.stone, edges: false });
+    if (i === 11) {
+      plantedEdge(mass, f, l, r, terrace);
+      continue;
+    }
     if (i === 13) {
       terraceWall(mass, f, l, r);
       continue;
@@ -339,6 +343,18 @@ export function riverGallery(mass, bricks, glass, shadows, plan, lower, upper, l
       galleryWall(bricks, glass, arcade, n);
       if (!west) {
         riverWindows(mass, glass, wall, deck, 2);
+        // Set the diagonal corner arcade behind the planted wall.
+        // Deep timber spandrels tie its piers to the projecting eave.
+        if (i === 11) {
+          band(0, w, 3.91, 4.47, -0.76, t.bronze, -1.66);
+          for (const u of [0.76, w / 2, w - 0.76]) {
+            band(u - 0.28, u + 0.28, terrace, 4.07, -1.13, t.masonry[0], -1.81);
+            band(u - 0.34, u + 0.34, terrace, 1.48, -1.04, t.stone, -1.9);
+            const bracket = (half, out) => f.rect(u - half, u + half, out, -1.77);
+            mass.loft(bracket(0.28, -1.14), bracket(0.75, 0.68), 3.32, 4.46, t.bronze);
+          }
+          return;
+        }
         for (const u of [0.42, w / 2, w - 0.42]) {
           band(u - 0.23, u + 0.23, terrace, 4.47, -0.38, t.slate, -0.89);
           band(u - 0.28, u + 0.28, terrace, 1.38, -0.33, t.cornice, -0.94);

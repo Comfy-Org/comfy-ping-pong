@@ -1,6 +1,66 @@
-import { FRONTAGE as t } from '../materials.js';
+import { FRONTAGE as t, leafTints } from '../materials.js';
 import { face, lights, brickFace } from './StreetFront.js';
+import { siding } from './MarketWings.js';
 import { tube } from './NauticusSteel.js';
+
+// The east dining terrace wraps the clipped corner. Keep the pale
+// retaining panels on the mapped edge and cut the bed into the deck.
+// River elevation: https://www.virginia.org/blog/post/wanderlove-williamsburg-norfolk/
+export function plantedEdge(mass, f, l, r, terrace) {
+  const { band, rect } = f;
+  const cap = terrace + 0.65;
+  band(l, r, terrace, cap, -0.035, t.cornice, -0.93);
+  const bays = Math.ceil((r - l) / 1.85);
+  for (let j = 0; j < bays; j++) {
+    const u = l + (r - l) * j / bays, v = l + (r - l) * (j + 1) / bays;
+    band(u + 0.012, v - 0.012, 0.17, cap, 0.068, t.lintel, -0.05);
+  }
+  band(l, r, cap, cap + 0.11, 0.082, t.precast, -0.99);
+  band(l + 0.16, r - 0.16, cap + 0.11, cap + 0.14, -0.1, t.bronze, -0.85);
+  const step = (r - l - 0.46) / (bays * 3);
+  for (let j = 0; j < bays * 3; j++) {
+    const x = l + 0.23 + step * (j + 0.5);
+    const y = cap + 0.39 + j * 7 % 5 * 0.055;
+    const skew = (j % 3 - 1) * 0.12;
+    mass.loft(rect(x - step * 0.52, x + step * 0.52, -0.16, -0.82),
+      rect(x + skew - 0.19, x + skew + 0.19, -0.26, -0.64),
+      cap + 0.13, y, leafTints[j * 3 % 5], { cap: true });
+    mass.loft(rect(x - 0.23, x + 0.23, -0.12, -0.52),
+      rect(x - skew - 0.046, x - skew + 0.046, -0.16, -0.27),
+      cap + 0.14, y + 0.13, leafTints[(j + 1) % 4], { cap: true });
+  }
+}
+
+// Fold the warm board wall back behind the stair landing. Two recessed
+// window banks face the water beneath a single blue-green shed canopy.
+function terraceBay(mass, glass, f, start, terrace) {
+  const { length: w, point, band, rect } = f;
+  const l = start + 0.85, r = w - 0.78, mid = (l + r) / 2;
+  const line = [point(start, -1.97), point(l, -2.76), point(r, -2.76), point(w, -2.02)];
+  mass.block([...line, point(w, -5.8), point(start, -5.8)],
+    { base: terrace, top: 4.45, tone: t.bronze, edges: false });
+  for (const i of [0, 2]) {
+    const cheek = face(mass, line[i], line[i + 1]);
+    siding(cheek, 0, cheek.length, terrace, 4.44, i);
+  }
+  const wall = face(mass, line[1], line[2]);
+  siding(wall, 0, wall.length, terrace, 1.93, 0);
+  siding(wall, 0, wall.length, 3.62, 4.44, 2);
+  for (const x of [l, mid, r]) {
+    band(x - 0.18, x + 0.18, terrace, 4.45, -2.42, t.bronze, -2.85);
+    band(x - 0.16, x + 0.16, 3.94, 4.45, -0.16, t.bronze, -2.46);
+  }
+  for (const x of [0, wall.length / 2]) {
+    lights(glass, wall, x + 0.19, x + wall.length / 2 - 0.19, 1.93, 3.62, 3, t.slate);
+  }
+  band(l - 0.22, r + 0.22, 1.89, 2.01, -2.14, t.stone, -2.77);
+  const front = rect(l - 0.44, r + 0.44, 0.48, 0.26);
+  const back = rect(l - 0.21, r + 0.21, -2.53, -2.75);
+  mass.loft(front, back, 3.31, 3.94, t.awnings[1], { cap: true, soffit: true });
+  band(l - 0.44, r + 0.44, 3.13, 3.31, 0.48, t.patina, 0.26);
+  for (const x of [l, mid, r]) tube(mass, point(x, 0.34), 3.3, point(x, -0.16), 4.01, 0.041, t.slate);
+  plantedEdge(mass, f, start + 0.03, w, terrace);
+}
 
 // Local distance increases west along the long face of the east hip.
 // The lower stair turns beneath the deck. Only the high return projects
@@ -105,21 +165,14 @@ export function riverSteps(mass, bricks, glass, f, backA, backB, upper, eastLip,
   guard(point(0, -0.17), point(a, -0.17), terrace, 4);
   guard(point(b, -0.17), point(mid - 0.18, -0.17), terrace, 2);
 
-  // Close the cut end of the adjoining balcony at the glazed return.
-  guard(westLip, point(w), deck, 1);
-  // Fold the solid end around a recessed brick bay. The returns
-  // turn back under the projecting floor without entering the walk.
-  const returnWall = [point(landing, -0.18), point(landing + 1.42, -0.18),
-    point(landing + 2.84, -1.54), point(w - 2.84, -1.54), point(w - 1.42, -0.18), point(w, -0.18)];
-  mass.block([...returnWall, point(w, -3.7), point(landing, -3.7)],
-    { base: terrace, top: 4.45, tone: t.bronze, edges: false });
-  for (let i = 1; i < returnWall.length; i++) {
-    const bay = face(mass, returnWall[i - 1], returnWall[i]);
-    const tone = i === 3 ? t.masonry[2] : t.masonry[0];
-    brickFace(bricks, bay.point(0), bay.point(bay.length), 4.45, tone, terrace, { rise: terrace });
-    bay.band(0, bay.length, terrace, terrace + 0.44, 0.08, t.cornice, -0.1);
-    bay.band(0, bay.length, 4.09, 4.45, 0.12, t.bronze, -0.14);
-  }
+  // Carry the glazed return over the new wall, splaying back to
+  // the stair cheek. Leave the switchback open all the way up.
+  const edge = [point(landing + 0.12), point(landing + 0.12, 0.56),
+    point(landing + 1.68, 1.54), point(w - 1.8, 1.54), westLip];
+  mass.block([...edge, point(w)], { base: deck - 0.47, top: deck, tone: t.cornice,
+    roof: t.lintel, soffit: true, edges: false });
+  for (let i = 1; i < edge.length; i++) riverFascia(glass, face(mass, edge[i - 1], edge[i]), deck);
+  terraceBay(mass, glass, f, landing, terrace);
 
   riverWindows(mass, glass, upper, deck, 5, 2);
 }

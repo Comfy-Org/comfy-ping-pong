@@ -71,7 +71,14 @@ export function marketApproach(roads, { downtown, borders, white, yellow, bars, 
   const inner = [outer.at(-1), ...bend(landing + 1, shoulder + 1, 1, 2).reverse(), [landing, north]];
   const nose = [...outer, ...inner.slice(1)];
   const entry = [[107, 990], ...bend(126, 995, 5, -1)];
-  const quay = [...bend(126, 1064, 5, 0), ...bend(102.3, 1064, 5, 1)];
+  // The waterside return opens into the wider gallery walk on the
+  // west. Keep the asphalt, gutter and outer verge concentric through
+  // both turns, with a straight section behind the end parking row.
+  const quayEdge = offset => [
+    ...bend(right - 6, 1063, 6 + offset, 0),
+    ...bend(left + 7.2, 1061.8, 7.2 + offset, 1),
+  ];
+  const quay = quayEdge(0);
   const upper = [...entry, ...nose];
   const lower = [...reflect(nose), ...quay, [left, south + 2.4], [left, south]];
 
@@ -81,8 +88,7 @@ export function marketApproach(roads, { downtown, borders, white, yellow, bars, 
     [104.51, 984.16], [104.41, 982.75], [104.8, 981.35], [105.72, 980.13],
     [114.6, 974.17], [116.42, 973.39], [118.08, 973.15],
     ...bend(128.66, 976.42, 4.04, -1), [132.7, shoulder]];
-  const verge = [[132.7, south + 1.5], ...bend(126, 1064, 6.7, 0),
-    ...bend(102.3, 1064, 6.7, 1)];
+  const verge = [[132.7, south + 1.5], ...quayEdge(1.7)];
   turf.shape([...lawn, ...outer.slice().reverse(), ...entry.slice().reverse()]);
   turf.shape([...verge, ...quay.slice().reverse(), ...reflect(outer).reverse()]);
   for (const line of [lawn, verge]) banks(mass, borders, line, 0, [-1]);
@@ -132,4 +138,24 @@ export function marketApproach(roads, { downtown, borders, white, yellow, bars, 
   link([[133.5, 968.99], [134.8, 970.1], [134.8, 1029.5]], 2.6);
   link([[78.5, 1029.5], [97.3, 1029.5]], 3.1);
   link([[landing, 1029.5], [134.8, 1029.5], [134.8, 1075.5]], 3.1);
+  // Wrap the end of the service court with one flush stone apron.
+  // Clip the west end into the market path and the east into the last
+  // approach slab. The through promenade keeps its full width.
+  const inside = quayEdge(2.04), outside = quayEdge(4.56);
+  walks.shape([...inside, ...outside.slice().reverse()]);
+  walks.shape([inside.at(-1), outside.at(-1), [92.8, 1058.4], [94.72, 1059.46]]);
+  walks.shape([inside[0], outside[0], [134.8, 1060.2], [133.16, 1061.18]]);
+  // Carry the straight joints across the tangent, then fan the
+  // others out from the two centres of curvature.
+  for (let i = 1; i < inside.length; i++) {
+    const a = inside[i - 1], b = inside[i], c = outside[i - 1], d = outside[i];
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const cuts = Math.max(1, Math.round(length / 1.9));
+    const across = (p, q, t) => p.map((x, j) => x + (q[j] - x) * t);
+    for (let j = 0; j < cuts; j++) {
+      const t = j / cuts, end = t + 0.019 / length;
+      const seam = [across(a, b, t), across(a, b, end), across(c, d, end), across(c, d, t)];
+      mass.loft(seam, seam, 0, 0.008, FRONTAGE.roofs[1], { cap: true });
+    }
+  }
 }
