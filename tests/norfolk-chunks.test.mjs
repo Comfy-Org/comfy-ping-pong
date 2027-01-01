@@ -1720,8 +1720,8 @@ test('Scope gardens share the arena download and preserve animated bounds and se
   const [near, , far, distant] = levelsThrough(slats.geometry, 3);
   const view = new Box3().setFromObject(slats);
   for (const [offset, expected] of [
-    [0, near], [39, near], [42, far], [87, far], [90, distant],
-    [57, distant], [55, far], [21, far], [18, near],
+    [0, near], [19, near], [22, far], [35, far], [38, distant],
+    [25, distant], [23, far], [13, far], [10, near],
   ]) {
     chunks.update({ x: view.max.x + offset, z: 90 }, view);
     assert.ok(slats.geometry === expected, `seat tier at ${offset} m`);
@@ -2667,15 +2667,14 @@ test('waterfront castings hold compact indices across small reversals and cull t
     row.getMatrixAt(0, matrix);
     const { x, z } = new Vector3().setFromMatrixPosition(matrix);
     const top = near.boundingBox.max.y + matrix.elements[13];
-    const outward = id === 'lamps-downtown' ? 24 : 12;
-    const cuts = [[1, near], [outward - 1, near], [outward + 1, mid], [5, mid], [3, near]];
+    const cuts = [[1, near], [11, near], [13, mid], [5, mid], [3, near]];
     for (const [height, expected] of cuts) {
       chunks.update({ x, y: top + height, z }, box);
       assert.equal(row.geometry, expected, id);
     }
     if (id === 'lamps-downtown') {
       const [original, , far] = levelsThrough(bands.geometry, 2);
-      for (const [height, expected] of [[39, original], [41, far], [21, far], [19, original]]) {
+      for (const [height, expected] of [[19, original], [21, far], [13, far], [11, original]]) {
         chunks.update({ x, y: top + height, z }, box);
         assert.equal(bands.geometry, expected);
       }

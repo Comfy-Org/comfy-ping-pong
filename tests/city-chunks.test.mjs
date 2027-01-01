@@ -3030,19 +3030,21 @@ for (const indexed of [false, true]) test(`compact single faces reject diagonal 
   assert.deepEqual(index.array, original);
 });
 
-for (const rangeSize of [2, [1, 2, 1, 2]]) test(`compact panels use all original corners across cuts (${rangeSize})`, () => {
+for (const rangeSize of [2, [1, 2, 1, 2], 12, [3, 12, 4]]) test(`compact panels use all original corners across cuts (${rangeSize})`, () => {
   const chunks = new CityChunks(new Group(), []);
-  // Both boxes straddle x + y = 0. Only the last corner of the
+  // All boxes straddle x + y = 0. Only the last corner of the
   // crossing reaches the visible side. Start after a discarded prefix.
   const miss = [-0.5, 1, -3, 1, -0.5, -3, 1, 1, -3];
   const crossing = [1, 1, -3, 1, 0, -3, -0.25, -0.25, -3];
-  const first = Array.isArray(rangeSize) ? 6 : 9;
-  const faces = [crossing, miss, miss, miss, miss, miss, miss];
-  faces[first / 3 + 1] = crossing;
+  const sizes = Array.isArray(rangeSize) ? rangeSize : [rangeSize, rangeSize, rangeSize];
+  const count = sizes.reduce((a, b) => a + b);
+  const first = 3 * (1 + sizes[0]), length = 3 * sizes[1];
+  const faces = [crossing, ...Array(count).fill(miss)];
+  faces[sizes[0] + sizes[1]] = crossing;
   const positions = faces.flat();
   const source = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3));
   source.setIndex(Array.from({ length: positions.length / 3 }, (_, i) => i));
-  source.setDrawRange(3, 18);
+  source.setDrawRange(3, count * 3);
   const mesh = new Mesh(source);
   chunks.addStatic('screens', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize });
   const view = new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-1, 1, 1, -1, 1, 5));
@@ -3055,11 +3057,11 @@ for (const rangeSize of [2, [1, 2, 1, 2]]) test(`compact panels use all original
       assert.equal(mesh.visible, false);
       assert.equal(drawRange.count, 0);
     } else if (offset > 0) {
-      assert.equal(drawRange.count, 18);
+      assert.equal(drawRange.count, count * 3);
       assert.deepEqual(index.array, original);
     } else {
-      assert.equal(drawRange.count, 6);
-      assert.deepEqual(index.array.slice(3, 9), original.slice(first, first + 6));
+      assert.equal(drawRange.count, length);
+      assert.deepEqual(index.array.slice(3, 3 + length), original.slice(first, first + length));
     }
   }
 });
