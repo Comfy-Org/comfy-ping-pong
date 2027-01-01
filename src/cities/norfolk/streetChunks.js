@@ -61,11 +61,12 @@ const loadDowntown = () => import('./DowntownLandmarks.js');
 const streetRows = { load: loadRoads, cullInstances: 'separate' };
 // Scored walks go straight to wide corner reuse at 12 m, back at 4 m.
 const walkLOD = { ...rimLOD, farAt: rimLOD.midAt };
-// Low sidewalk hardware shares the well rim cuts. Hold the last tier
-// down to 24 m on approach, respecting each casting's reuse limit.
+// Seat and sidewalk rows use the walk cuts, with a final step at 20 m
+// (back to far at 12 m). Castings stop at their last distinct index.
+const lowFittings = { ...streetRows, instanceLOD: { ...walkLOD, distantAt: 16, filter: castingLimit } };
+
 const lowHardware = { ...rimLOD, farAt: 16 };
 const lowTiers = { ...lowHardware, distantAt: 32, distantReturnHysteresis: 8 };
-const lowFittings = { ...streetRows, instanceLOD: { ...lowTiers, filter: castingLimit } };
 // Measure to the closest visible crown, including its height. Share the
 // islands' 12/20/36 m outward and 24/12/4 m return cuts. Indexed trunks
 // and shoots skip remapping unless the builder requests a specific tier.
@@ -167,10 +168,7 @@ function plazaGardens(shadows, benches) {
   return {
     id: 'plaza-gardens',
     bounds: chunkBounds(-85, 99, -130, 97, -4, 13),
-    // Seat rows switch to far at 12 m and distant at 20 m. On approach
-    // they return to far at 12 m and to the original index at 4 m.
-    cullInstances: 'separate', instanceLOD: { ...walkLOD, distantAt: 16, filter: castingLimit },
-    load: loadDowntown,
+    ...lowFittings, load: loadDowntown,
     build: ({ buildScopePlaza, gardenRanges }, arena) => {
       const gardens = buildScopePlaza(PLAZA, arena, shadows, benches);
       if (gardens) ranges = gardenRanges(gardens);

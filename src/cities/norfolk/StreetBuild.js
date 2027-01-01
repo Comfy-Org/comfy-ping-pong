@@ -27,15 +27,19 @@ async function installPlaza(street) {
   const { gardens } = street;
   await chunks.preloadId('benches-chrysler');
   if (gardens) {
-    await chunks.preloadId('plaza-lawns', gardens.lawns);
-    await chunks.preloadId('plaza-bands', gardens.bands);
-    await chunks.preloadId('pool-apron', gardens.paving.brick);
+    await chunks.preloadLayers([
+      ['plaza-lawns', gardens.lawns],
+      ['plaza-bands', gardens.bands],
+      ['pool-apron', gardens.paving.brick],
+    ]);
   }
   // Both landings paint their stone before the joints, in footprint order.
   if (gardens || arena) {
     const paving = gardens?.paving;
-    await chunks.preloadId('plaza-stone', Flat.join(paving?.slabs, arena?.apron));
-    await chunks.preloadId('plaza-joints', Flat.join(paving?.seams, arena?.joints));
+    await chunks.preloadLayers([
+      ['plaza-stone', Flat.join(paving?.slabs, arena?.apron)],
+      ['plaza-joints', Flat.join(paving?.seams, arena?.joints)],
+    ]);
   }
 }
 
