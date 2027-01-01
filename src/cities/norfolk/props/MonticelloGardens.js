@@ -133,3 +133,68 @@ export function anchorGardens({ walks }, mass, shrubs, shadows, ring) {
     }
   }
 }
+
+// Two matching L-shaped beds frame the entrance off Monticello.
+// Measure from the walk corner into each lawn. The first vertex can
+// see both arms, so the contact shadow fan never cuts across the turf.
+export function courtPlanter(mass, shrubs, shadows, west, aisle, length, direction) {
+  const point = (u, v) => [west + u, aisle + direction * v];
+  const outline = d => {
+    const m = (Math.SQRT2 - 1) * d;
+    const near = 0.18 + d, far = 2.4 - d;
+    const ring = [
+      point(near, 0.94 + m), point(0.94 + m, near),
+      point(8.23 - m, near), point(8.69 - d, 0.64 + m),
+      point(8.69 - d, 1.94 - m), point(8.23 - m, far),
+      point(3.02 - m, far), point(far, 3.02 - m),
+      point(far, length - 0.67 - m), point(1.91 - m, length - near),
+      point(0.94 + m, length - near), point(near, length - 0.94 - m),
+    ];
+    return direction > 0 ? ring : [ring[0], ...ring.slice(1).reverse()];
+  };
+  coping(mass, d => {
+    const ring = outline(d);
+    return [...ring, ring[0]];
+  });
+  mass.block(outline(0.21), { top: soil, tone: bronze, roof: bronze, edges: false });
+  shadows.patch(0, STREET, 0, 0, [[outline(0.04), 0.84], [outline(-0.025), 0.52],
+    [outline(-0.13), 0.22], [outline(-0.36), 0]], 0.009);
+  // A second, narrow gradient darkens the mulch under the overhang.
+  shadows.patch(0, STREET + soil, 0, 0, [[outline(0.49), 0], [outline(0.34), 0.28],
+    [outline(0.25), 0.76]], 0.006);
+
+  // Turn the border round the three clipped ends. Use the same
+  // orientation for the leaves and stems on both sides of the aisle.
+  const plant = ([x, z], seed, bloom) => {
+    border(mass, (u, v) => [x + u, z - v], 0, 0, seed, bloom);
+    shadows.disc(x, STREET + soil, z, 0.082, 0.21, 0.62, 6, 0.01);
+  };
+  plant(point(0.94, 0.94), 19 + direction, null);
+  plant(point(7.96, 1.19), 21 + direction, flagColors[4]);
+  plant(point(1.13, length - 0.87), 23 + direction, flagColors[4]);
+
+  // Share the corner shrub between runs. Pair a low fan with each
+  // taller spray and keep the flowering edge on the pavement side.
+  for (const along of [true, false]) {
+    const end = along ? length - 1.34 : 7.57;
+    const count = Math.round((end - 1.52) / 1.19);
+    const pitch = (end - 1.52) / count;
+    const at = (s, d) => along ? point(d, s) : point(s, d);
+    const turn = along ? Math.PI / 2 : 0;
+    for (let j = along ? 0 : 1; j <= count; j++) {
+      const s = 1.52 + j * pitch;
+      const seed = j * 2 + (along ? 1 : 31) + direction;
+      const [x, z] = at(s, 1.5 + 0.052 * Math.sin(seed));
+      const h = 0.36 + 0.065 * Math.cos(seed);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(pitch * 0.59, h, 0.55),
+        x, STREET + soil + 0.16, z, turn);
+      shadows.pad(x, STREET + soil, z, pitch * 0.78, 0.68, turn, 0.39, 0.61);
+    }
+    for (let j = 0; j <= 2 * count; j++) {
+      const s = 1.41 + j * pitch / 2;
+      const seed = j + (along ? 5 : 41) + direction;
+      const bloom = j % 2 ? null : flagColors[3 + Math.floor(j / 4) % 2];
+      plant(at(s, 0.8 + 0.047 * Math.sin(seed)), seed, bloom);
+    }
+  }
+}

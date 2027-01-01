@@ -8,7 +8,7 @@ import { towerEntries } from './landmarks/PlazaTower.js';
 import { officeDoor } from './landmarks/MonticelloRow.js';
 import { lanternEntry, stationEntries } from './landmarks/MonticelloApartments.js';
 import { stationWindbreak } from './landmarks/MonticelloWindbreak.js';
-import { anchorGardens } from './props/MonticelloGardens.js';
+import { anchorGardens, courtPlanter } from './props/MonticelloGardens.js';
 import { stationLamps } from './props/MonticelloLamps.js';
 import { stationSeats } from './props/MonticelloSeats.js';
 import { stationAxis, stationTrack, stationGutter } from './landmarks/MonticelloTrack.js';
@@ -1034,7 +1034,7 @@ function southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows) {
 
 // The deep portico faces the outside of the Tide turn. Return the
 // brick under the columns and connect the garden aisle to the doors.
-function civicCourt({ brick, downtown, landings, walks, grass }, shrubs, shadows) {
+function civicCourt({ brick, downtown, landings, walks, grass }, mass, shrubs, shadows) {
   brick.shape([[-101.1, 532.4], [-99, 532.4], [-99, 588], [-97, 588],
     [-97, 634], [-112, 634], [-114, 631], [-114, 586.6], [-101.1, 586.6]]);
   brick.shape([[-156, 635], [-137, 635], [-137, 630.9], [-110, 630.9], [-88, 634],
@@ -1063,22 +1063,13 @@ function civicCourt({ brick, downtown, landings, walks, grass }, shrubs, shadows
     const x = axis + d * (1 + 0.42 * t / length);
     return [x, 634.95 + (forecourt(x) - 636.21) * t / length];
   } });
-  for (const [z, end, reverse] of [[591.1, 607.2, false], [613.9, 631.04, true]]) {
+  for (const [z, end, direction] of [[591.1, 607.2, -1], [613.9, 631.04, 1]]) {
     const bottom = z + 0.82;
     const bed = [[-109.62, bottom], [-108.8, z], [-99.47, z], [-98.44, bottom],
       [-98.23, end - 1.16], [-99.24, end], [-108.78, end], [-109.62, end - 0.84]];
     grass.shape(bed);
     walks.ribbon([...bed, bed[0]], 0.24, false);
-    // Keep the planting on the building side of the lawn. The two
-    // returns frame the cross walk without narrowing the clear path.
-    for (let j = 0; j < 17; j++) {
-      const x = -108.34 + Math.max(0, j - 11) * 1.22;
-      const v = Math.min(j, 11) / 11;
-      const station = z + 1.33 + (end - z - 2.66) * (reverse ? 1 - v : v);
-      const h = 0.47 + Math.cos(1.87 * j) * 0.07;
-      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.81, h, 0.86), x, STREET + 0.64 * h, station, j);
-      shadows.disc(x, STREET, station, 0.52, 0.68, 0.53);
-    }
+    courtPlanter(mass, shrubs, shadows, bed[0][0], direction > 0 ? z : end, end - z, direction);
   }
 }
 
@@ -1167,7 +1158,7 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   boardingIsland(mass);
   stationLandings(avenues);
   const west = southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows);
-  civicCourt(avenues, shrubs, shadows);
+  civicCourt(avenues, mass, shrubs, shadows);
   civicTurn(roads, avenues, kerbs, roadway, mass, west);
   const { bars } = avenues;
   // Fill between the rails up to each end of the island. Stop
