@@ -569,6 +569,44 @@ function plantedMedian(from, to, section, turf, walks, kerbs, mass, asphalt) {
   }
 }
 
+// The carriageways run diagonally past the brick courts. Set out the
+// two half-rounds normal to the local tangent, returning each side to
+// its own surveyed bank. The narrow end has a shorter, blunter nose.
+function courtMedian(section, turf, walks, kerbs, mass, asphalt, shadows) {
+  const centre = z => section(z, 0)[0][0];
+  const across = (station, scale) => {
+    const z = station < 108 ? 108 + (station - 108) * 0.48 : station;
+    const slope = (centre(z + 1) - centre(z - 1)) / 2;
+    const mid = centre(z);
+    return section(z, scale).map(([x], i) => {
+      const v = z - slope * (x - mid) / (1 + slope * slope);
+      return section(v, scale)[i];
+    });
+  };
+  const joints = [];
+  const channel = (batch, a, b) => {
+    joints.push(a);
+    arenaGutter(batch, d => b(-d), d => a(-d));
+    // Fade the contact line along both lips without covering the
+    // painted shoulder. The mitres are shared through the tight turns.
+    const strip = d => [a(-0.16 + d), b(-0.16 + d), b(-0.16 - d), a(-0.16 - d)];
+    shadows.patch(0, STREET, 0, 0, [[strip(0.012), 0.6], [strip(0.089), 0.2], [strip(0.18), 0]], 0.014);
+  };
+  const [west, east] = medianIsland(106, 216, across, turf, kerbs, mass, channel);
+  for (const south of [false, true]) {
+    const tip = south ? west.length - 1 : 0;
+    medianFan(mass, walks, joints, tip);
+    // Close the entire crescent up to the flush junction. Carry the
+    // asphalt past the outer gutter on both sides of the curve.
+    const cut = bank => south ? bank.slice(-8) : bank.slice(0, 8).reverse();
+    const l = cut(west), r = cut(east);
+    const join = south ? 217.5 : 105.5;
+    const shoulder = (z, side) => [section(z, 1)[side][0] + (side ? 0.6 : -0.6), z];
+    asphalt.shape([...l, ...r.slice(0, -1).reverse(), shoulder(r[0][1], 1),
+      shoulder(join, 1), shoulder(join, 0), shoulder(l[0][1], 0)]);
+  }
+}
+
 // A green strip separates the public walk from the parking bays.
 // Follow the brick course around the bend, narrow the bed past the
 // last bay and curl the tip behind the small grate at the crossing.
@@ -637,7 +675,8 @@ export function boulevardIslands(roads, avenues, kerbs, mass, shadows, asphalt, 
   for (const [from, to] of [[-124, -19], [14, 66]]) {
     plantedMedian(from, to, section, turf, avenues.walks, kerbs, mass, asphalt);
   }
-  for (const [from, to] of [[-263, -180], [106, 217], [264, 375]]) {
+  courtMedian(section, turf, avenues.walks, kerbs, mass, asphalt, shadows);
+  for (const [from, to] of [[-263, -180], [264, 375]]) {
     medianIsland(from, to, section, grass, kerbs, mass);
   }
 }
@@ -1477,7 +1516,7 @@ function vergePanel({ paving, shadows }, point, mid, half, left, right, grate) {
   shadows.patch(0, STREET, 0, 0, [[rim(0.021), 0.52], [rim(-0.046), 0]], 0.014);
 }
 
-function courtVerge(walk, bank, corners) {
+function courtVerge(walk, bank, corners, crossing) {
   // Follow the mitres at the back of the curb with a continuous
   // contact line. End it before both dropped crossing stones.
   for (let i = 2; i < bank.length - 1; i++) {
@@ -1522,7 +1561,20 @@ function courtVerge(walk, bank, corners) {
       vergePanel(corners, point, mid, half, depth(mid - half), depth(mid + half), i % 2 === 0);
       start = mid + half;
     });
-    edging(start, j === walk.length - 2 ? length - 2 * step : length);
+    if (j !== walk.length - 2) {
+      edging(start, length);
+      continue;
+    }
+    // The last tree leaves a short strip between its roots and the
+    // crossing. Fit the two flags to the grate and the skew ramp cheek.
+    const ramp = edgeFrame(crossing.pts[0], crossing.pts.at(-1));
+    const lip = crossing.width / 2 + 0.012;
+    const a = bank.at(-2)(0.52), b = ramp.point(2.44, lip);
+    const cut = (a[0] - x) * (u - x) + (a[1] - z) * (v - z);
+    edging(start, cut);
+    const midPoint = (a, b) => a.map((p, k) => (p + b[k]) / 2);
+    const c = point(cut, 1.2), d = ramp.point(1.178, lip);
+    crossingFlags(corners, [[a, c], [midPoint(a, b), midPoint(c, d)], [b, d]], [2]);
   }
 }
 
@@ -1565,7 +1617,7 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
   // mapped corner gives adjacent courses the same mitred cuts.
   const curve = paths.find(p => p.id === 1477357007).pts;
   pave([...walk, ...curve], walk.length - 1);
-  courtVerge(walk, bank, corners);
+  courtVerge(walk, bank, corners, paths.find(p => p.id === 1477357009));
   brick.ribbon(curve, 3.78, false);
   // Join the flared end of the crossing to the bend. The last
   // 2.68 metres already belong to the dropped pedestrian apron.
