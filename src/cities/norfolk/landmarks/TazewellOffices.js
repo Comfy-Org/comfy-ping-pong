@@ -1,5 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
-import { brickFace, face, lights, sash } from './StreetFront.js';
+import { around, brickFace, face, lights, sash } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 import { bar, doors, fanlight, roundel } from './NorthTrim.js';
 import { courtBays, courtRoof, roofLight } from './Tazewell.js';
@@ -257,24 +257,56 @@ function decoFront(mass, glass, f, back, top) {
 // The narrow passage between the two brick flanks has only
 // high service lights at grade. Keep the drain shoes against the
 // wall and carry the brick heads across the smaller upper sashes.
-function shopReturn(mass, glass, f, top) {
-  const { length, rect, band, panel } = f;
+function shopReturn(mass, bricks, glass, f, base, top, tone) {
+  const { length, rect, band, panel, point } = f;
+  const back = face(mass, point(0, -inset), point(length, -inset));
+  const lower = [], upper = [];
+  // Lay the bond from the same end of every pier and spandrel.
+  // The broad service lights cut the lower wall only. Above the
+  // floor joint the two sashes in each bay share a narrower reveal.
+  const skin = (a, b, low, high) => brickFace(bricks, point(a), point(b), high, tone, low,
+    { offset: length - b, rise: low });
+  const opening = (cuts, a, b, low, high) => {
+    cuts.push(point(a), back.point(a), back.point(b), point(b));
+    for (const [l, r] of [[point(a), back.point(a)], [back.point(b), point(b)]]) {
+      brickFace(bricks, l, r, high, tone, low, { rise: low });
+    }
+  };
+  const fill = (a, b, low, high) => {
+    band(a, b, low, high, 0, tone, -inset);
+    skin(a, b, low, high);
+  };
   for (const u of [0.57, length - 0.57]) {
     rainPipe(f, u, top - 0.63);
     const hopper = r => rect(u - r, u + r, r + 0.116, 0.043);
     mass.loft(hopper(0.057), hopper(0.181), top - 1.03, top - 0.699, t.bronze);
     band(u - 0.209, u + 0.209, top - 0.713, top - 0.569, 0.322, t.slate);
   }
+  let foot = 0, pier = 0;
   for (let j = 0; j < 5; j++) {
-    const x = (j + 0.5) * length / 5;
-    const head = top - 1.42, sill = head - 1.996;
-    sash(glass, f, x, 1.225, sill, head, j);
-    for (const y of [sill + 0.54, head - 0.456]) panel(x - 0.596, x + 0.596, y, y + 0.033, t.lintel, 0.117);
-    band(x - 0.741, x + 0.741, sill - 0.129, sill, 0.177, t.precast);
-    const lintel = r => rect(x - r, x + r, 0.149, 0.034);
-    mass.loft(lintel(0.706), lintel(0.845), head + 0.062, head + 0.329, t.masonry[2], { cap: true });
-    sash(glass, f, x, 1.225, sill - 3.41, head - 3.41, j + 1);
-    band(x - 0.741, x + 0.741, sill - 3.539, sill - 3.41, 0.177, t.precast);
+    const x = (j + 0.5) * length / 5, l = x - 0.6125, r = x + 0.6125;
+    skin(pier, l, base, top + 0.27);
+    opening(upper, l, r, base, top);
+    pier = r;
+    let low = base;
+    for (const floor of [0, 1]) {
+      const head = top - 4.83 + floor * 3.41, sill = head - 1.996;
+      fill(l, r, low, sill);
+      sash(glass, back, x, r - l, sill, head, j + 1 - floor);
+      for (const y of [sill + 0.54, head - 0.456]) back.panel(l, r, y, y + 0.033, t.lintel, 0.117);
+      band(x - 0.741, x + 0.741, sill - 0.129, sill, 0.177, t.precast, -inset);
+      const lintel = half => rect(x - half, x + half, 0.149, -inset);
+      mass.loft(lintel(0.706), lintel(0.845), head, head + 0.267, t.masonry[2],
+        { cap: true, soffit: true });
+      // The joints fan out to the wider top of the flat arch.
+      for (let k = 1; k < 9; k++) {
+        const u = 2 * k / 9 - 1;
+        bar(mass, f, x + u * 0.706, head, x + u * 0.845, head + 0.267, 0.013, 0.155, t.stone);
+      }
+      low = head + 0.267;
+    }
+    fill(l, r, low, top);
+    skin(l, r, top, top + 0.27);
     if (j % 2) {
       panel(x - 0.471, x + 0.471, 0.094, 0.492, t.bronze, 0.08);
       for (let i = 0; i < 5; i++) {
@@ -283,11 +315,42 @@ function shopReturn(mass, glass, f, top) {
       }
       continue;
     }
-    lights(glass, f, x - 1.072, x + 1.072, 2.052, 3.238, 4, t.slate, j);
-    band(x - 1.175, x + 1.175, 1.93, 2.066, 0.183, t.cornice);
-    band(x - 1.146, x + 1.146, 3.225, 3.429, 0.13, t.masonry[2]);
-    panel(x - 1.069, x + 1.069, 2.591, 2.65, t.slate, 0.125);
+    const a = x - 1.072, b = x + 1.072;
+    skin(foot, a, 0, base);
+    opening(lower, a, b, 0, base);
+    foot = b;
+    fill(a, b, 0, 2.066);
+    lights(glass, back, a, b, 2.066, base, 4, t.slate, j);
+    band(x - 1.175, x + 1.175, 1.93, 2.066, 0.183, t.cornice, -inset);
+    band(x - 1.146, x + 1.146, base, base + 0.204, 0.13, t.masonry[2], -inset);
+    back.band(a, b, 2.591, 2.65, 0.125, t.slate);
+    for (let i = 1; i < 4; i++) {
+      const u = a + i * (b - a) / 4;
+      back.band(u - 0.029, u + 0.029, 2.066, base, 0.128, t.slate);
+    }
   }
+  skin(foot, length, 0, base);
+  skin(pier, length, base, top + 0.27);
+  return { lower, upper };
+}
+
+// A lower version of the Brooke court monitor, parallel to the
+// passage. Leave the flue and original roof light at the far end.
+function passageRoof(mass, decks, glass, { rect, band }, top) {
+  const curb = rect(5.32, 12.52, -2.28, -4.98);
+  band(5.18, 12.66, top, top + 0.19, -2.14, t.slate, -5.12);
+  mass.block(curb, { base: top + 0.19, top: top + 1.09, tone: t.bronze, edges: false });
+  around(mass, curb, (wall, i) => {
+    const count = i % 2 ? 3 : 8;
+    lights(glass, wall, 0.09, wall.length - 0.09, top + 0.24, top + 1.04, count, t.slate, i);
+    wall.band(0, wall.length, top + 0.19, top + 0.28, 0.11, t.silver);
+  });
+  const rim = rect(5.15, 12.69, -2.11, -5.15), ridge = rect(5.15, 12.69, -3.56, -3.7);
+  mass.loft(rim, ridge, top + 1.09, top + 1.68, t.slate, { cap: true, soffit: true });
+  for (const i of [0, 2]) {
+    roofSheets(decks, [rim[i], rim[i + 1], ridge[i + 1], ridge[i]], top + 1.11, 0, 0.8, 0.59 / 1.45);
+  }
+  band(5.1, 12.74, top + 1.68, top + 1.77, -3.51, t.slate, -3.75);
 }
 
 // Cut the garden wall back only at the openings. The low wing and
@@ -380,8 +443,7 @@ function courtWing(mass, glass, end, rear, upper) {
 // The shared brick wall rises above both garden roofs. Step the
 // metal flashing down at the low wing and turn it up the end pier.
 // Only the upper courses are exposed over the lower building.
-function partyWall(mass, f, top) {
-  const { band, length: w, rect } = f;
+function partyWall({ band, length: w }) {
   // The neighbouring lot shares this OSM edge. Measure from the
   // court and include the bit behind the recessed street facade.
   const step = (w + inset) * (1 - upperFraction);
@@ -391,8 +453,13 @@ function partyWall(mass, f, top) {
     band(l, r, y + 0.17, y + 0.23, 0.157, t.patina);
   }
   band(step - 0.094, step + 0.094, low, high + 0.2, 0.125, t.slate);
-  // Return the higher central parapet down the flank in three steps.
-  for (const [l, r, rise] of [[0, w - 6.8, 0.27], [w - 6.8, w - 3.4, 0.46], [w - 3.4, w, 0.65]]) {
+}
+
+// Return the stepped street parapet down both brick flanks.
+// The passage runs from the street, the party wall from the court.
+function steppedCoping(mass, { band, length: w, rect }, top, passage) {
+  for (const [a, b, rise] of [[0, 3.4, 0.65], [3.4, 6.8, 0.46], [6.8, w, 0.27]]) {
+    const [l, r] = passage ? [a, b] : [w - b, w - a];
     if (rise > 0.27) band(l, r, top + 0.27, top + rise, 0, t.masonry[1], -0.24);
     const y = top + rise;
     mass.loft(rect(l, r, 0.069, -0.31), rect(l, r, 0.052, -0.29), y, y + 0.091, t.cornice,
@@ -419,10 +486,13 @@ export function tazewellOffices(mass, bricks, glass, decks, { id, ring }) {
   const shell = [left, right, ...rear];
   const step = (a, b) => a.map((v, i) => v + upperFraction * (b[i] - v));
   const roof = stone ? [left, right, step(b, c), step(a, d)] : shell;
+  // The two exposed flanks have opposite winding in the footprints.
+  const passage = face(mass, right, c);
   const { lower, upper } = stone
     ? gardenWall(mass, glass, face(mass, d, left), face(mass, roof[3], left), top)
-    : { lower: [], upper: [] };
-  mass.block([left, ...cut, right, ...rear, ...lower], { top: base, tone, edges: false });
+    : shopReturn(mass, bricks, glass, passage, base, top, tone);
+  const ground = stone ? [...rear, ...lower] : [...lower, ...rear];
+  mass.block([left, ...cut, right, ...ground], { top: base, tone, edges: false });
   if (stone) {
     mass.block([...shell, ...lower], { base, top: wingTop, tone, roof: t.roofs[1], edges: false, soffit: true });
     const low = [roof[3], roof[2], ...rear];
@@ -434,7 +504,8 @@ export function tazewellOffices(mass, bricks, glass, decks, { id, ring }) {
       edge.band(0, edge.length, wingTop + 0.14, wingTop + 0.21, 0.055, t.cornice, -0.25);
     }
   }
-  mass.block([...roof, ...upper], { base: stone ? wingTop : base, top, tone, roof: t.roofs[1], edges: false, soffit: true });
+  const storey = stone ? [...roof, ...upper] : [left, right, ...upper, ...rear];
+  mass.block(storey, { base: stone ? wingTop : base, top, tone, roof: t.roofs[1], edges: false, soffit: true });
   roofSheets(decks, roof, top + 0.024, 0, 0.86);
   // Borrow the low glazed ridge and capped brick stack of the Brooke
   // courts. Set them back at the court end behind the street cornices.
@@ -442,6 +513,7 @@ export function tazewellOffices(mass, bricks, glass, decks, { id, ring }) {
   if (stone) {
     roofLight(mass, court, court.length / 2, top);
   } else {
+    passageRoof(mass, decks, glass, passage, top);
     // The stack occupies the first 1.95 m of the narrower roof.
     courtRoof(mass, bricks, court, top, (court.length + 1.95) / 2);
   }
@@ -449,10 +521,10 @@ export function tazewellOffices(mass, bricks, glass, decks, { id, ring }) {
     const side = face(mass, roof[i], roof[(i + 1) % roof.length]);
     const { length: run, band } = side;
     band(0, run, top, top + 0.27, 0, tone, -0.24);
-    if (!stone && i === 3) partyWall(mass, side, top);
+    if (!stone && i !== 2) steppedCoping(mass, side, top, i === 1);
     else band(0, run, top + 0.27, top + 0.34, 0.043, t.cornice, -0.3);
-    if (!stone) brickFace(bricks, roof[i], roof[(i + 1) % roof.length], top + 0.27, tone);
-    if (!stone && i === 1) shopReturn(mass, glass, side, top);
+    if (!stone && i !== 1) brickFace(bricks, roof[i], roof[(i + 1) % roof.length], top + 0.27, tone);
+    if (!stone && i === 3) partyWall(side);
     if (!stone && i === 2) courtBays(mass, bricks, glass, side, top, { bays: 2, tone });
   }
   return true;
