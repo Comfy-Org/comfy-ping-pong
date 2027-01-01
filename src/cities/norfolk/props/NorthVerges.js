@@ -84,6 +84,63 @@ function offset(mass, points, width, side) {
   return runs[0].stations;
 }
 
+// The drive crossing ends less than one slab from the through walk.
+// Give the whole turn to the landing and cut the promenade to its side.
+export function garageTurn({ landings, borders, crossingBed, grass, gutter, drains }, mass, walk, crossing, fork, deck, end) {
+  const [, lane, heel] = crossing.pts;
+  const { point } = edgeFrame(heel, lane);
+  const half = crossing.width / 2;
+  const [x, z] = point(0, half), [u, v] = point(1, half);
+  const along = ([a, b]) => (a - x) * (u - x) + (b - z) * (v - z);
+  const across = ([a, b]) => (a - x) * (v - z) - (b - z) * (u - x);
+  const rate = across(walk.at(1, 0)) - across(walk.at(0, 0));
+  walk.length = -across(walk.at(0, 0)) / rate;
+  walk.endCut = -across(walk.at(walk.length, 1)) / rate;
+  const back = along(walk.at(walk.length - walk.half * walk.endCut, -walk.half));
+  const length = 0.72 - back;
+  const at = (t, d) => point(t + back, d);
+  landings.push({ crossing: crossing.id, width: crossing.width, length, at });
+
+  // Follow the inside offsets of the two carriageways, rounding the
+  // narrow tip before they converge. Keep the curb off the ramp itself.
+  const inner = offset(mass, fork.pts, fork.width, 1).slice(2).reverse().map(f => f(0));
+  const outer = offset(mass, [...deck.pts.slice(0, 11), end], deck.width, -1).slice(1).map(f => f(0));
+  const lip = at(length, -half - 0.34);
+  const bend = [lip, [262.19, 534.85], [262.96, 535.32], ...inner];
+  const nose = [[282.48, 540.77], [283.51, 541.52], [283.82, 542.32],
+    [283.57, 543.13], [282.81, 543.68], [281.67, 543.81]];
+  const rim = [...bend, ...nose, ...outer];
+  banks(mass, borders, rim, 0, [-1]);
+  // The flat gutter layer ends at the second avenue station. Cast
+  // the rest in the curb batch, matching the mitres around the nose.
+  const { stations } = borders.at(-1);
+  const join = bend.length + nose.length + 1;
+  for (let i = 1; i <= join; i++) {
+    const a = stations[i - 1], b = stations[i];
+    const inlets = [];
+    if (i === join - 1) {
+      const [x, z] = a(0), [u, v] = b(0);
+      const edge = edgeFrame(a(0), b(0));
+      inlets.push([...edge.point(edge.length / 4, 0.47), Math.atan2(z - v, u - x)]);
+      drains.push(...inlets);
+    }
+    forkPans(mass, a, b, -1, inlets);
+  }
+  gutter({ stations: stations.slice(join) }, { frameInlets: true });
+  crossingBed.shape([[257.42, 525.9], [260.13, 529.42], at(length, -half), at(length, half), [252.7, 535.08]]);
+  crossingBed.shape([lane, ...fork.pts.slice(1).reverse(), ...nose.slice(0, 3).reverse(), ...bend.slice().reverse(),
+    at(length, -half)]);
+  // Cover the pointed end of the old brick apron beyond the radius.
+  crossingBed.shape([fork.pts[1], [288.1, 540.48], [288.1, 545.52], [280, 545.52],
+    ...nose.slice(2).reverse()]);
+  const lawn = [[262.48, 537.56], [263.23, 536.64], [266.1, 536.59], [272.42, 537.97],
+    [277.28, 539.41], [280.84, 541.03], [281.56, 541.88], [281.02, 542.43],
+    [275.66, 542.13], [265.29, 541.72], [262.78, 540.8], [262.32, 539.89]];
+  grass.shape(lawn);
+  banks(mass, borders, [...lawn, lawn[0]], 0, [1], false);
+  return stations.slice(-outer.length);
+}
+
 // Take both end cuts from the standing banks. The intermediate
 // granite and gutter share the same normals through the reverse bend.
 function transition(mass, crossingBed, head, tail, side) {

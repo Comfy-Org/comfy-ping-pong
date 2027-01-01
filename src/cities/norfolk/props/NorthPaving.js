@@ -41,6 +41,27 @@ export function avenueWell(mass, [x, z], walk) {
   }
 }
 
+// The verge tapers to less than two metres at the last garage bays.
+// Keep the lamps in the narrow section and the root guards at the
+// wider ends. Leave the cut through each bed on a full sidewalk bay.
+export function garageVerge({ mass, trim, trees, grass }, shops, garage, rim) {
+  vergeFlags(trim, shops, rim, [5, 11, 18]);
+  vergeFlags(trim, garage, rim, [5, 13, 17]);
+  grass.shape([[157, 553.1], [171.37, 548.99], [207.57, 543.62], [220, 542.46],
+    [243.9, 540.96], [253.1, 540.32], [254.04, 540.94], [253.12, 541.78],
+    [244, 542.02], [231.62, 542.99], [219.15, 544.38], [205.92, 546.02],
+    [177.2, 552.9], [158.77, 558.77]]);
+  const sites = [[201, 545.77], [215.3, 543.87], [225.6, 542.91], [250, 541.22], [267.3, 539.1]];
+  for (const [i, at] of sites.entries()) {
+    avenueWell(mass, at, i ? garage : shops);
+    trees.push({ id: 4074021430 + i, at, size: i === 4 ? 0.92 : 0.76, spreading: true, clearance: 4.2 });
+  }
+  for (const centre of [[197.32, 546.31], [211.59, 544.26], [231.86, 542.4], [243.32, 541.56], [277.2, 540.74]]) {
+    mass.loft(circle(centre, 0.32, 12), circle(centre, 0.27, 12), 0, 0.115, t.precast, { cap: true });
+    globeLamp(mass, centre, t.awnings[1], t.patina);
+  }
+}
+
 // Passages between the tree wells. Pick up a full paving bay
 // on the promenade and splay the last stone to the local curb angle.
 export function vergeFlags(trim, walk, bank, bays = [0, 15, 22]) {

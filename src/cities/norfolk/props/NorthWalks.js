@@ -4,10 +4,10 @@ import { courtTurn, northCorners, shopWalk } from './NorthCorners.js';
 import { carriagewayEdges } from '../Median.js';
 import { collegeAprons, shopApron } from './NorthLandings.js';
 import {
-  avenueWell, collegeFront, collegePassage, courtFrontage, cumberlandGarden, deckLanding, hotelLanding,
+  avenueWell, collegeFront, collegePassage, courtFrontage, cumberlandGarden, deckLanding, garageVerge, hotelLanding,
   shopPassage, shopPaving, tazewellGarden, theatreWalk, vergeFlags, visitorLanding,
 } from './NorthPaving.js';
-import { arcadeBand, avenueBank, avenueGutter, cumberlandBank, cumberlandWell, northGutter, towerApron } from './NorthVerges.js';
+import { arcadeBand, avenueBank, avenueGutter, cumberlandBank, cumberlandWell, garageTurn, northGutter, towerApron } from './NorthVerges.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Each service crossing needs its own driveway for the gutter cuts.
@@ -280,14 +280,11 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
   const verge = [[125.2, 564.6], [126.11, 568.92], [98.16, 578.99]];
   courtFrontage(mass, clay, talbotBank.stations, garageCurb, courtRamp, verge);
   const eastLip = [[156.65, 563.98], d[10]];
-  curb(deck, [[279.92, 547.46], ...d.slice(1, 11), eastLip[0]], -1);
-  // The garage verge narrows as the avenue bends away from Talbot.
-  // Cut the passages on whole paving bays between the existing trunks.
-  const deckRim = borders.at(-1).stations.slice(-5);
-  gutter({ stations: deckRim }, { frameInlets: true });
-  const [talbotWalk, shopRow] = pave([...path(1216906648), path(1216906649)[1], ...path(1216906650).slice(1)]);
+  const [talbotWalk, shopRow, garageRow] = pave([...path(1216906648), path(1216906649)[1], path(1216906650)[1]]);
+  const deckRim = garageTurn({ landings, borders, crossingBed, grass, gutter, drains }, mass, garageRow,
+    plan.paths.find(p => p.id === 1493526850), road(722606834), deck, eastLip[0]);
   vergeFlags(trim, talbotWalk, deckRim, [1, 6]);
-  vergeFlags(trim, shopRow, deckRim, [5]);
+  garageVerge({ mass, trim, trees, grass }, shopRow, garageRow, deckRim);
   const deckTrees = [[162, 554], [175, 550], [188, 548]];
   for (const [i, tree] of deckTrees.entries()) avenueWell(mass, tree, i ? shopRow : talbotWalk);
   // The roof follows the City Hall diagonal. Continue the same brick
@@ -339,11 +336,7 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
     flare(talbotAt, side, 3.87, 7.18, 10.65, edgeFrame(...lip).point(0, side * width / 2));
   }
   drive(talbot);
-  crossingBed.shape([[257.42, 525.9], [260.13, 529.42], [260.07, 533.99], [252.7, 535.08]]);
-  banks(mass, borders, [[257.24, 537.2], [259.27, 536.84], [260.88, 535.54], [261.51, 534.11]], 0, [-1]);
   grass.shape([[42, 592.81], [54.67, 588.63], ...verge, [74.52, 585.92], [58.17, 589.6], [42.6, 595.14]]);
-  grass.shape([[157, 553.1], [171.37, 548.99], [207.57, 544.36], [230, 542.36],
-    [230, 543.12], [205.92, 546.02], [177.2, 552.9], [158.77, 558.77]]);
 
   // MemorialCourt fits the brick walk and granite curb to the steps.
   const memorial = road(47972859), m = memorial.pts, courtSt = road(1070288656);
