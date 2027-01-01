@@ -22,13 +22,11 @@ export function platformBays(axis, ring) {
   return { spans, hallEnd: spans[3] - 1, center: s => -1.93 + .021 * s };
 }
 
-// Flush clay fields under the two groups of seats. Frame each with
-// darker headers and cut the concrete flags to the length of the bed.
-// Leave the full aisle between groups open for changing buses.
-export function platformPaving(slabs, axis, ring) {
-  const { center, spans, hallEnd } = platformBays(axis, ring);
+// Keep the clay atlas and bevel cuts consistent between the two
+// platforms, using the local centre line of each structure.
+function paving(slabs, point) {
   const vertex = (s, d, u, v, tone, y = 0) => {
-    const [x, z] = axis.point(s, center(s) + d);
+    const [x, z] = point(s, d);
     return [x, y, z, u, v, tone];
   };
   const clay = (a, b, l, r, across, tone) => {
@@ -42,6 +40,35 @@ export function platformPaving(slabs, axis, ring) {
       vertex(u ? b - gap : a + gap, v ? r - gap : l + gap, u, .125 + .75 * v, tone, y));
     slabs.bevel(panel(0, .36, -.006), panel(.012, .98, 0));
   };
+  return { clay, flag };
+}
+
+export const shelterOffset = -1.7;
+
+// Follow the eight seat castings and return the brick row around
+// both ends. The shorter file faces the bend in the boulevard walk.
+export function shelterApron(slabs, axis) {
+  const { clay, flag } = paving(slabs, (s, d) => axis.point(axis.length / 2 + s, shelterOffset + d));
+  for (const side of [-1, 1]) {
+    const end = side < 0 ? -4.61 : 4.4, edge = side < 0 ? -1.02 : .81;
+    clay(-4.4, 4.4, edge, edge + .21, false, .74);
+    clay(end, end + .21, -1.02, 1.02, true, .74);
+    const left = side < 0 ? -5.54 : 4.61;
+    for (const [l, r] of [[-1.93, -.52], [-.52, 1.02], [1.02, 2.48]]) flag(left, left + .93, l, r);
+  }
+  for (let i = -4; i < 4; i++) {
+    const a = i === -4 ? -4.61 : i * 1.1, b = i === 3 ? 4.61 : (i + 1) * 1.1;
+    flag(a, b, -1.93, -1.02);
+    flag(a, b, 1.02, 2.48);
+  }
+}
+
+// Flush clay fields under the two groups of seats. Frame each with
+// darker headers and cut the concrete flags to the length of the bed.
+// Leave the full aisle between groups open for changing buses.
+export function platformPaving(slabs, axis, ring) {
+  const { center, spans, hallEnd } = platformBays(axis, ring);
+  const { clay, flag } = paving(slabs, (s, d) => axis.point(s, center(s) + d));
   // Centre the middle files on the two door leaves. Finish the outer
   // course before the diagonal transfer between the two loop crossings.
   const sill = hallEnd + .16, end = sill + 4.68;

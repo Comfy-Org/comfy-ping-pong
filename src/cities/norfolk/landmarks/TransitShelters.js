@@ -4,7 +4,7 @@ import { strips } from '../plan.js';
 import { around, face } from './StreetFront.js';
 import { STREET } from './Podium.js';
 import { Parts } from './parts.js';
-import { hallPost, platformBays, platformFittings, postOffset } from './TransitPlatform.js';
+import { hallPost, platformBays, platformFittings, postOffset, shelterOffset } from './TransitPlatform.js';
 import { streetShelterId } from '../TransitLayout.js';
 
 // The architect's public project views show the silver panel grid wrapping
@@ -13,7 +13,10 @@ import { streetShelterId } from '../TransitLayout.js';
 // https://www.tmarchitects.com/projects/hrt-downtown-transit-station/
 // Height fraction and horizontal projection of each fascia fold,
 // from the lower drip to the turned-in cap.
-const fascia = [[0, 0], [.075, .072], [.94, .204], [1, .18]];
+// The lower drip folds back under the screen. The upper fold projects
+// just beyond it to form the rolled edge of the roof.
+const sill = [.105, .055], coping = [.904, .19];
+const fascia = [[0, 0], [.06, .084], sill, coping, [.932, .224], [.983, .224], [1, .18]];
 
 // The middle panels of each outer fascia screen an open steel web.
 // Cut only the upright face between the two folds. The same half-panel
@@ -21,13 +24,14 @@ const fascia = [[0, 0], [.075, .072], [.94, .204], [1, .18]];
 function screenedEdge(shell, g, bays, warp, side) {
   const { position, normal } = g.attributes;
   const first = Math.round(bays / 3), last = bays - first;
-  const solid = [], index = g.index.array;
+  const solid = [], index = g.index.array, screenRow = fascia.indexOf(sill);
   for (let j = 0; j < index.length; j += 3) {
     const a = index[j], b = index[j + 1], c = index[j + 2];
     if (normal.getZ(a) === -side) {
       const u = .5 + (position.getX(a) + position.getX(b) + position.getX(c)) / 3;
       const h = (position.getY(a) + position.getY(b) + position.getY(c)) / 3;
-      if (Math.abs(h) < .17 && u * bays > first && u * bays < last) continue;
+      const row = Math.floor((h + .5) * (fascia.length - 1));
+      if (row === screenRow && u * bays > first && u * bays < last) continue;
     }
     solid.push(a, b, c);
   }
@@ -35,7 +39,8 @@ function screenedEdge(shell, g, bays, warp, side) {
 
   const at = [], uv = [], color = [];
   const v = side > 0 ? 0 : 1;
-  const section = (u, h, depth) => warp(u / bays, v, .075 + .865 * h, .072 + .132 * h - depth);
+  const section = (u, h, depth) => warp(u / bays, v,
+    sill[0] + (coping[0] - sill[0]) * h, sill[1] + (coping[1] - sill[1]) * h - depth);
   const panel = (l, r, bottom, top, depth, tone, slope = 0) => {
     const tint = new THREE.Color(tone);
     const left = section(l, bottom, depth), right = section(r, bottom + slope, depth);
@@ -97,7 +102,8 @@ function skin(shell, bays, rows, warp, finish, screenSide = 0) {
   const steel = finish === 'steel';
   const canopy = finish === 'folded' || finish === 'return';
   const enamel = finish === 'enamel';
-  const g = new THREE.BoxGeometry(1, 1, 1, steel ? 1 : bays * 2, canopy ? 3 : 1, steel ? 1 : rows * 2);
+  const folds = canopy ? fascia.length - 1 : 1;
+  const g = new THREE.BoxGeometry(1, 1, 1, steel ? 1 : bays * 2, folds, steel ? 1 : rows * 2);
   if (screenSide) screenedEdge(shell, g, bays, warp, screenSide);
   const { position, normal, uv } = g.attributes;
   const colours = [];
@@ -106,7 +112,7 @@ function skin(shell, bays, rows, warp, finish, screenSide = 0) {
     const u = position.getX(i) + .5, v = position.getZ(i) + .5, h = position.getY(i) + .5;
     // Break the silver fascia at the drip and again at the cap. Use
     // the same profile around the curved ends and along both wings.
-    const fold = canopy && fascia[Math.round(h * 3)];
+    const fold = canopy && fascia[Math.round(h * folds)];
     const lift = canopy ? fold[0] : h;
     const p = warp(u, v, lift, canopy ? fold[1] : 0);
     // Break the reflections at alternating panel corners. Leave the
@@ -181,11 +187,11 @@ function shelterLeg(mass, { rect, point, band }, center, leg, head, spring) {
 
 // Centre the lens on the underside of a tapered rib. Its incline
 // combines the pitch of the roof with the changing depth of the rib.
-function ribLight(mass, { rect }, s, center, side, reach, low) {
-  const slope = shelterPitch + .19 / reach;
+function ribLight(mass, { rect }, root, center, side, reach, rake, low) {
+  const slope = shelterPitch + shelterFall * rake + .19 / reach;
   const strip = (start, end, width, drop, thickness, tone) => {
     const cut = d => {
-      const z = center + side * d;
+      const s = root + d * rake, z = center + side * d;
       return rect(s - width, s + width, z + thickness / slope, z - thickness / slope);
     };
     mass.loft(cut(start), cut(end), low + start * slope - drop, low + end * slope - drop,
@@ -218,7 +224,7 @@ function shelterSeat({ axis, mass, block, shadow }, mid, center) {
   }
 }
 
-const shelterPitch = .166;
+const shelterPitch = .166, shelterFall = .026;
 
 // Perpendicular offsets from the valley to the two surveyed eaves.
 // The north leaf reaches its widest point one station after the south.
@@ -227,13 +233,16 @@ const shelterPitch = .166;
 function streetShelter(ctx) {
   const { axis, mass, shell } = ctx;
   const { point, length } = axis;
-  const mid = length / 2, center = -1.7;
-  const roof = (s, d) => 3.97 + .026 * (s - mid) + shelterPitch * Math.abs(d);
-  const sections = [[0, 1.7, .89], [.95, 2.46, 3.81], [3.75, 4.71, 5.04],
-    [4.97, 4.87, 5.57], [6.23, 5.04, 5.15], [8.57, 4.85, 4.37],
-    [11.39, 4.62, 3.43], [12.06, 4.35, 3.21], [16.05, 2.83, 1.26], [length, 1.7, .58]];
+  const mid = length / 2, center = shelterOffset;
+  const roof = (s, d) => 3.97 + shelterFall * (s - mid) + shelterPitch * Math.abs(d);
+  // Last value is the bearing on the spine. Splay the end ribs
+  // towards the angled tips and land the lit pair over the legs.
+  const sections = [[0, 1.7, .89, 0], [.95, 2.46, 3.81, 2.26], [3.75, 4.71, 5.04, 3.94],
+    [4.97, 4.87, 5.57, mid - 3.86], [6.23, 5.04, 5.15, 6.23], [8.57, 4.85, 4.37, mid],
+    [11.39, 4.62, 3.43, 11.39], [12.06, 4.35, 3.21, mid + 3.86],
+    [16.05, 2.83, 1.26, 14.64], [length, 1.7, .58, length]];
   for (let j = 0; j < sections.length; j++) {
-    const [s, north, south] = sections[j], next = sections[j + 1];
+    const [s, north, south, root] = sections[j], next = sections[j + 1];
     for (const side of [-1, 1]) {
       const reach = side > 0 ? north : south;
       const fraction = v => side > 0 ? 1 - v : v;
@@ -241,7 +250,8 @@ function streetShelter(ctx) {
         const run = next[0] - s, change = next[side > 0 ? 1 : 2] - reach;
         const panels = Math.max(1, Math.round(run / 1.25));
         skin(shell, panels, 4, (u, v, h) => {
-          const x = s + run * u, d = side * fraction(v) * (reach + change * u);
+          const q = fraction(v), foot = root + (next[3] - root) * u;
+          const x = foot + (s + run * u - foot) * q, d = side * q * (reach + change * u);
           const [px, pz] = point(x, center + d);
           return [px, roof(x, d) + .255 * h, pz];
         }, 'enamel');
@@ -253,16 +263,27 @@ function streetShelter(ctx) {
         }, 'enamel');
       }
       if (j === 2 || j === 4 || j === 6) continue;
+      const rake = (s - root) / reach;
       const rib = (width, flange) => skin(shell, 1, 1, (u, v, h) => {
         const q = fraction(v), d = side * q * (reach - .066);
-        const x = s + width * (u - .5), [px, pz] = point(x, center + d);
+        const x = root + rake * Math.abs(d) + width * (u - .5);
+        const [px, pz] = point(x, center + d);
         const low = roof(x, d) - .365 + .19 * q;
         return [px, flange ? low - .043 + .048 * h : low + h * (.39 - .19 * q), pz];
       }, 'steel');
       rib(.096, false);
       rib(.215, true);
-      if (j === 3 || j === 7) ribLight(mass, axis, s, center, side, reach - .066, roof(s, 0) - .408);
+      if (j === 3 || j === 7) ribLight(mass, axis, root, center, side, reach - .066, rake, roof(root, 0) - .408);
     }
+  }
+  // Collect the two enamel leaves in a metal valley. The upstands
+  // follow the fall to the street and cover both cut sheet edges.
+  for (const d of [0, -.176, .176]) {
+    skin(shell, 1, 1, (u, v, h) => {
+      const s = u * length, offset = d + (.5 - v) * (d ? .055 : .35);
+      const [x, z] = point(s, center + offset);
+      return [x, roof(s, 0) + .254 + (d ? .125 : .043) * h, z];
+    }, d ? 'enamel' : 'steel');
   }
   // Recess the web from the flanges of the projecting spine.
   for (const [half, base, height] of [[.14, -.49, .47], [.237, -.542, .055], [.237, -.045, .067]]) {
@@ -527,11 +548,11 @@ const hallRadius = 4.52, tangent = 6.5;
 
 // Vary the reflected sky by bay as the glass turns round the hall.
 // The slim waist rail sits proud of a single pane below the transom.
-const hallSky = [t.sky, t.officeGlass[2], t.officeGlass[1], t.sky];
-const hallBase = [t.glass, t.lancet, t.officeGlass[0], t.windows[2]];
+const hallSky = [t.sky, t.officeGlass[2], t.sky, t.silver];
+const hallBase = [t.patina, t.lancet, t.windows[2], t.patina];
 function hallLight(pane, bay, head, entry = false) {
   const k = bay % 4;
-  pane(2.65, head - .03, t.officeGlass[k], t.slate);
+  pane(2.65, head - .03, hallSky[k], t.lancet);
   if (!entry) pane(.14, 2.56, hallBase[k], hallSky[k]);
 }
 
@@ -556,7 +577,7 @@ function arrivalBay(mass, glass, shell, f, ceiling, head, bay) {
       glass.panel(at(u, .049), at(v, .049), bottom, top, lo, 0, hi);
     // The silver skirt stands clear of the blue transom glass.
     // Wrap its lower shadow line around each half of the entrance.
-    trim(head - .074, head + .02, .112, -.04, t.tires);
+    trim(head - .105, head + .02, .151, -.04, t.lancet);
     trim(head - .012, head + .05, .183, .031, t.silver);
     hallLight(pane, 2 * bay + 2 * u, head);
     trim(0, .115, .088, -.17, t.slate);
@@ -569,6 +590,7 @@ function arrivalBay(mass, glass, shell, f, ceiling, head, bay) {
   f.band(half - .031, half + .031, .14, head, rise + .122, t.slate, rise - .02);
   f.band(half - .019, half + .019, .14, head, rise + .137, t.paint[4], rise + .118);
   f.band(-.042, .042, .14, head, .124, t.slate, -.02);
+  f.band(-.027, .027, .14, head, .141, t.studioPaint[0], .12);
   // Recessed round downlight beneath the leading edge of the canopy.
   const rim = r => Array.from({ length: 12 }, (_, j) => {
     const a = j * Math.PI / 6;

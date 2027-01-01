@@ -1,13 +1,13 @@
 import * as THREE from 'three';
 import { Flat } from '../geometry.js';
-import { platformPaving } from './TransitPlatform.js';
+import { platformPaving, shelterApron } from './TransitPlatform.js';
 import { STREET } from './Podium.js';
 import { carriagewayEdges } from '../Median.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
 import { panels } from '../props/WalkRuns.js';
 import { edgeFrame } from './Frontage.js';
 import { FRONTAGE, garageConcrete } from '../materials.js';
-import { platformCrossings, transitIslandId } from '../TransitLayout.js';
+import { platformCrossings, streetShelterId, transitIslandId } from '../TransitLayout.js';
 
 // Intersect the two inset lines at each sawtooth so the curb, paint
 // and paver courses turn together, including on the short returns.
@@ -58,11 +58,12 @@ function boardingKerbs(mass, kerbs, paths) {
       });
     }
   }
-  return (border, courses) => {
+  return (border, courses, minRun = 0) => {
     const runs = border.slice(1).map((b, i) => edgeFrame(border[i], b));
     kerbs.ribbon(border, 0.62, false);
     for (let i = 1; i < border.length; i++) {
       const { point, length } = runs[i - 1];
+      const paved = courses && length >= minRun;
       const n = Math.ceil(length / 0.4);
       const at = j => d => point(length * j / n, -d);
       let start = 0;
@@ -71,16 +72,16 @@ function boardingKerbs(mass, kerbs, paths) {
         if (j < n && !drop) continue;
         const end = drop ? j - 1 : n;
         if (end > start) {
-          const left = courses && !start && i > 1 ? mitre(runs[i - 2], runs[i - 1], border[i - 1]) : at(start);
-          const right = courses && end === n && i < runs.length ? mitre(runs[i - 1], runs[i], border[i]) : at(end);
+          const left = paved && !start && i > 1 ? mitre(runs[i - 2], runs[i - 1], border[i - 1]) : at(start);
+          const right = paved && end === n && i < runs.length ? mitre(runs[i - 1], runs[i], border[i]) : at(end);
           sidewalkCurb(mass, [left, right], .28, start > 0, end < n);
           const span = length * (end - start) / n;
-          if (courses) courses.push({ left, right, span });
+          if (paved) courses.push({ left, right, span });
           // Carry the paint around the island returns but stop before
           // the sloping stones on either side of a crossing.
-          const a = courses && start === 0 ? .012 : .78;
-          const b = span - (courses && end === n ? .012 : .78);
-          if (b > a && (courses || length > 6)) {
+          const a = paved && start === 0 ? .012 : .78;
+          const b = span - (paved && end === n ? .012 : .78);
+          if (b > a && (paved || length > 6)) {
             const mark = between(left, right, span);
             const lip = [mark(a, .04), mark(b, .04), mark(b, .12), mark(a, .12)];
             mass.block(lip, { base: .108, top: .112, tone: FRONTAGE.theatreBlock, edges: false });
@@ -224,7 +225,11 @@ function southPlatform({ walks, landings }, paths, edge, asphalt, mass, shrubs, 
     ...arc([312.05, 147.12], [310.82, 146.06], [312.08, 145.63]),
   ];
   walks.shape(island);
-  edge([...island, island[0]]);
+  // Carry the reinforced bus pads and clay edge to the long faces
+  // on the second island. The short noses turn through the traffic
+  // lane, so finish the pours before the arcs and crossing ramps.
+  const courses = [];
+  edge([...island, island[0]], courses, 10);
 
   // The two curb returns stop on the sides of the tactile plates.
   // Close the triangular gap between the concrete loop and the
@@ -271,6 +276,7 @@ function southPlatform({ walks, landings }, paths, edge, asphalt, mass, shrubs, 
     const length = run.length + (i ? 0 : .93);
     landings.push({ at: between(cuts[i], cuts[i + 1], length), length, width });
   });
+  return courses;
 }
 
 // The outer walk is closer to the loop at the two transfer ramps.
@@ -459,6 +465,7 @@ export function transitAprons(avenues,
   const { brick, walks, grass, trees, white, bars } = avenues;
   const plates = [];
   const { ring } = buildings.find(b => b.id === transitIslandId);
+  const shelter = buildings.find(b => b.id === streetShelterId).ring;
   const stops = paths.filter(p => p.pts.some(([x, z]) => x > 278 && x < 420 && z > 72 && z < 163));
   const edge = boardingKerbs(mass, kerbs, stops);
   const loop = roads.find(r => r.id === 624554688).pts;
@@ -477,7 +484,7 @@ export function transitAprons(avenues,
   edge([...island.slice(32), ...island.slice(0, 31)], courses);
   arrivalEdge(mass, kerbs, island[30], island[31], island[32]);
   const south = roads.find(r => r.id === 624554691).pts;
-  southPlatform(avenues, stops, edge, asphalt, mass, shrubs, shadows);
+  courses.push(...southPlatform(avenues, stops, edge, asphalt, mass, shrubs, shadows));
   // Reconnect the two end landings to the Posey approach.
   walks.shape([[406, 97], [411.6, 99.2], [412.6, 101.9], [409.42, 103.7], [405, 103]]);
   walks.shape([[401, 91.4], [403.96, 89.44], [406.95, 88.53], [410, 95.6]]);
@@ -552,6 +559,7 @@ export function transitAprons(avenues,
   return { plates, concrete: busPaving(loop, south, court.lip, courses), paveIsland(slabs) {
     boardingPavers(slabs, courses);
     platformPaving(slabs, edgeFrame(ring[32], ring[16]), ring);
+    shelterApron(slabs, edgeFrame(shelter[1], shelter[6]));
     court.pave(slabs);
   } };
 }
