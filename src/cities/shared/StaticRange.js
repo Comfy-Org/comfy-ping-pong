@@ -354,7 +354,7 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const blocks = runBounds(groups, compact ? COMPACT_RUNS_PER_BLOCK : RUNS_PER_BLOCK);
   const bounds = new Box3();
   for (const box of blocks.length ? blocks : groups.length ? groups : boxes) bounds.union(box);
-  const triangles = compact && size === 1 && stride === 3 && !padding && (end - start) % 3 === 0
+  const triangles = compact && (uneven || size <= 2) && stride === 3 && !padding && (end - start) % 3 === 0
     ? triangleTest(position, index, world.clone()) : null;
   const pack = compact && compactDraw(geometry, { bounds, boxes, groups, blocks, offsets, triangles }, start, end, step, indices, lod);
 
@@ -768,21 +768,20 @@ function clipUnion(view, box, mask, leaf, _hint, shadow) {
   return (Math.max(0, a) | (Math.max(0, b) << 6)) || -1;
 }
 
-// The box of a long diagonal face can cover a whole neighbouring
-// district. For single-triangle ranges test its actual corners against
-// the remaining planes. Keep crossings even when no corner is inside.
+// A slanted face or panel can miss a plane even when its box spans it.
+// Clear each plane as soon as any corner reaches it. A crossing can be
+// visible without any single corner lying inside the entire frustum.
 function triangleTest(position, index, world) {
-  const a = new Vector3(), b = new Vector3(), c = new Vector3();
-  const read = (v, i) => v.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(world);
-  return (view, mask, first) => {
-    read(a, first);
-    read(b, first + 1);
-    read(c, first + 2);
-    for (let bits = mask; bits; bits &= bits - 1) {
-      const plane = view.planes[31 - Math.clz32(bits & -bits)];
-      if (plane.distanceToPoint(a) < 0 && plane.distanceToPoint(b) < 0 && plane.distanceToPoint(c) < 0) return false;
+  const point = new Vector3();
+  return (view, mask, first, length) => {
+    for (let i = first; i < first + length && mask; i++) {
+      point.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(world);
+      for (let bits = mask; bits; bits &= bits - 1) {
+        const bit = bits & -bits;
+        if (view.planes[31 - Math.clz32(bit)].distanceToPoint(point) >= 0) mask ^= bit;
+      }
     }
-    return true;
+    return !mask;
   };
 }
 
@@ -888,11 +887,12 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
             rangeHint = -hit;
             continue;
           }
-          if (refine && !refine(view, mask, start + i * step)) continue;
         }
-        const length = boundaries ? boundaries[i + 1] - boundaries[i] : i === tail ? tailLength : step;
-        const skipped = i - slot;
         const from = boundaries ? boundaries[i] : start + i * step;
+        const length = boundaries ? boundaries[i + 1] - from : i === tail ? tailLength : step;
+        // Use original offsets even after earlier ranges have moved.
+        if (mask && refine && length <= 6 && !refine(view, mask, from, length)) continue;
+        const skipped = i - slot;
         const remap = tiers && tiers.indices(i, from, length, camera, y);
         if ((tiers && tiers.slots[slot] !== remap) || (offsets?.[slot] ?? 0) !== skipped ||
             (destinations && (slot >= validSlots || destinations[slot] !== next))) {

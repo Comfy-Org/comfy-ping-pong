@@ -70,8 +70,8 @@ const plantingLOD = {
 // Lamp bands finish sharing corners at far. Platform and crossing rows
 // keep one more tier, with the same margin for small reversals.
 const denseHardware = { ...midLOD, midAt: denseTiers.midAt, farAt: denseTiers.farAt, hysteresis: 8 };
-const denseRows = { ...denseHardware, distantAt: denseTiers.distantAt };
-const denseFittings = { ...sidewalkProps, instanceLOD: { ...sidewalkProps.instanceLOD, ...denseRows } };
+const denseFittings = { ...sidewalkProps,
+  instanceLOD: { ...sidewalkProps.instanceLOD, ...denseHardware, distantAt: denseTiers.distantAt } };
 // Each row gives a fixed surface, grouping radius and optional triangle cap.
 // Measure the runs before sharing corners so camera and sun keep the same cuts.
 function venueRanges(surfaces, build) {
@@ -281,11 +281,11 @@ export function streetChunks(street, shadows, benches, mass) {
   // its contact shade and colliders only once.
   let signals;
   const junction = ({ buildSignals }) => signals ??= buildSignals(shadows, STREET);
-  const dense = { ...denseFittings, load: loadRoads };
   // Low sidewalk hardware shares the well rim cuts. Hold the last tier
   // down to 24 m on approach, respecting each casting's reuse limit.
-  const lowTiers = { ...rimLOD, farAt: 16, distantAt: 32, distantReturnHysteresis: 8 };
-  const lowFittings = filteredProps(dense, sidewalkProps.instanceLOD.filter, lowTiers);
+  const lowHardware = { ...rimLOD, farAt: 16 };
+  const lowTiers = { ...lowHardware, distantAt: 32, distantReturnHysteresis: 8 };
+  const lowFittings = filteredProps(streetRows, sidewalkProps.instanceLOD.filter, lowTiers);
   // Mapped outlines can build their own layer at installation. The other
   // layers take the accumulated paint from their street or plaza builder.
   const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds,
@@ -517,7 +517,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'monticello-platform', load: loadRoads,
       bounds: chunkBounds(-87, -81, 201, 266, -2, 1.3),
       cullInstances: 'separate',
-      instanceLOD: { ...rimLOD, farAt: 16, filter: mesh => !mesh.instanceColor },
+      instanceLOD: { ...lowHardware, filter: mesh => !mesh.instanceColor },
       build: ({ monticelloMedian, stationAprons }, { avenues, tracks, kerbs, roadway, shrubs }) => {
         const { boarding, screens, ...sites } =
           monticelloMedian(plan.roads, avenues, tracks, kerbs, roadway, mass, shadows, shrubs);
@@ -564,14 +564,14 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'lamps-monticello',
       bounds: chunkBounds(-87, -72, 191, 262, STREET - 0.1, STREET + 5.1),
-      ...dense,
+      ...lowFittings,
       build: ({ buildStationLamps }, sites) => ({ group: buildStationLamps(sites) }),
     },
     // The two etched screens occupy just the central bays of the platform.
     {
       id: 'benches-monticello',
       bounds: chunkBounds(-86, -82, 238, 246, STREET, STREET + 3),
-      ...dense,
+      ...lowFittings,
       build: ({ buildStationSeats }, sites) => ({ group: buildStationSeats(sites) }),
     },
     // Each textured bay reuses both diagonal corners even up close.
@@ -599,10 +599,9 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'parking-wheels',
       bounds: chunkBounds(-620, 620, -620, 620, STREET - 0.01, STREET + 0.65),
-      // Near and mid are identical. Switch once, at the dense far cut.
-      instanceLOD: { ...castingLOD, farAt: denseRows.farAt, hysteresis: denseRows.hysteresis },
-      cullInstances: 'separate',
-      load: loadRoads,
+      // Near and mid are identical. Reuse the far index at 20 m,
+      // holding it down to 12 m on the way back into a bay.
+      ...streetRows, instanceLOD: lowHardware,
       build: ({ parkInLots }, bays) => ({
         group: bays.length ? parkInLots(mass, bays, shadows, street.colliders) : new Group(),
       }),
