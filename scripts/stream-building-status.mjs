@@ -7,6 +7,7 @@ import { promises as fs, watch as fsWatch } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { CODEX, home, commits, session, terminal } from './building/codex.mjs';
+import { agentLabel } from '../src/stream/AgentLabel.js';
 import { decide, settle } from './building/status.mjs';
 import { normalizeCity } from './building/places.mjs';
 import { write, writeQueue, read, readQueue } from './building/sidebar.mjs';
@@ -22,6 +23,7 @@ const has = (name) => process.argv.includes(`--${name}`);
 const seconds = (name, fallback, least) => Math.max(least, Number(arg(name, fallback)) || fallback);
 
 const CITY = normalizeCity(arg('city', process.env.STREAM_CITY ?? 'sf'));
+const words = CITY === 'norfolk' ? agentLabel : text => text;
 const ONCE = has('once');
 const DRY = has('dry-run');
 const EVERY = seconds('every', 45, 5);
@@ -132,12 +134,13 @@ async function noteLive() {
   }
   if (!was || typeof was !== 'object' || Array.isArray(was)) return;
   const b = was.building && typeof was.building === 'object' ? was.building : null;
-  const q = Array.isArray(was.queue) && was.queue.every((x) => typeof x === 'string') ? was.queue : null;
+  const q = Array.isArray(was.queue) && was.queue.every((x) => typeof x === 'string') ? was.queue.map(words) : null;
   const stub = !q && b?.status === 'Waiting for the next build';
   let changed = false;
   if (b && typeof b.label === 'string' && typeof b.status === 'string' && !stub) {
-    if (!liveBuilding || liveBuilding.label !== b.label || liveBuilding.status !== b.status) changed = true;
-    liveBuilding = { label: b.label, status: b.status };
+    const label = words(b.label), status = words(b.status);
+    if (!liveBuilding || liveBuilding.label !== label || liveBuilding.status !== status) changed = true;
+    liveBuilding = { label, status };
   }
   if (q && q.length) {
     if (JSON.stringify(q) !== JSON.stringify(liveQueue)) changed = true;
@@ -160,11 +163,11 @@ async function guard() {
   const put = [];
   const b = was.building && typeof was.building === 'object' ? was.building : {};
   if (liveBuilding && (b.label !== liveBuilding.label || b.status !== liveBuilding.status)) {
-    const r = await write(SIDEBAR, liveBuilding).catch((e) => 'failed (' + (e?.code ?? e?.message ?? e) + ')');
+    const r = await write(SIDEBAR, liveBuilding, CITY).catch((e) => 'failed (' + (e?.code ?? e?.message ?? e) + ')');
     if (r === 'written') put.push('"' + liveBuilding.label + '" · ' + liveBuilding.status);
   }
   if (liveQueue && liveQueue.length && JSON.stringify(was.queue) !== JSON.stringify(liveQueue)) {
-    const r = await writeQueue(SIDEBAR, liveQueue).catch((e) => 'failed (' + (e?.code ?? e?.message ?? e) + ')');
+    const r = await writeQueue(SIDEBAR, liveQueue, CITY).catch((e) => 'failed (' + (e?.code ?? e?.message ?? e) + ')');
     if (r === 'written') put.push('queue of ' + liveQueue.length);
   }
   if (put.length) say('sidebar: ' + path.relative(ROOT, SIDEBAR) + ' was put back to its default (a build?); restored ' + put.join(' and '));
@@ -266,7 +269,7 @@ async function look() {
   const settled = ONCE || pending.n >= 2 || !was || was.label === '' || lastSaid === '' || (!!liveBuilding && !onDiskIsLive);
   let wrote = 'waiting to be sure';
   if (DRY) wrote = 'dry run';
-  else if (settled) wrote = await write(SIDEBAR, { label: final.label, status: final.status }).catch((e) => `failed (${e?.code ?? e?.message ?? e})`);
+  else if (settled) wrote = await write(SIDEBAR, final, CITY).catch((e) => `failed (${e?.code ?? e?.message ?? e})`);
   if (wrote === 'written' || wrote === 'same') {
     liveBuilding = { label: final.label, status: final.status };
     await rememberLive();
@@ -308,6 +311,7 @@ async function refreshQueue() {
 async function feed() {
   if (has('no-feed')) return null;
   const made = await refresh({
+    city: CITY,
     script: path.join(ROOT, 'scripts/stream-feed.mjs'),
     staged: path.join(STATE, 'feed'),
     to: DRY ? [] : FEED_TO,
@@ -341,8 +345,8 @@ if (ONCE) {
 if (!DRY) {
   try {
     const kept = JSON.parse(await fs.readFile(LIVE, 'utf8'));
-    if (kept?.building && typeof kept.building.label === 'string' && typeof kept.building.status === 'string') liveBuilding = kept.building;
-    if (Array.isArray(kept?.queue) && kept.queue.length && kept.queue.every((x) => typeof x === 'string')) liveQueue = kept.queue;
+    if (kept?.building && typeof kept.building.label === 'string' && typeof kept.building.status === 'string') liveBuilding = { label: words(kept.building.label), status: words(kept.building.status) };
+    if (Array.isArray(kept?.queue) && kept.queue.length && kept.queue.every((x) => typeof x === 'string')) liveQueue = kept.queue.map(words);
   } catch {}
   await noteLive();
   await guard();

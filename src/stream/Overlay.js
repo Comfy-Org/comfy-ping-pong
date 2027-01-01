@@ -63,6 +63,7 @@
  *   at the foot   how to support the stream: a QR code (made here: stream/Qr.js), and how much of
  *                 the month's goal has come in
  */
+import { originalLabel } from './AgentLabel.js';
 import { discreet, showable } from './Discreet.js';
 import { qr, qrPath, QUIET } from './Qr.js';
 import { SIDEBAR_URL, SIDEBAR_DEFAULTS, BUILD_STATES, readSidebar, raisedOf } from './Sidebar.js';
@@ -233,6 +234,7 @@ export class Overlay {
     this.giveTitle = el('p', 'so-give-title', give);
     this.giveBar = el('i', '', el('span', 'so-give-bar', give));
     this.giveSum = el('p', 'so-give-sum', give);
+    CITY_STREAM.sources?.(this.side);
     // Over the walk, when it's Matt walking (Stream.js: host mode).
     this.tag = el('p', 'so-host', this.root);
     this.tag.textContent = 'Host driving';
@@ -359,7 +361,7 @@ export class Overlay {
       const title = idea ? discreet(idea.title.trim()) : '';
       this.state.upNext = title;
       this.next.hidden = !idea;
-      this.next.textContent = idea ? `Up next: ${title}` : '';
+      this._set(this.next, idea ? `Up next: ${title}` : '');
       this.side.classList.toggle('has-next', !!idea);
       this._room();
     }
@@ -579,7 +581,7 @@ export class Overlay {
   /** A title from the chat service as it may be shown: no address, nothing of upstairs, not too long. '' if it can't be. */
   _title(text) {
     const t = discreet(String(text ?? '').trim()).slice(0, 90);
-    return t && showable({ text: t }) ? t : '';
+    return t && showable({ text: t }) ? (CITY_STREAM.words?.(t) ?? t) : '';
   }
 
   _chatLive(on) {
@@ -603,8 +605,7 @@ export class Overlay {
 
   /** The words of a card, set where they've changed. */
   _set(node, text) {
-    // (The stream never names the tool that builds: "Codex is building" is "The AI agent is building".)
-    if (typeof text === 'string' && /codex/i.test(text)) text = text.replace(/\bcodex(['’]s)\b/gi, "the AI agent's").replace(/\bcodex\b/gi, (m) => (m[0] === 'C' ? 'The AI agent' : 'the AI agent'));
+    text = (CITY_STREAM.words ?? originalLabel)(text);
     if (node.textContent !== text) node.textContent = text;
   }
 
@@ -1110,7 +1111,7 @@ export class Overlay {
       el('i', 'so-sep', node).textContent = ' · ';
       const chat = item.from === 'chat' && item.text.endsWith(` ${FROM_CHAT}`);
       const words = el('span', 'so-item-text', node);
-      words.textContent = chat ? item.text.slice(0, -FROM_CHAT.length - 1) : item.text;
+      this._set(words, chat ? item.text.slice(0, -FROM_CHAT.length - 1) : item.text);
       if (chat) {
         el('em', '', node).textContent = ` ${FROM_CHAT}`;
         // (Kept, for when there isn't the room for all of it: _fit.)
@@ -1392,7 +1393,7 @@ export class Overlay {
       dated(dates, 'before', e.previous?.time);
       dated(dates, 'after', e.time);
     }
-    el('p', 'so-what', into).textContent = e.text.trim();
+    this._set(el('p', 'so-what', into), e.text.trim());
   }
 
   // ------------------------------------------------------------------ beside the walk

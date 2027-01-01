@@ -34,6 +34,7 @@ import { promises as fs } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { discreet, addressed, upstairs, numbered } from '../../src/stream/Discreet.js';
+import { agentLabel } from '../../src/stream/AgentLabel.js';
 import { second, blocked, checked } from './safe.mjs';
 
 /** The two views a pass without close-ups is laid beside the pass before it from, and what each is called over its pictures. */
@@ -440,7 +441,7 @@ function refused(commit, said, name, line = commit.text) {
  * "newspaper office" is said as "newspaper building", and "residential approaches" as "neighborhood
  * approaches". Anything else upstairs, or of somebody's home, is still left out.
  */
-const streetLine = (text) => discreet(text).replace(/\bnewspaper\s+offices\b/gi, 'newspaper buildings').replace(/\bnewspaper\s+office\b/gi, 'newspaper building').replace(/\bresidential\s+(?=approach|street|block|frontage|edge)/gi, 'neighborhood ');
+export const streetLine = (text) => agentLabel(discreet(text)).replace(/\bnewspaper\s+offices\b/gi, 'newspaper buildings').replace(/\bnewspaper\s+office\b/gi, 'newspaper building').replace(/\bresidential\s+(?=approach|street|block|frontage|edge)/gi, 'neighborhood ');
 
 /** Whether a commit changed the city itself, and not only the stream's own files. */
 const cityChanged = (files) => files.some((f) => !/^(scripts|tests|public|server|docs|var|timelapse)\//.test(f) && !/^src\/stream\//.test(f) && !/\.(md|plist)$/.test(f) && !/^(package(-lock)?\.json|vite\.config\..*)$/.test(f));
@@ -513,11 +514,11 @@ export async function norfolkFeed({ repo, branch = 'feat/norfolk-city', timelaps
         if (!pick) continue;
       }
       const { view, words } = pick;
-      const slug = safeStem(view);
+      const slug = safeStem(view.replace(/codex/gi, 'agent'));
       const name = (now.day > 0 ? 'norfolk-day' + now.day + '-' : 'norfolk-') + now.id + '-' + slug + '-before.jpg';
       // (A grid saved as plain comparison.jpg has no name of its own: it's labelled just "Before" and "After".)
-      const leftLabel = view === 'comparison' ? 'Before' : 'Before - ' + words + (pick.closeup ? '' : ', the pass before');
-      const rightLabel = view === 'comparison' ? 'After' : 'After - ' + words;
+      const leftLabel = view === 'comparison' ? 'Before' : agentLabel('Before - ' + words + (pick.closeup ? '' : ', the pass before'));
+      const rightLabel = view === 'comparison' ? 'After' : agentLabel('After - ' + words);
       const said = leftLabel + ' and ' + rightLabel;
       const line = streetLine(now.commit.text);
       const no = refused(now.commit, said, name, line);

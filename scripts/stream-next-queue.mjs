@@ -417,7 +417,7 @@ export async function refillQueue({
   const titles = data.items.slice(0, SIDEBAR_COUNT).map((i) => i.title);
   let sidebarStatus = 'skipped';
   if (sbPath) {
-    sidebarStatus = await writeQueue(sbPath, titles).catch((e) => `failed (${e?.code ?? e?.message ?? e})`);
+    sidebarStatus = await writeQueue(sbPath, titles, c).catch((e) => `failed (${e?.code ?? e?.message ?? e})`);
   }
   return { city: c, counter: data.counter, added, usedModel, sidebar: sidebarStatus, titles, items: data.items };
 }

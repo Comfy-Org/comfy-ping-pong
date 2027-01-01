@@ -10,6 +10,8 @@
  *
  * Nothing here needs a browser but the city's own address (?city=).
  */
+import { agentLabel, legacyLabel } from './AgentLabel.js';
+import { liveSources, newSidebar } from './LiveSources.js';
 import { city } from '../cities/index.js';
 import { BRB_WORDS } from './Maintenance.js';
 import { PROMPT_BANK } from './Prompts.js';
@@ -59,6 +61,7 @@ export const NORFOLK_BRB_WORDS = Object.freeze({
 const CITIES = {
   norfolk: {
     folder: 'norfolk',
+    sources: liveSources,
     short: 'Norfolk',
     idle: 'Laying out downtown Norfolk',
     prompts: NORFOLK_PROMPT_BANK,
@@ -67,9 +70,13 @@ const CITIES = {
 };
 
 const own = CITIES[city.id] ?? null;
+const updated = own?.sources && typeof window !== 'undefined' &&
+  new URLSearchParams(window.location.search).has('stream') && newSidebar(window);
 
 export const CITY_STREAM = Object.freeze({
   id: city.id,
+  sources: updated ? own.sources : null,
+  words: updated ? agentLabel : own ? legacyLabel : null,
   /** '/stream/' for San Francisco, '/stream/<city>/' for another. */
   dir: own ? '/stream/' + own.folder + '/' : '/stream/',
   short: own?.short ?? 'SF',

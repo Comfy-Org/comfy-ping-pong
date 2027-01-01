@@ -29,7 +29,7 @@ export const IDLE_LABEL = 'Refining SF waterfront details';
 /** Norfolk safe/idle defaults. */
 export const NORFOLK_SAFE_LABEL = 'Downtown Norfolk plaza details';
 export const NORFOLK_IDLE_LABEL = 'Refining downtown Norfolk details';
-export const NORFOLK_SAFE_STATUS = 'Codex is working around downtown Norfolk';
+export const NORFOLK_SAFE_STATUS = 'An AI agent is working around downtown Norfolk';
 
 /** The line under it. One of these, word for word: nothing else is ever written there. */
 export const STATUS = Object.freeze({
@@ -40,7 +40,12 @@ export const STATUS = Object.freeze({
   idle: 'Waiting for the next build',
   safe: 'Codex is working along the waterfront',
 });
-const STATUSES = new Set([...Object.values(STATUS), NORFOLK_SAFE_STATUS]);
+export const NORFOLK_STATUS = Object.freeze({
+  ...STATUS,
+  active: 'An AI agent is building this right now',
+  safe: 'An AI agent is working along the waterfront',
+});
+const STATUSES = new Set([...Object.values(STATUS), ...Object.values(NORFOLK_STATUS), NORFOLK_SAFE_STATUS]);
 
 /** City-specific safe/idle labels and fallback status. */
 export function cityLabels(city = 'sf') {

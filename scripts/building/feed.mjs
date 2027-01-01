@@ -21,6 +21,7 @@
 import { execFile } from 'node:child_process';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { agentLabel } from '../../src/stream/AgentLabel.js';
 import { checked, blocked, opinion } from './safe.mjs';
 
 /** The ideas that have been approved, as the feed script read them: only the ones both checks pass are passed on. */
@@ -35,10 +36,11 @@ const box = (b) => Array.isArray(b) && b.length === 4 && b.every((n) => Number.i
  * The builds of a feed that may be shown: [entries, left] (`left`: [{ id, why }], for the log:
  * never the line itself). `ask`: the model (server/chat/jev.mjs's decide), or null.
  */
-export async function vetFeed(feed, { ask = null, has = async () => true } = {}) {
+export async function vetFeed(feed, { ask = null, has = async () => true, city = 'sf' } = {}) {
   const entries = [];
   const left = [];
-  for (const e of Array.isArray(feed?.entries) ? feed.entries : []) {
+  for (const entry of Array.isArray(feed?.entries) ? feed.entries : []) {
+    const e = city === 'norfolk' && isObject(entry) ? { ...entry, text: agentLabel(entry.text) } : entry;
     const id = typeof e?.id === 'string' && /^[0-9a-f]{6,40}$/.test(e.id) ? e.id : '';
     const out = (why) => left.push({ id: id || '?', why });
     if (!isObject(e) || !id) out('not a build');
@@ -114,7 +116,7 @@ export async function publish(staged, to, feed, approved) {
  *   to       where it's put, each if it exists: [public/stream, dist/stream]
  *   args     more for the script: --repo=, --branch=, --codex=, --galleries=, --count=
  */
-export async function refresh({ script, staged, to, args = [], ask = null, node = process.execPath, timeout = 180000 }) {
+export async function refresh({ script, staged, to, args = [], city = 'sf', ask = null, node = process.execPath, timeout = 180000 }) {
   await fs.rm(staged, { recursive: true, force: true });
   await fs.mkdir(staged, { recursive: true });
   const ran = await new Promise((done) => {
@@ -130,7 +132,7 @@ export async function refresh({ script, staged, to, args = [], ask = null, node 
     return { ok: false, why: 'the feed that was made could not be read' };
   }
   const has = (image) => fs.stat(path.join(staged, image)).then((s) => s.isFile() && s.size > 0, () => false);
-  const [entries, left] = await vetFeed(feed, { ask, has });
+  const [entries, left] = await vetFeed(feed, { ask, has, city });
   if (!entries.length) return { ok: false, why: 'no build passed', left };
   const out = { branch: typeof feed.branch === 'string' ? feed.branch : '', head: typeof feed.head === 'string' ? feed.head : '', entries };
   let changed = false;

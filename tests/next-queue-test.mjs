@@ -49,10 +49,10 @@ await test('[city] status.mjs decide & settle use Norfolk wording when idle/acti
 
   const activeNf = decide({ session: { active: true, at: Date.now(), said: [] }, commits: [], terminal: 'working', now: Date.now(), city: 'norfolk' });
   assert.equal(activeNf.label, 'Downtown Norfolk plaza details');
-  assert.equal(activeNf.status, 'Codex is working around downtown Norfolk');
+  assert.equal(activeNf.status, 'An AI agent is working around downtown Norfolk');
   const settledActive = await settle(activeNf, null, { city: 'norfolk' });
   assert.equal(settledActive.label, 'Downtown Norfolk plaza details');
-  assert.equal(settledActive.status, 'Codex is working around downtown Norfolk');
+  assert.equal(settledActive.status, 'An AI agent is working around downtown Norfolk');
 });
 
 await test('[city] Queue.js pass() and upNext() vet SF and Norfolk queue items properly', () => {
@@ -134,7 +134,7 @@ await test('[sidebar] patchQueue updates queue while preserving support, notice,
     {
       support: { title: 'Support the AI Compute', raised: 10, goal: 500, unit: '/mo', url: 'https://buymeacoffee.com/yOd1JU9MQe' },
       notice: 'Hello stream',
-      building: { label: 'Scope Arena dome', status: 'Codex is building this right now' },
+      building: { label: 'Scope Arena dome', status: 'An AI agent is building this right now' },
     },
     null,
     2,

@@ -7,6 +7,7 @@
  */
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { agentLabel } from '../../src/stream/AgentLabel.js';
 
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -153,14 +154,39 @@ export function patchQueue(text, queue) {
   return JSON.stringify(now) === JSON.stringify(expect) ? out : null;
 }
 
-async function atomicWrite(file, transform) {
+// A guard restore or queue-only write can carry older copy forward.
+// Change only visible strings, preserving URLs, other host settings and
+// the original formatting. Never rewrite the entire settings document.
+function viewerCopy(text) {
+  if (!text || !/codex|the AI agent|\\u/i.test(text)) return text;
+  const root = members(text, text.indexOf('{'));
+  const edits = [];
+  function change({ at, end }) {
+    const value = JSON.parse(text.slice(at, end));
+    const next = Array.isArray(value) ? value.map(agentLabel) : agentLabel(value);
+    if (JSON.stringify(next) !== JSON.stringify(value)) edits.push([at, end, JSON.stringify(next)]);
+  }
+  for (const field of root.list) {
+    if (['notice', 'announcement', 'queue'].includes(field.key)) change(field);
+    if (['building', 'support'].includes(field.key) && text[field.at] === '{') {
+      for (const part of members(text, field.at).list) {
+        if (['title', 'label', 'status'].includes(part.key)) change(part);
+      }
+    }
+  }
+  for (const [a, b, value] of edits.reverse()) text = text.slice(0, a) + value + text.slice(b);
+  return text;
+}
+
+async function atomicWrite(file, transform, city) {
   let text;
   try {
     text = await fs.readFile(file, 'utf8');
   } catch (e) {
     return e?.code === 'ENOENT' ? 'missing' : 'unreadable';
   }
-  const next = transform(text);
+  const patched = transform(text);
+  const next = city === 'norfolk' ? viewerCopy(patched) : patched;
   if (next === null) {
     try {
       const was = JSON.parse(text);
@@ -194,16 +220,16 @@ async function atomicWrite(file, transform) {
 /**
  * Changes "label" and "status" in the file, as above. Resolves 'written', 'same', 'left', 'missing' or 'unreadable'.
  */
-export async function write(file, building) {
-  return atomicWrite(file, (text) => patch(text, building));
+export async function write(file, building, city = 'sf') {
+  return atomicWrite(file, (text) => patch(text, building), city);
 }
 
 /**
  * Changes top-level "queue" in the file, preserving support, notice, and building.
  * Resolves 'written', 'same', 'left', 'missing' or 'unreadable'.
  */
-export async function writeQueue(file, queue) {
-  return atomicWrite(file, (text) => patchQueue(text, queue));
+export async function writeQueue(file, queue, city = 'sf') {
+  return atomicWrite(file, (text) => patchQueue(text, queue), city);
 }
 
 /** What "building" and "queue" say in the file now, or null if the file can't be read. */

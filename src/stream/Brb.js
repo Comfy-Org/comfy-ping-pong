@@ -122,7 +122,8 @@ export class Brb {
     }
     this._absent = 0;
     const was = JSON.stringify(this._copy);
-    this._copy = { headline: read.headline, detail: read.detail, status: read.status };
+    const words = CITY_STREAM.words ?? (text => text);
+    this._copy = { headline: words(read.headline), detail: words(read.detail), status: read.status.map(words) };
     this._set(this.force ?? read.active, { now: first });
     if (s.shown && JSON.stringify(this._copy) !== was) this._words();
   }

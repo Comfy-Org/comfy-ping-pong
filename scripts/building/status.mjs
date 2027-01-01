@@ -9,7 +9,8 @@
  * Nothing here reads a file or asks anything of anyone.
  */
 import { compose, mentions, phrasesFor, piersFor, areasFor, normalizeCity, MOST } from './places.mjs';
-import { checked, vocabulary, isStatus, opinion, STATUS, cityLabels } from './safe.mjs';
+import { agentLabel } from '../../src/stream/AgentLabel.js';
+import { checked, vocabulary, isStatus, opinion, STATUS, NORFOLK_STATUS, cityLabels } from './safe.mjs';
 
 const MIN = 60e3;
 /** A turn that's said nothing for this long (ms) isn't building: it's waiting for somebody. */
@@ -101,7 +102,8 @@ export function decide({ session = null, commits = [], terminal = '', now = Date
   }
   const v = vet(made.label, { city: c });
   if (!v.ok) return { label: labels.safe, status: labels.safeStatus, mode, why: `the line failed the ${v.by} check (${v.why}): the safe one instead` };
-  return { label: made.label, status: STATUS[mode], mode, why: `${mode}: ${made.places.slice(0, 3).join(', ')}` };
+  const statuses = c === 'norfolk' ? NORFOLK_STATUS : STATUS;
+  return { label: made.label, status: statuses[mode], mode, why: `${mode}: ${made.places.slice(0, 3).join(', ')}` };
 }
 
 /**
@@ -124,6 +126,7 @@ export async function settle(want, ask = null, { city = 'sf' } = {}) {
     label = labels.safe;
     status = labels.safeStatus;
   }
+  if (c === 'norfolk') status = agentLabel(status);
   if (!isStatus(status) || !checked(status, { most: 72 }).ok) {
     status = labels.safeStatus;
     why ||= 'the line under it was not one of the known ones';
