@@ -196,7 +196,7 @@ function apronEdging(mass, shadows, { at, half, length, endCut = 0 }, island = f
   }
 }
 
-function pavingBand(mass, shadows, at, start, end, half) {
+function pavingBand(mass, shadows, at, start, end, half, top = 0.007) {
   // The apron frame measures offsets to the left. Wind the four
   // corners from the left edge to keep the top and shade facing up.
   const strip = (a, b, right, left) => d => [
@@ -208,7 +208,7 @@ function pavingBand(mass, shadows, at, start, end, half) {
   stoneShade(shadows, bed, 0.042, 0.43);
   const set = (a, b, right, left, tone) => {
     const tile = strip(a, b, right, left);
-    mass.loft(tile(0.003), tile(0.008), 0.003, 0.007, tone, { cap: true });
+    mass.loft(tile(0.003), tile(0.008), 0.003, top, tone, { cap: true });
   };
   return { set, strip };
 }
@@ -251,7 +251,10 @@ function refugeWalk(mass, shadows, run) {
   run.crossingFlags = { heel, joints,
     spans: [[0, heel], [heel, start], [end, length - heel], [length - heel, length]] };
 
-  const { set, strip } = pavingBand(mass, shadows, at, start, end, inner);
+  // Keep the inset field visible above the depth bias of the street
+  // batch at shallow viewing angles, still below the tactile studs.
+  const top = 0.013;
+  const { set, strip } = pavingBand(mass, shadows, at, start, end, inner, top);
   for (let i = 1; i < joints.length; i++) {
     set(start, mid - pitch, joints[i - 1], joints[i], FRONTAGE.precast);
     set(mid + pitch, end, joints[i - 1], joints[i], FRONTAGE.precast);
@@ -276,7 +279,7 @@ function refugeWalk(mass, shadows, run) {
     const edge = side * (half + 0.05);
     const shade = d => strip(1.23 - d, length - 1.23 + d, edge - d, edge + d)(0);
     shadows.patch(0, STREET, 0, 0, [[shade(0.012), 0.56], [shade(0.078), 0.24],
-      [shade(0.18), 0]], 0.008);
+      [shade(0.18), 0]], top + 0.001);
   }
 }
 
@@ -355,6 +358,16 @@ function refugeEnd(mass, shadows, at, start, end, edge, side, fittings) {
       return a.map((v, j) => v + (b[j] - v) * t);
     };
     const unit = (l, r, outer, inner) => [along(l, outer), along(r, outer), along(r, inner), along(l, inner)];
+    // Return a shallow drainage channel around the outside of the
+    // island. Each pour uses the kerb joint above it. Keep the lip
+    // inside the ends of the straight blocks and clear of the ladder.
+    mass.loft(unit(0, 1, -0.174, 0), unit(0.012, 0.988, -0.166, 0),
+      0, 0.012, roofs[1], { cap: true });
+    mass.loft(unit(0.012, 0.988, -0.118, 0), unit(0.026, 0.974, -0.026, 0),
+      0.012, 0.043, cornice, { cap: true });
+    const shade = d => unit(0, 1, -d, 0.006);
+    shadows.patch(0, STREET, 0, 0, [[shade(0.052), 0.51], [shade(0.13), 0.22],
+      [shade(0.218), 0]], 0.013);
     mass.loft(unit(0.01, 0.99, 0, 0.28), unit(0.04, 0.96, 0.023, 0.266),
       0.076, 0.106, i % 3 ? lintel : precast, { cap: true });
     for (let k = 0; k < 3; k++) {

@@ -3,7 +3,7 @@ import { roofSheets } from './parts.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
 
 const { masonry, cornice, tires, slate, bronze, patina, roofs, silver, windows, sky } = FRONTAGE;
-const pitch = 3.23, deck = 4 * pitch + 0.12;
+const pitch = 3.23, deck = 4 * pitch + 0.12, stringHeight = pitch * 3 + 2.23;
 
 // The top pair of windows on the projecting wings have semicircular
 // heads. Sweep the dark frame and the fanlight from the same spring.
@@ -24,7 +24,8 @@ function arch(mass, { rect }, x, y, r, depth) {
 
 // Return the brick to the glass on the ends as well as the entrance
 // walls. Keep the original survey line at the face of every pier.
-const setback = 1.12, reveal = 0.36, jamb = 0.38;
+const setback = 1.12, reveal = 0.36, endReveal = 0.51, jamb = 0.38;
+const endInset = 0.88;
 export const galleryInset = 0.94;
 const baseBrick = FRONTAGE.brick[0];
 
@@ -33,8 +34,8 @@ const baseBrick = FRONTAGE.brick[0];
 function endWall(mass, f) {
   const { point, length } = f;
   const left = 4.48, right = length - left;
-  const line = [point(0), point(left), point(left, -0.56),
-    point(right, -0.56), point(right), point(length)];
+  const line = [point(0), point(left), point(left, -endInset),
+    point(right, -endInset), point(right), point(length)];
   return line.slice(1).map((b, i) => face(mass, line[i], b));
 }
 
@@ -113,13 +114,47 @@ function portal(mass, bricks, glass, f) {
   band(x - 0.022, x + 0.022, 2.53, spring + radius - offset, 0.137, patina, 0.09);
 }
 
+function archBrick(mass, f, x, spring, radius, tone) {
+  // Cut a deep brick soffit right back to the fanlight.
+  // The raised outer ring closes over the crown of the glass.
+  const rise = 0.176, outer = radius + rise;
+  for (const side of [-1, 1]) {
+    const ring = h => {
+      const inner = Math.sqrt(Math.max(0, radius ** 2 - h ** 2));
+      const edge = Math.sqrt(Math.max(0.0001, outer ** 2 - h ** 2));
+      const a = x + side * inner, b = x + side * edge;
+      return f.rect(Math.min(a, b), Math.max(a, b), 0.057, -0.228);
+    };
+    for (let j = 0; j < 10; j++) {
+      const a = radius * Math.sin(j * Math.PI / 20);
+      const b = radius * Math.sin((j + 1) * Math.PI / 20);
+      mass.loft(ring(a), ring(b), spring + a, spring + b, tone);
+    }
+    for (let j = 0; j < 4; j++) {
+      const a = radius + j * rise / 4, b = a + rise / 4;
+      mass.loft(ring(a), ring(b), spring + a, spring + b, tone);
+    }
+  }
+  // Radial joints terminate at the projecting string course.
+  for (let j = -8; j <= 8; j++) {
+    const angle = j * Math.PI / 18;
+    const cut = r => {
+      const t = x + Math.sin(angle) * r;
+      return f.rect(t - 0.006, t + 0.006, 0.061, 0.054);
+    };
+    mass.loft(cut(radius), cut(outer), spring + radius * Math.cos(angle),
+      spring + outer * Math.cos(angle), cornice);
+  }
+}
+
 function courtWall(mass, bricks, glass, f, tone, index, centre = false) {
   const { band, point, length: w } = f;
   const mid = w / 2;
   const entry = index === 5 || index === 15, street = index === 5;
   const end = index === 0 || index === 10;
   const frontage = street || index === 1 || index === 9;
-  const back = entry ? -setback : -reveal;
+  const framed = frontage || end;
+  const back = entry ? -setback : end ? -endReveal : -reveal;
   function pier(l, r, y, h, color) {
     if (r <= l) return;
     band(l, r, y, h, 0, color, back);
@@ -131,9 +166,16 @@ function courtWall(mass, bricks, glass, f, tone, index, centre = false) {
       }
     }
     brickFace(bricks, point(l), point(r), h, color, y, { offset: l, rise: y });
+    // Return the string at the spring line around the corner, stopping
+    // at each of the square-headed lights on the end elevation.
+    if (end && y < stringHeight && h > stringHeight) {
+      band(l, r, stringHeight, stringHeight + 0.095, 0.042, masonry[2]);
+    }
   }
   function bay(l, r, sill, head, panes, seed, arched = false) {
-    const recess = frontage ? (panes === 3 ? 0.42 : 0.29) : (panes === 3 ? 0.29 : 0.19);
+    // Carry the deep window frames around the two short elevations.
+    // The triple sash sits farther back in the recessed central bay.
+    const recess = framed ? (panes === 3 ? 0.42 : 0.29) : (panes === 3 ? 0.29 : 0.19);
     band(l, r, sill, head, -recess, tires, back);
     const step = (r - l) / panes;
     for (let i = 0; i < panes; i++) {
@@ -141,7 +183,7 @@ function courtWall(mass, bricks, glass, f, tone, index, centre = false) {
       glass.panel(a, b, sill + 0.06, sill + 0.51, windows[3], 0.02 - recess, windows[1]);
       glass.panel(a, b, sill + 0.57, head - 0.06, windows[(seed + i) % 3], 0.02 - recess, sky);
     }
-    if (frontage) {
+    if (framed) {
       // Carry the bond around the jambs. Outer sash, meeting rail and
       // mullions sit ahead of the reflections and behind the brick.
       for (const edge of [l, r]) {
@@ -156,11 +198,21 @@ function courtWall(mass, bricks, glass, f, tone, index, centre = false) {
       for (const y of [sill, sill + 0.5, head - 0.07]) {
         band(l, r, y, y + 0.07, 0.086 - recess, tires, -recess);
       }
+      // A folded drip under the soldier course and a projecting
+      // rowlock sill throw separate shadows across the glass.
+      band(l, r, head - 0.038, head, -0.045, slate, -recess);
       mass.loft(f.rect(l, r, 0.082, -recess), f.rect(l, r, -recess + 0.09, -recess),
         sill - 0.025, sill + 0.025, masonry[1], { cap: true });
     }
     band(l - 0.04, r + 0.04, sill - 0.095, sill, 0.056, masonry[2], -recess);
     band(l, r, head, head + 0.045, 0.036, bronze, -recess);
+    if (framed) {
+      const n = Math.round((r - l + 0.08) / 0.109);
+      for (let j = 1; j < n; j++) {
+        const t = l - 0.04 + j * (r - l + 0.08) / n;
+        f.panel(t - 0.005, t + 0.005, sill - 0.095, sill - 0.024, masonry[1], 0.059);
+      }
+    }
     if (arched) return;
     // Soldier course above the steel lintel. A fine mortar joint
     // returns to the running bond at either end of the course.
@@ -220,19 +272,7 @@ function courtWall(mass, bricks, glass, f, tone, index, centre = false) {
             }
           }
           pier(l, r, spring + radius, top, color);
-          if (frontage) {
-            // Radial joints around each fanlight terminate in the
-            // straight brick string at the spring line.
-            for (let j = -8; j <= 8; j++) {
-              const angle = j * Math.PI / 18;
-              const cut = r => {
-                const t = x + Math.sin(angle) * r;
-                return f.rect(t - 0.007, t + 0.007, 0.033, 0);
-              };
-              mass.loft(cut(radius), cut(radius + 0.176), spring + radius * Math.cos(angle),
-                spring + (radius + 0.176) * Math.cos(angle), cornice);
-            }
-          }
+          if (frontage) archBrick(mass, f, x, spring, radius, tone);
         } else {
           pier(l, r, head, top, color);
           bay(l, r, sill, head, panes, k + panes);
@@ -245,7 +285,7 @@ function courtWall(mass, bricks, glass, f, tone, index, centre = false) {
 
   // A narrow brick course links the paired fanlights on each raised bay.
   if (frontage) {
-    const y = pitch * 3 + 2.23;
+    const y = stringHeight;
     let a = street ? mid - 2.39 : 0;
     for (const sign of [-1, 1]) {
       const t = mid + sign * (street ? 1.24 : w * 0.23);
@@ -357,10 +397,19 @@ function entryCrown(mass, bricks, f, tone) {
   }
 }
 
-function corbel({ band, length }, cap, tone) {
+// Paired projecting headers below the metal coping. Space the teeth
+// between solid end blocks so the course returns neatly at the corner.
+function corbel({ band, length, panel }, cap, tone) {
   band(0, length, cap - 0.37, cap - 0.29, 0.084, masonry[2]);
   band(0, length, cap - 0.29, cap - 0.14, 0.126, tone);
-  band(0, length, cap - 0.14, cap, 0.17, tone);
+  const count = Math.round((length - 0.36) / 0.24);
+  const step = (length - 0.36) / count;
+  for (let i = 0; i < count; i++) {
+    const x = 0.18 + (i + 0.5) * step;
+    band(x - step * 0.31, x + step * 0.31, cap - 0.264, cap - 0.14, 0.172, masonry[0], 0.122);
+    panel(x - 0.005, x + 0.005, cap - 0.26, cap - 0.14, masonry[2], 0.174);
+  }
+  band(0, length, cap - 0.14, cap, 0.183, tone);
   band(0, length, cap, cap + 0.095, 0.198, slate, 0.074);
 }
 
@@ -384,8 +433,8 @@ export function stPaulsCourt(mass, bricks, glass, decks, { ring: survey }) {
     if (ends.has(i)) {
       return ends.get(i).flatMap(({ point, length }, j) => {
         if (j % 2) return [point(0)];
-        return [point(0), point(0.32), point(0.32, -reveal),
-          point(length - 0.32, -reveal), point(length - 0.32)];
+        return [point(0), point(0.32), point(0.32, -endReveal),
+          point(length - 0.32, -endReveal), point(length - 0.32)];
       });
     }
     const gallery = i === 3 || i === 7;
@@ -410,8 +459,19 @@ export function stPaulsCourt(mass, bricks, glass, decks, { ring: survey }) {
         const h = deck + [1.38, 0.96, 0.49, 0.96, 1.38][j];
         parapet(bricks, side, h, tone);
         if (j === 0 || j === 4) corbel(side, h, tone);
+        if (j === 2) {
+          // Set cut stones into the setback below each picture window.
+          // The outer edge ends on the original line of the brick piers.
+          const n = Math.round(side.length / 0.76);
+          const step = side.length / n;
+          for (let k = 0; k < n; k++) {
+            const flag = gap => side.rect(k * step + gap, (k + 1) * step - gap, endInset - gap, 0);
+            mass.loft(flag(0.004), flag(0.014), 0, 0.016, k % 2 ? roofs[2] : cornice, { cap: true });
+          }
+        }
         side.band(0, side.length, 3.17, 3.26, 0.034, masonry[2]);
         if (j % 2) {
+          side.band(0, side.length, stringHeight, stringHeight + 0.095, 0.042, masonry[2]);
           brickFace(bricks, side.point(0), side.point(side.length), pitch, baseBrick, 0, {});
           brickFace(bricks, side.point(0), side.point(side.length), deck, tone, pitch, { rise: pitch });
         } else courtWall(mass, bricks, glass, side, tone, i, j === 2);
