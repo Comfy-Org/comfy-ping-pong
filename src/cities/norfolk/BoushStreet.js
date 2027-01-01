@@ -2,7 +2,7 @@ import { charlottePoint, charlotteShopCurb } from './landmarks/Charlotte.js';
 import { abbeyVerge } from './props/BoushGardens.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { plumeBays, plumePortals } from './landmarks/BoushMain.js';
-import { galleryBays, galleryDoors, plumeReturn } from './landmarks/BoushPlume.js';
+import { cityHallBays, galleryBays, galleryDoors, plumeReturn } from './landmarks/BoushPlume.js';
 import { courtBays, courtInset, greensEntry } from './landmarks/GreensCourt.js';
 import { boushBays } from './landmarks/BoushBays.js';
 import { courtEntries } from './landmarks/BoushCourt.js';
@@ -2420,7 +2420,7 @@ function watersideBend(roads, { grass, brick, downtown, walks, borders, landings
 // walk. The gallery and sidewalk have different bearings on either
 // side of the bend, so meet the paving edge at each joint.
 function garageWalk({ downtown, walks, landings, brick }, ring) {
-  const line = [[-287.8, 603.1], [-286.1, 633.5], [-286.3, 677.4]];
+  const line = plan.paths.find(p => p.id === 613609607).pts.slice().reverse();
   panels(downtown, line, 3.4);
   walks.ribbon(line, 3.4, false);
   const apron = (width, length, at) => {
@@ -2447,13 +2447,47 @@ function garageWalk({ downtown, walks, landings, brick }, ring) {
   // the splayed stone fan short of the two crossing landings.
   const stair = edgeFrame(ring[1], ring[2]);
   brick.shape([line[1], ring[3], ring[2], ring[1], [-280.9, 677.4], line[2]]);
-  const end = edgeFrame([-284.58, 673.24], [-284.6, 677.36]);
+  const outside = edgeFrame(line[1], line[2]);
+  const end = edgeFrame(outside.point(outside.length - 5.18, 1.7), outside.point(outside.length - 1.26, 1.7));
   const length = edgeFrame(stair.point(stair.length / 2), end.point(end.length / 2)).length;
   apron(3.2, length, (t, d) => {
     const [x, z] = stair.point(stair.length / 2 - d);
     const [u, v] = end.point(end.length * (0.5 + d / 3.2));
     return [x + (u - x) * t / length, z + (v - z) * t / length];
   });
+}
+
+function garageMouth(garage, west, east, walks, fan) {
+  // Keep the through sidewalk on the surveyed line. Project the
+  // jambs onto both sides of it so the two aprons finish square to
+  // the portals even though the street and walk run at a skew.
+  const front = edgeFrame(garage[8], garage[0]);
+  const portal = cityHallBays(front.length);
+  const { pts, width } = plan.paths.find(p => p.id === 1217203294);
+  const walkLine = edgeFrame(pts[1], pts[2]);
+  const cut = (station, d) => {
+    const [x, z] = front.point(station);
+    const [a, b] = walkLine.point(0, d), [u, v] = walkLine.point(1, d);
+    const distance = (x - a) * (u - a) + (z - b) * (v - b);
+    return walkLine.point(distance, d);
+  };
+  for (const [a, b] of [[portal.left, portal.middle], [portal.middle, portal.right]]) {
+    fan([front.point(a), front.point(b)], [cut(a, -width / 2), cut(b, -width / 2)], 4);
+  }
+  // Take the flush gutter round the flare. The lane on the west
+  // pinches the verge out entirely, so lay the lip above the road
+  // paint. Both edges meet the end cuts of the raised stones.
+  const lip = 0.31;
+  const westTurn = [-256.31, 676.34], eastTurn = [-240.46, 675.27];
+  const bank = d => [
+    ...curve(edgeFrame(west, westTurn).point(0, d), [westTurn[0], westTurn[1] - d],
+      cut(portal.right, width / 2 + lip - d)),
+    ...curve(cut(portal.left, width / 2 + lip - d), [eastTurn[0], eastTurn[1] - d],
+      edgeFrame(east, eastTurn).point(0, -d)),
+  ];
+  const mouth = bank(0);
+  walks.shape([...mouth, ...bank(lip).reverse()]);
+  return mouth;
 }
 
 // Join the two retained one-way centrelines from Brooke to the
@@ -2719,29 +2753,27 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   const bendIn = curve([-292.86, 675.5], [-293.24, 683.74], [-289.61, 682.78]);
   const bendOut = [...curve(cityEnd[0], [-293.1, 693.6], boushEnd[1]),
     boushEnd[0], frontage.point(0)];
-  const northBank = [[-285.24, 682], [-274.8, 679.99], [-257.42, 676.66]];
-  const eastBank = [[-239.48, 675.12], [-226.3, 673], [-213.74, 670.97]];
+  const northBank = [[-285.24, 682], [-274.8, 679.99], [-268.4, 678.76], [-261.4, 677.36]];
+  const eastBank = [[-239.48, 675.12], [-226.3, 673.08], [-213.74, 671.25]];
   const southBank = [[-286.61, 693.36], [-264, 689.02], [-252.5, 686.82]];
   const edge = (points, side, raised = true) => {
     kerbs.ribbon(points, 0.66, false);
     if (raised) banks(mass, borders, points, 0, [side]);
   };
   edge(bendIn, 1, false);
+  // The two ladders leave one short arc of raised granite between
+  // them. Taper both ends back to grade before the pedestrian fans.
+  banks(mass, borders, bendIn.slice(4), 0, [1]);
   edge(bendOut, 1, false);
   banks(mass, borders, bendOut, 0, [1], false);
   edge(northBank, 1);
   edge(eastBank, 1);
   edge(southBank, -1);
-  const drive = [northBank.at(-1), eastBank[0]];
-  // Terminate the paving at the jambs. Let the mapped through walk
-  // continue across the apron with no lip or step at either side.
-  const front = edgeFrame(garage[8], garage[0]);
-  const jamb = j => front.point(j * front.length / 7);
-  const wall = [jamb(5), jamb(3)];
+  const mouth = garageMouth(garage, northBank.at(-1), eastBank[0], walks, fan);
+  edge(mouth, 1, false);
   brick.shape([...northBank, ...eastBank, [-214, 666], garage[8], garage[0], [-276, 675]]);
-  asphalt.shape([...bendIn, ...northBank, ...eastBank, [-214, 675], [-248, 680.4],
-    ...southBank.slice().reverse(), ...bendOut, [-296, 699.4], [-296, 675.5]]);
-  walks.shape([drive[0], ...wall, drive[1]]);
+  asphalt.shape([...bendIn, ...northBank.slice(0, -1), ...mouth, ...eastBank.slice(1), [-214, 675],
+    [-248, 680.4], ...southBank.slice().reverse(), ...bendOut, [-296, 699.4], [-296, 675.5]]);
   // Join each ladder to the through walk on both sides of the road.
   // The service doors face the walk at a skew. Fan the flags out
   // from the recessed threshold to the inside edge of the through slabs.
