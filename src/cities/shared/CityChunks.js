@@ -184,6 +184,32 @@ export class StagedCityChunks {
     return this.chunks.get(id);
   }
 
+  /**
+   * Split a solid, unindexed ground layer around intervening paint chunks.
+   * Append whole XYZ triangles in source order. Only the clear set may
+   * move past those chunks. Test the XZ footprint at render precision,
+   * keeping edge contacts and straddling faces in the original pass.
+   */
+  partitionGround(xyz, ids, overlap, clear) {
+    if (xyz.length % 9 || xyz === overlap || xyz === clear) throw new Error('Invalid ground triangles');
+    const bounds = ids.map(id => {
+      const c = this.chunks.get(id);
+      if (!c) throw new Error(`Unknown city chunk: ${id}`);
+      return c.bounds;
+    });
+    const box = new Box3(), point = new Vector3();
+    for (let i = 0; i < xyz.length; i += 9) {
+      box.makeEmpty();
+      for (let j = i; j < i + 9; j += 3) {
+        box.expandByPoint(point.set(Math.fround(xyz[j]), 0, Math.fround(xyz[j + 2])));
+      }
+      const hit = bounds.some(b => box.max.x >= b.minX && box.min.x <= b.maxX &&
+        box.max.z >= b.minZ && box.min.z <= b.maxZ);
+      const out = hit ? overlap : clear;
+      for (let j = i; j < i + 9; j++) out.push(xyz[j]);
+    }
+  }
+
   get(id) {
     return this.chunks.get(id)?.result;
   }

@@ -183,18 +183,23 @@ export async function installRoads(street, mass, shadows, districts) {
   // The sidewalk build places the pads and colliders in street order.
   // Only the render meshes move to the separate district chunks.
   const sites = sidewalkSites(brambleton, crossings, shadows, boulevard, granby);
+  // Keep asphalt under the western stonework. Elsewhere the crossing
+  // beds can share a draw with the stripes above them.
+  const under = new Flat(), exposed = new Flat();
+  chunks.partitionGround(crossingBed.at, ['freemason-setts', 'brick-crossings', 'freemason-trim'],
+    under.at, exposed.at);
   // Install the prefetched fittings before the crossing stones and
   // signal heads to preserve material and shadow draw order.
   await chunks.preloadLayers([
     ['downtown-sidewalks', sites.downtown],
     ['crossing-flags', cornerPaving],
     // Trim skew sidewalk ends and lane paint back to the lowered sills.
-    ['crossing-beds', crossingBed],
+    ['crossing-beds', under],
     // Lay the stone, then the brick tables and their recessed borders.
     ['freemason-setts', west.setts],
     ['brick-crossings', west.tables],
     ['freemason-trim', west.trim],
-    ['crossing-bars', avenues.bars],
+    ['crossing-bars', { beds: exposed, bars: avenues.bars }],
   ]);
   // Measure the circuits at amber before the first phase moves the discs.
   await chunks.preloadIds(['pedestrian-signals', 'traffic-signals', 'signal-lenses']);
