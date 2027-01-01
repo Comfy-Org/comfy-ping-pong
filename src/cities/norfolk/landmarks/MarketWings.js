@@ -65,9 +65,14 @@ function westDeck(mass, shadows, f, corner) {
       rail.band(u - .04, u + .04, 4.94, 6, 0, t.slate, -.11);
     }
   }
-  for (const u of [6, 11.8]) {
-    band(u - .14, u + .14, 4.13, 4.48, 3.04, t.bronze, -.35);
-    tube(mass, point(u, -.08), 2.86, point(u, 2.62), 4.23, .086, t.slate);
+  // Transfer the balcony to two bearings outside the stair opening.
+  // A deep edge beam spans the open stair.
+  band(3.1, 14.8, 4.18, 4.48, 3.12, t.bronze, 2.87);
+  for (const u of [6, 15.94]) {
+    const reach = u === 6 ? 3.05 : 2.36;
+    band(u - 0.19, u + 0.19, 0.96, 4.47, -1.13, t.bronze, -1.51);
+    band(u - 0.16, u + 0.16, 4.11, 4.48, reach, t.bronze, -5.46);
+    tube(mass, point(u, -1.21), 2.56, point(u, reach - 0.39), 4.21, 0.09, t.slate);
   }
   const shade = d => rect(2 - d, 16 + d, 2.64 + d, -.36 - d);
   shadows.patch(0, STREET, 0, 0, [[shade(0), .33], [shade(.8), .16], [shade(1.65), 0]]);
@@ -123,13 +128,6 @@ function driveBays(mass, bricks, glass, shadows, f) {
     band(a, b, 7.62, 7.76, -0.15, timber, -0.6);
     band(a - 0.09, b + 0.09, 8.22, 8.39, 0.08, timber, -0.64);
   }
-  mass.loft(rect(0, length, 2.93, -0.5), rect(0, length, 0.11, -0.5),
-    4.57, 4.95, t.roofs[1], { cap: true, soffit: true });
-  band(0, length, 4.31, 4.58, 2.96, t.silver, 2.78);
-  for (let i = 0; i <= 8; i++) {
-    const x = 0.16 + (length - 0.32) * i / 8;
-    band(x - 0.066, x + 0.066, 4.34, 4.58, 2.81, t.slate, -0.46);
-  }
   const shade = d => rect(-d, length + d, 2.95 + d, -0.7 - d);
   shadows.patch(0, STREET, 0, 0, [[shade(0), 0.34], [shade(0.9), 0.16], [shade(1.7), 0]]);
 }
@@ -151,11 +149,12 @@ export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
   const [x, z] = point(w / 2);
   shadows.pad(x, STREET, z, w, .36, Math.atan2(plan[i][1] - z, x - plan[i][0]), 1.42, .5);
   for (let k = 0; k < cuts.length; k++) {
+    if (west && k < 3) continue; // recessed court and pale gallery above
     const a = cuts[k], b = cuts[k + 1];
     const entrance = east && k >= 2 && k <= 4;
     const pier = entrance && k === 3 ? .16 : entrance ? .81 : .55;
     const l = Math.max(0, a - pier), r = Math.min(w, a + pier);
-    const terrace = (west && !k) || (east && k === cuts.length - 1);
+    const terrace = east && k === cuts.length - 1;
     if (entrance && k === 3) band(l, r, 0, 10.2, 0, t.slate, -1.21);
     else if (entrance) {
       // Timber jambs extend from the bronze base to the folded
@@ -171,31 +170,46 @@ export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
     }
     if (k === cuts.length - 1) break;
     const hall = east && (k === 2 || k === 3);
-    const door = hall || (west ? k === 3 : !east && k === 0);
     const left = a + pier - .04, right = b - (hall && k === 2 ? .12 : .48);
-    // The first/last bay downstairs opens onto the existing terrace.
+    // Turn the timber shopfronts around the clipped corner. Keep the
+    // double doors set back from the display lights on either side.
+    if (!east) {
+      if (west ? k === 3 : k === 0) {
+        shopBank(mass, glass, f, left, right, -1.14, k, t.masonry[3]);
+      } else {
+        // Broad folding lights over a continuous timber kick wall.
+        const display = face(mass, point(left, -0.78), point(right, -0.78));
+        const wood = t.masonry[3];
+        siding(display, 0, display.length, 0, 0.74, k);
+        display.band(0, display.length, 0.69, 0.81, 0.26, wood);
+        lights(glass, display, 0, display.length, 0.81, 4.2, 5, t.bronze, k);
+        for (let j = 0; j <= 5; j++) {
+          const u = j * display.length / 5;
+          display.band(u - 0.054, u + 0.054, 0.79, 4.26, 0.19, wood);
+        }
+        display.band(0, display.length, 2.87, 3.04, 0.22, wood);
+      }
+    }
     for (const high of [false, true]) {
-      if (!high && ((west && !k) || (east && b === w))) continue;
+      if (!high && (!east || b === w)) continue;
       if (high && !hall) {
         const head = east ? 9.32 : 8.8;
         if (east) band(a, b, head, 10.19, -.17, t.cornice, -.75);
         else brick(mass, bricks, rect(a, b, -.17, -.75), head, 10.19, tone);
-        if (east || west) {
-          wingSash(mass, glass, f, left, right, 5.39, head, east);
-          continue;
-        }
+        wingSash(mass, glass, f, left, right, 5.39, head, east);
+        continue;
       }
-      const depth = hall ? .01 : high ? -.68 : -1.13;
+      const depth = hall ? .01 : -1.13;
       const wall = face(mass, point(left, depth), point(right, depth));
-      const sill = high ? hall ? 4.97 : 5.39 : door ? .03 : .61;
-      const head = high ? hall ? 8.29 : 8.8 : 4.06;
-      const frame = high ? hall ? t.slate : t.silver : t.bronze;
+      const sill = high ? 4.97 : hall ? .03 : .61;
+      const head = high ? 8.29 : 4.06;
+      const frame = high ? t.slate : t.bronze;
       const width = wall.length;
-      const n = hall ? 5 : high ? 3 : 4;
+      const n = hall ? 5 : 4;
       lights(glass, wall, 0, width, sill, head, n, frame, k);
-      const rail = high ? hall ? 8.1 : 7.97 : 2.92;
+      const rail = high ? 8.1 : 2.92;
       wall.band(0, width, rail, rail + .13, .15, frame);
-      if (door && !high) {
+      if (hall && !high) {
         wall.band(0, width, .02, .23, .15, frame);
         for (let j = 1; j < n; j++) {
           const u = width * j / n;
@@ -212,7 +226,6 @@ export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
   }
   if (west) {
     westDeck(mass, shadows, f, lip[i]);
-    trellis(mass, shadows, f, 17.77, w - .28, 3.83);
   } else if (east) {
     band(0, w, 9.86, 10.23, .44, t.lintel, -.52);
     band(0, w, 9.73, 9.86, .24, t.slate, -.21);
@@ -227,5 +240,5 @@ export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
       band(a, b, 4.49, 4.94, 1.36, t.lintel, -0.25);
       band(a, b, 4.94, 5.02, 1.4, t.silver, -0.25);
     }
-  } else if (i === 0) trellis(mass, shadows, f, .19, w - .19, 2.74);
+  }
 }

@@ -134,6 +134,56 @@ function galleryWall(bricks, glass, f, n) {
   band(0, w, top - 0.32, top - 0.16, 0.28, t.slate);
 }
 
+// Behind the west balcony the restaurant is a full bay deeper than
+// the adjoining shops. Cut the hall back to the same line as its
+// windows, keeping the broad flight and both beds inside the wall line.
+export function westCourt(mass, bricks, glass, plan, lower) {
+  const front = face(mass, plan[19], plan[0]);
+  const { band, point } = front;
+  const left = 6, right = 17.6, back = -5.46;
+  const a = point(left, back), b = point(right, back), end = point(right, -1.14);
+  galleryWall(bricks, glass, face(mass, a, b), 3);
+  for (const [start, finish] of [[lower[19], a], [b, end]]) {
+    brickFace(bricks, start, finish, 4.45, t.masonry[1], terrace, { rise: terrace });
+  }
+  mass.block([point(0), point(left), a, lower[19]], {
+    top: terrace, tone: t.cornice, roof: t.stone, edges: false,
+  });
+  plantedEdge(mass, front, 0, left, terrace);
+  // Splay the opening towards the approach. Keep a level landing
+  // between the last nosing and the bank of doors at the back.
+  const mid = (left + right) / 2, half = 2.68;
+  for (const [l, r] of [[left, mid - half], [mid + half, right]]) {
+    band(l, r, 0, terrace, 0, t.cornice, back);
+    plantedEdge(mass, front, l, r, terrace);
+    const u = l === left ? r - 0.16 : l + 0.16;
+    band(u - 0.16, u + 0.16, terrace, 1.56, -0.94, t.precast, -2.48);
+    band(u - 0.19, u + 0.19, 1.56, 1.67, -0.98, t.lintel, -2.52);
+  }
+  const steps = 6, tread = 0.39;
+  for (let i = 0; i < steps; i++) {
+    const y = terrace * (i + 1) / steps, d = -i * tread;
+    const w = half - i * 0.092, run = i === steps - 1 ? back : d - tread;
+    band(mid - half, mid + half, 0, y, d, t.cornice, run);
+    band(mid - w, mid + w, y - 0.055, y, d + 0.026, t.lintel, d);
+    if (i && i < steps - 1) {
+      band(mid - half, mid - w, y, terrace, d, t.precast, run);
+      band(mid + w, mid + half, y, terrace, d, t.precast, run);
+    }
+  }
+  for (const u of [mid - 2.16, mid, mid + 2.16]) {
+    const rail = i => point(u, -0.17 - i * tread);
+    const height = i => 0.93 + (i + 1) * terrace / steps;
+    for (const i of [0, 3, 5]) tube(mass, rail(i), height(i) - 0.94, rail(i), height(i), 0.038, t.slate);
+    tube(mass, rail(0), height(0), rail(5), height(5), 0.044, t.slate);
+    tube(mass, rail(5), height(5), rail(6), height(5), 0.044, t.slate);
+  }
+  // The pale gallery frame turns at the hip and stops at the taller
+  // brick jamb. The public path continues below the cantilever.
+  riverWindows(mass, glass, face(mass, point(0, -0.69), point(right, -0.69)), deck, 3, 1);
+  return [...lower, a, b, end];
+}
+
 // Project the pale brick piers from the two recessed window lines.
 // The lower doors are at the back of the arcade. The upper ones open
 // directly onto the balcony, on the same axes as the hanging frames.
