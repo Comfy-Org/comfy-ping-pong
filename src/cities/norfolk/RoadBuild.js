@@ -138,7 +138,6 @@ export async function installRoads(street, mass, shadows, districts) {
   // Finish the north approaches while the adjoining gutter and landing
   // batches are still open. Their draws stay in the original paint order.
   const edgePlates = northWalks(plan, avenues, mass, west);
-  const approachEnd = crossingBed.at.length;
   memorialCourt(plan, avenues, mass, west.clay, shrubs, shadows);
   edgePlates.push(...cornerPlates, ...court.plates, ...transit.plates, ...west.plates);
   edgePlates.push(...southWalks(plan, avenues, mass, shrubs, shadows, west.clay, crossings.drains));
@@ -209,14 +208,10 @@ export async function installRoads(street, mass, shadows, districts) {
   // The sidewalk build places the pads and colliders in street order.
   // Only the render meshes move to the separate district chunks.
   const sites = sidewalkSites(brambleton, crossings, shadows, boulevard, granby);
-  // The western and northern approaches share curb returns and driveway
-  // seams with the paving. Preserve their original paint order. For later
-  // districts only the actual paving faces need a separate asphalt draw.
+  // The western and northern approaches also have gaps between paved
+  // courses. Only beds touching finished paving must stay below it.
   const under = new Flat(), exposed = new Flat();
-  chunks.partitionGround(crossingBed.at.slice(0, approachEnd),
-    ['freemason-setts', 'brick-crossings', 'freemason-trim'], under.at, exposed.at);
-  chunks.partitionGround(crossingBed.at.slice(approachEnd),
-    [west.setts.at, west.tables.at, west.trim.at], under.at, exposed.at);
+  chunks.partitionGround(crossingBed.at, [west.setts.at, west.tables.at, west.trim.at], under.at, exposed.at);
   // Install the prefetched fittings before the crossing stones and
   // signal heads to preserve material and shadow draw order.
   await chunks.preloadLayers([
