@@ -254,6 +254,35 @@ function vestibule(mass, formwork, { band, point, rect }) {
   }
 }
 
+// The garden lights sit behind the stone piers. Cut the shell on the
+// same lines as the reveals so the glass stays visible from the side.
+function gardenLights(mass, glass, f, left, right) {
+  const { band, rect, point } = f;
+  const back = -0.39, sill = 0.88, head = 3.29;
+  const frame = face(mass, point(left, back), point(right, back));
+  screen(glass, frame, 0, frame.length, sill, head, 3, 2);
+  for (const x of [left, right - 0.079]) {
+    band(x, x + 0.079, sill, head, 0.132, precast, back);
+    band(x - 0.012, x + 0.091, sill, head, back + 0.17, bronze, back);
+  }
+  // A continuous sloping cap covers the three stone panels. Return
+  // the outer lip over the darker course down at the brick walk.
+  band(left, right, 0, sill - 0.09, 0.065, recess, back);
+  const pitch = frame.length / 3;
+  for (let j = 0; j < 3; j++) {
+    const x = left + j * pitch;
+    band(x + 0.012, x + pitch - 0.012, 0.11, 0.44, 0.113, cornice, 0.074);
+    band(x + 0.012, x + pitch - 0.012, 0.45, sill - 0.09, 0.138, precast);
+    band(x + 0.012, x + pitch - 0.012, head - 0.036, head, 0.745, slate, back);
+  }
+  band(left, right, sill - 0.09, sill - 0.04, 0.196, cornice, back);
+  mass.loft(rect(left, right, 0.196, back), rect(left, right, back + 0.15, back),
+    sill - 0.04, sill + 0.045, silver, { cap: true });
+  band(left, right, head, 3.43, 0.83, bronze, back);
+  band(left, right, head - 0.065, head, 0.855, silver, 0.745);
+  return [point(left), point(left, back), point(right, back), point(right)];
+}
+
 export function artsCentre(mass, { ring }, surfaces) {
   const { glass, formwork, decks } = surfaces;
   const bank = face(mass, ring[0], ring[1]);
@@ -266,7 +295,6 @@ export function artsCentre(mass, { ring }, surfaces) {
   // doors on the surveyed building line under the cantilever.
   const entry = [ring[0], point(13.38), point(13.38, -1.56), point(20.86, -1.56),
     point(20.86), ...ring.slice(1)];
-  mass.block(entry, { top: 3.43, tone: precast, edges: false });
   const inset = -0.94;
   const shell = [ring[0], point(13.38), point(13.38, inset), point(20.86, inset),
     point(20.86), ...ring.slice(1)];
@@ -370,6 +398,12 @@ export function artsCentre(mass, { ring }, surfaces) {
   const cheek = face(mass, north.point(end, 1.36), north.point(end, 0));
   stone(formwork, cheek, 0, cheek.length, 3.43, 14.72, 0.102, 1, 5);
 
+  // Clad the short diagonal between the end of the ribbon and the
+  // projecting stair. Continue the two horizontal joints at eye level.
+  const fold = face(mass, ring[2], ring[3]);
+  stone(formwork, fold, 0, fold.length, 0.45, 3.43, 0.096, 1, 3);
+  fold.band(0, fold.length, 3.43, 14.72, 0.067, slate);
+
   // Return the stair glazing around the exposed east corner.
   // Keep the metal shelves above the narrow Charlotte walk.
   const turn = face(mass, ring[4], ring[5]);
@@ -384,6 +418,7 @@ export function artsCentre(mass, { ring }, surfaces) {
   // The Academy walk faces two unequal wings. Return the limestone
   // over the deep steps of the core and down between the ground-floor
   // lights rather than carrying a ribbon of glass across the service bay.
+  const cuts = new Map();
   for (const i of [6, 8, 10]) {
     const f = face(mass, ring[i], ring[i + 1]), n = f.length;
     if (i === 8) {
@@ -392,20 +427,23 @@ export function artsCentre(mass, { ring }, surfaces) {
     }
     const bays = i === 6 ? [[1.53, 5.51], [7.09, n - 1.57]] : [[3.02, 7.68], [10.64, n - 2.78]];
     gallery(mass, surfaces, f, bays, 0.83);
+    const reveals = [];
+    f.band(0, n, 0, 0.11, 0.103, slate);
     let start = 0;
     for (const [left, right] of bays) {
       stone(formwork, f, start, left, 0.45, 3.43, 0.12, 1, 3);
-      screen(glass, f, left, right, 0.88, 3.29, 3, 2);
-      f.band(left, right, 0.45, 0.88, 0.14, cornice);
-      f.band(left, right, 3.29, 3.43, 0.83, bronze);
+      reveals.push(...gardenLights(mass, glass, f, left, right));
       start = right;
     }
     stone(formwork, f, start, n, 0.45, 3.43, 0.12, 1, 3);
+    cuts.set(ring[i], reveals);
   }
   for (const i of [5, 7, 9]) {
     const cheek = face(mass, ring[i], ring[i + 1]);
     stone(formwork, cheek, 0, cheek.length, 0.45, 14.72, 0.14, 1, 5);
   }
 
+  const ground = entry.flatMap(p => [p, ...(cuts.get(p) ?? [])]);
+  mass.block(ground, { top: 3.43, tone: precast, edges: false });
   attic(mass, decks, bank);
 }
