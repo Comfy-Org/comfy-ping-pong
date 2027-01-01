@@ -8,7 +8,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 // Short hedges separated by the doors, tree wells and drive cuts. Offsets
 // are to the centre of the bed, measured from the same faces as the walks.
 export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, church, [worksWall, worksWing],
-  { reunion, trees, landings }) {
+  { reunion, postalWall, trees, landings }) {
   const row = (frame, start, end, offset, edging = true) => {
     const { point } = frame;
     const rim = (l, r, d) => [point(l, offset + d), point(r, offset + d),
@@ -81,6 +81,11 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, 
   // the court turns and the full width of the end walk.
   row(gable, 0.5, gable.length / 2 - 1.55, 4.36, false);
   row(gable, gable.length / 2 + 1.55, gable.length - 0.5, 4.36, false);
+
+  // Low planting on the loading side of the service walk. Leave
+  // the centre of the pocket clear for the staked tree.
+  row(postalWall, -9.08, -5.76, -0.91, false);
+  row(postalWall, -8.62, -5.52, 1.98, false);
 
   // Return the hedge into the half-bay and along the brick end wall.
   // Stop short of the column bases and keep both landings clear.

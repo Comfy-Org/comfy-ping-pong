@@ -302,12 +302,13 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   // concrete at the drive on each side of the mapped approach.
   const postal = plan.buildings.find(b => b.id === 407246556).ring;
   const lobby = edgeFrame(postal[18], postal[19]);
+  const postalWall = edgeFrame(postal[16], postal[17]), service = edgeFrame(postal[13], postal[14]);
   const entry = lobby.point(34.6, 0.17);
   pave([[531.4, -180.3], [547.75, -175.45]]);
   pave([[554.1, -173.52], entry], 3.2);
   brick.ribbon([lobby.point(0, 3), lobby.point(lobby.length, 3)], 6, false);
-  const plates = postalWalk(mass, avenues, lobby, edgeFrame(postal[16], postal[17]), pave,
-    { paving, shadows, drains, drive: roads.get(367316757) });
+  const plates = postalWalk(mass, avenues, lobby, postalWall, pave,
+    { paving, shadows, drains, service, drive: roads.get(367316757) });
   apartmentWalk(mass, avenues, plan.buildings.find(b => b.id === 1390753087).ring, pave, path(400696231),
     { lincolnTurn, opposite: opposite.end, curbStart: tulipBefore.end, shadows, drains });
   drive(407555118, road(407555118).slice(0, 4));
@@ -635,7 +636,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   eastLadders(avenues);
   eastCorners(avenues, mass, shrubs, shadows);
   eastPlanting(plan, mass, shrubs, shadows, lobby, chapelRing, gable, churchWall, frontage,
-    { reunion, trees, landings: avenues.landings });
+    { reunion, postalWall, trees, landings: avenues.landings });
   return crossingDetails(avenues, mass, plates);
 }
 

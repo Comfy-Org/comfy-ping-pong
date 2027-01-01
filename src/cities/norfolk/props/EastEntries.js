@@ -257,11 +257,45 @@ function postalTurn({ brick, grass }, { point, length }, pave) {
   return turn;
 }
 
+// The wall steps back at the service door. Fan the last two flags
+// around the brick corner, then narrow the granite end to the actual
+// landing between the jamb line and the first apron joint.
+function postalCorner(avenues, { mass, paving, shadows }, wall, service) {
+  const { point } = wall;
+  const width = 2.1;
+  const joints = [
+    d => point(0, 1.72 - d),
+    d => point(-1.9, 1.72 - d),
+    d => {
+      const r = (2.02 - d) * Math.SQRT1_2;
+      return point(-1.9 - r, -0.3 + r);
+    },
+    d => point(-3.92 + d, -0.3),
+    d => service.point(service.length, 0.925 - d * 1.81 / width),
+  ];
+  const step = 1.7;
+  avenues.landings.push({ width, length: 4 * step + 0.3, at(t, d) {
+    const u = t < 3 * step ? t / step : 3 + (t - 3 * step) / (step + 0.3);
+    const i = Math.min(3, Math.floor(u)), a = joints[i](d), b = joints[i + 1](d);
+    return a.map((x, k) => x + (b[k] - x) * (u - i));
+  } });
+
+  // Leave the end of the loading apron flush. The planting pocket
+  // sits between the turning walk and the last parking bay.
+  const bend = [[-9.68, -1.87], [-9.68, 1.39], [-9.55, 2.06], [-9.17, 2.63],
+    [-8.6, 3.01], [-7.93, 3.14]].map(([x, d]) => point(x, d));
+  avenues.grass.shape([point(-9.31, -1.61), point(-5.49, -1.61), point(-5.49, -0.38),
+    point(-5.19, 0.92), point(-4.42, 2.03), point(-3.58, 2.72), point(-7.84, 2.72),
+    point(-8.41, 2.61), point(-8.9, 2.28), point(-9.2, 1.84), point(-9.31, 1.31)]);
+  sapling(avenues, mass, paving, shadows, point, 4072465560, -7.3, 0.68, 0.56, 0.83);
+  return bend;
+}
+
 // Continue the two existing walks across the postal parking aisle.
 // Measure from the lobby wall so both dropped ends face the same
 // opening, clear of the parking stops and the tree island.
-export function postalWalk(mass, avenues, lobby, wall, pave, { paving, shadows, drains, drive }) {
-  const { bars, borders, crossingBed } = avenues;
+export function postalWalk(mass, avenues, lobby, wall, pave, { paving, shadows, drains, service, drive }) {
+  const { bars, crossingBed } = avenues;
   const { point, length } = lobby;
   const aisle = [point(34.82, 12.68), point(34.68, 19.32)];
   // Turn the two landings across the approach under the hood. Run
@@ -286,11 +320,22 @@ export function postalWalk(mass, avenues, lobby, wall, pave, { paving, shadows, 
   const turnCurb = courtCurb(avenues, { mass, paving: mass, shadows, drains });
   const bankEnd = postalTurn(avenues, lobby, pave);
   turnCurb(bankEnd, 1);
+  // Follow the existing drain alignment behind the stalls. Ease the
+  // change of offset into the lobby apron on two opposing curves.
+  const bend = postalCorner(avenues, { mass, paving, shadows }, wall, service);
+  const bank = [...bend, wall.point(0.48, 3.14), wall.point(wall.length - 0.48, 3.14),
+    wall.point(wall.length + 0.01, 3.24), wall.point(wall.length + 0.43, 3.51),
+    point(1.04, 5.63), point(1.46, 5.9), point(1.95, 6)];
+  // Cut the square parking polygon back to the gutter. Include the
+  // small triangle of brick beyond the bend at the first window.
+  crossingBed.shape([...bank, point(1.95, 6.08), wall.point(-9.8, 4.32),
+    wall.point(-10.35, 4.06), wall.point(-10.56, 3.49), wall.point(-10.56, -1.87)]);
   // Roll the curb around both ends of the brick apron. Keep a
   // straight, flush route from the two sets of doors to the crossing.
   const near = [-1, 1].map(side => {
     const at = (x, d) => point(34.8 + x * side, d);
-    return curb([side < 0 ? point(0.5, 6) : bankEnd.at(-1), at(2.94, 6),
+    const approach = side < 0 ? bank : [bankEnd.at(-1)];
+    return curb([...approach, at(2.94, 6),
       at(2.52, 6.11), at(2.18, 6.43), at(2.05, 6.85), at(2.05, 11.83),
       at(1.78, 12.48), at(1.43, 12.68)], side).at(-1);
   });
@@ -299,14 +344,10 @@ export function postalWalk(mass, avenues, lobby, wall, pave, { paving, shadows, 
   forkPans(paving, near[0], near[1], -1, []);
   forkPans(paving, far[0], far[1], 1, []);
 
-  // A single file of flags behind the service stalls, with both
-  // ends open to the existing apron.
-  pave([wall.point(0, 1.72), wall.point(wall.length + 2.1, 1.72)], 2.1);
-  const bank = [wall.point(0.48, 3.14), wall.point(wall.length - 0.48, 3.14)];
-  banks(mass, borders, bank, 0, [-1]);
-  const first = drains.length;
-  eastGutter(avenues, mass, shadows, drains, bank[0], bank[1], -1, 0);
-  gutterPans(mass, bank, -1, 0, drains.slice(first));
+  // Follow the shift in the curb at the first window. Carry the
+  // scored flags outside the hedge boxes to the near door landing.
+  pave([wall.point(0, 1.72), wall.point(wall.length, 1.72),
+    point(2.86, 3.76), point(centre - pitch, 3.76)], 2.1);
   return [[...point(34.8, 11.78), turn], [...point(34.65, 20.19), turn]];
 }
 
