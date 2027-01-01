@@ -19,7 +19,7 @@ function corridor(parent) {
     const points = axes.flatMap(a => Array.from({ length: 21 }, (_, j) => a.at(i * section + j * 5)));
     const xs = points.map(p => p[0]), zs = points.map(p => p[1]);
     return {
-      id: 'rail-' + i, visibleWithin: 540,
+      id: 'rail-' + i, visibleWithin: 540, cullInstances: 'moving',
       bounds: { minX: Math.min(...xs) - 18, maxX: Math.max(...xs) + 18,
         minZ: Math.min(...zs) - 18, maxZ: Math.max(...zs) + 18, minY: STREET - 0.1, maxY: STREET + 6 },
       load: () => null, build: () => ({ group: new Group() }),
@@ -34,11 +34,10 @@ function train(models) {
   const group = new Group(), matrix = new Matrix4();
   group.name = 'Tide';
   group.position.y = STREET;
-  let tier, ends, centre, lights;
+  let tier, ends, centre, lights, lastDir, lastDistance;
   function batch(geometry, material, count) {
     const mesh = new InstancedMesh(geometry, material, count);
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
-    mesh.frustumCulled = false; // Culled by the occupied rail cell, including the sun pass.
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
     return mesh;
@@ -64,6 +63,11 @@ function train(models) {
   function pose({ dir, distance }, eye) {
     const axis = axes[dir], [x, z] = axis.at(distance);
     const next = levelAt(Math.hypot(eye.x - x, eye.z - z, eye.y - STREET), tier, lod);
+    // A station dwell can span many frames. Camera motion can still
+    // change the casting and contact patches while the train is stopped.
+    if (next === tier && dir === lastDir && distance === lastDistance) return;
+    lastDir = dir;
+    lastDistance = distance;
     if (next !== tier) {
       tier = next;
       const model = models[tier] ??= tideCar(2 - tier);

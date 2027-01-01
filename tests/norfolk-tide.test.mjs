@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { Group, Matrix4, PerspectiveCamera, Vector3 } from 'three';
+import { makeTide } from '../src/cities/norfolk/TideTrains.js';
+import { STREET } from '../src/cities/norfolk/landmarks/PodiumLevels.js';
 import { axes, projectVehicle } from '../src/cities/norfolk/TideRoute.js';
 import { scheduledAt, tideService } from '../src/cities/norfolk/TideService.js';
 import { BEARING, WALK } from '../src/cities/norfolk/frame.js';
@@ -104,6 +107,78 @@ test('the three S70 tiers fit the station island and contact wire', () => {
     assert.ok(cab.boundingBox.max.z + 3.1 < 14.6);
     assert.ok(cab.index.count > count);
     count = cab.index.count;
+  }
+});
+
+test('Tide culls moving batches inside rail cells and holds uploads during station dwells', async t => {
+  // Outside the published calendar, start on the outbound loop.
+  let seconds = 22;
+  t.mock.method(Date, 'now', () => (2400000000 + seconds) * 1000);
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: false }));
+  const group = new Group(), camera = new PerspectiveCamera(40, 1, 0.1, 500);
+  const street = { group, game: { camera, scene: group }, traffic: { enabled: true } };
+  const tide = makeTide(street);
+  await new Promise(resolve => setImmediate(resolve)); // Install the rail cells.
+  const leave = tide.enter();
+  t.after(leave);
+  const [x, z] = axes[0].at(axes[0].mont);
+  function look(offset) {
+    camera.position.set(x + offset, STREET, z);
+    tide.update();
+  }
+  look(5);
+  const train = group.getObjectByName('Tide'), cell = train.parent;
+  const batches = train.children.filter(m => m.isInstancedMesh);
+  assert.deepEqual(batches.map(m => m.count), [2, 1, 1]);
+  const versions = () => batches.map(m => m.instanceMatrix.version);
+  const stopped = versions();
+  const [ends] = batches, closeUp = ends.geometry;
+  seconds += 8;
+  look(77);
+  assert.deepEqual(versions(), stopped);
+  assert.equal(ends.geometry, closeUp);
+  look(79);
+  const mid = ends.geometry;
+  assert.notEqual(mid, closeUp);
+  look(70);
+  assert.equal(ends.geometry, mid);
+  look(68);
+  assert.equal(ends.geometry, closeUp);
+
+  // Look along the remaining length of this cell, away from the train.
+  camera.position.set(x, STREET + 2, z + 25);
+  camera.lookAt(x, STREET + 2, z + 50);
+  camera.updateMatrixWorld();
+  group.updateMatrixWorld();
+  group.onBeforeRender({}, group, camera);
+  assert.ok(cell.visible);
+  for (const mesh of batches) assert.equal(mesh.visible, false);
+
+  // Cross a cell boundary on the bend. Both cabs, the centre truck
+  // and the headlamps must stay inside their respective moving bounds.
+  const matrix = new Matrix4(), point = new Vector3();
+  for (seconds of [118, 120, 123, 145, 170, 300 + 118]) {
+    tide.update();
+    const [{ dir, distance }] = scheduledAt(Date.now() / 1000);
+    const [u, v] = axes[dir].at(distance);
+    camera.position.set(u, STREET + 2, v - 30);
+    camera.lookAt(u, STREET + 2, v);
+    camera.updateMatrixWorld();
+    group.updateMatrixWorld();
+    group.onBeforeRender({}, group, camera);
+    assert.notEqual(train.parent, cell);
+    assert.ok(train.parent.visible);
+    for (const mesh of batches) {
+      assert.ok(mesh.visible);
+      const positions = mesh.geometry.attributes.position;
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        for (let j = 0; j < positions.count; j++) {
+          point.fromBufferAttribute(positions, j).applyMatrix4(matrix);
+          assert.ok(mesh.boundingBox.distanceToPoint(point) < 1e-5);
+        }
+      }
+    }
   }
 });
 

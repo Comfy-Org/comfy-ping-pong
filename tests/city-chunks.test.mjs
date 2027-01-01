@@ -530,6 +530,53 @@ test('staged preloads build only the named chunks, in manifest order, before the
   assert.deepEqual(loaded, ['a', 'b', 'c']);
 });
 
+test('moving batches follow poses under a fixed camera and sun without changing sort centres', async t => {
+  const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
+  const cell = new Group(), carrier = new Group();
+  const entry = {
+    id: 'route', bounds: { ...bounds, minY: -1, maxY: 1 }, cullInstances: 'moving',
+    load: () => null, build: () => ({ group: cell }),
+  };
+  assert.throws(() => new StagedCityChunks(scene, [{ ...entry, instanceLOD: { midAt: 12 } }]), /moving/);
+  const chunks = new StagedCityChunks(scene, [entry]);
+  await chunks.preload();
+  // Occupants can arrive after the static cells are installed.
+  const batch = new InstancedMesh(new BoxGeometry(), undefined, 2);
+  const original = batch.instanceMatrix;
+  cell.add(carrier);
+  carrier.position.x = -10;
+  carrier.add(batch);
+  batch.castShadow = light.castShadow = true;
+  aimSun(light, -60);
+  camera.position.set(-10, 0, 5);
+  camera.updateMatrixWorld();
+  t.after(chunks.watch(scene, camera, light));
+  const renderer = { isWebGLRenderer: true, shadowMap: { enabled: true, type: PCFSoftShadowMap } };
+  function draw(x, expected) {
+    batch.setMatrixAt(0, new Matrix4().makeTranslation(-35, 0, 0));
+    batch.setMatrixAt(1, new Matrix4().makeTranslation(x, 0, 0));
+    batch.instanceMatrix.needsUpdate = true;
+    scene.updateMatrixWorld();
+    scene.onBeforeRender(renderer, scene, camera);
+    assert.equal(batch.visible, expected);
+    assert.equal(batch.instanceMatrix, original);
+    assert.equal(batch.count, 2);
+  }
+  draw(0, true);
+  const sortSphere = batch.boundingSphere.clone();
+  draw(-20, false);
+  draw(-50, true); // Only the sun sees the second instance.
+  batch.castShadow = false;
+  batch.receiveShadow = true;
+  draw(-50, false);
+  renderer.shadowMap.type = VSMShadowMap;
+  draw(-50, true);
+  renderer.shadowMap.enabled = false;
+  draw(-50, false);
+  assert.deepEqual(batch.boundingSphere, sortSphere);
+  draw(0, true);
+});
+
 test('static batches keep camera and shadow instances in order, including shared sources', async () => {
   const parent = new Group(), row = new Group();
   parent.position.x = 100;
