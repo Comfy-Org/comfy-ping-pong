@@ -1,5 +1,9 @@
+import { IcosahedronGeometry } from 'three';
+import { STREET } from '../landmarks/Podium.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { shopEntry } from '../landmarks/SouthFronts.js';
+import { turfWell } from './SalterCorners.js';
+import { banks } from './WalkRuns.js';
 
 // The footways cross short service lanes as well as public streets.
 // Use each lane's actual width to split the paint and ramp landings.
@@ -25,10 +29,78 @@ export function shopApron(plan, brick, id) {
   return entry;
 }
 
+// Run the flags from the boulevard door around the display windows.
+// Square off the two corners on the long wall, then turn the joints
+// to match the shop walk and the skew edge of the loading apron.
+function workshopWalk(building, approach, lane, mass, surfaces) {
+  const { brick, landings, grass, borders, trees, shrubs, shadows, courtSeat } = surfaces;
+  const door = shopEntry(building);
+  const { point: p, length: w } = edgeFrame(building.ring[6], building.ring[7]);
+  const half = 1.09, corner = w + 1.52;
+  function flags(start, end, width = 2 * half, files = 2) {
+    const { length } = edgeFrame(start(0), end(0));
+    landings.push({ length, width, files, at(t, d) {
+      const a = start(d), b = end(d);
+      return a.map((v, i) => v + (b[i] - v) * t / length);
+    } });
+  }
+
+  // SouthCourts leaves a three-file pad at the doors and a strip
+  // of brick along the glazing. Leave the planters on its outer edge.
+  flags(d => door.point(door.x + 1.93, 1.43 + d), d => p(-1.43 - d, 0.36));
+  flags(d => p(-1.43 - half, 1.45 + d), d => p(corner + half, 1.45 + d));
+  flags(d => p(corner + d, 0.36), d => p(corner + d, -6 - half));
+  const join = d => approach.point(2.34 - d, -half);
+  flags(d => p(corner + half, -6 + d), join);
+
+  // Narrow to one file where the lawn pinches against the end wall.
+  // The last pour meets the inner edge of workshopDrive on Addison.
+  const throat = d => p(w + 1.09 + d, -9.45);
+  flags(d => p(corner + d, -6 - half), throat, 1.58, 1);
+  flags(throat, d => lane.point(20.42 + d, 5), 1.58, 1);
+  brick.shape([p(w, 3.1), building.ring[0], lane.point(19.43, 5), lane.point(21.51, 5),
+    p(w + 2.09, -9.45), p(corner + 1.36, -7.36), join(-1.36), join(1.36),
+    p(corner + 1.36, -4.64), p(corner + 1.36, 2.26), p(corner + 0.52, 3.1)]);
+
+  // Wrap three clipped lawns in stone. Set the seat in a break
+  // between the two display beds, facing the full width of the walk.
+  const bed = points => {
+    const rim = points.map(([x, d]) => p(x, d));
+    grass.shape(rim);
+    banks(mass, borders, [...rim, rim[0]], 0, [1]);
+  };
+  const mid = w / 2;
+  for (const [l, r] of [[0.32, mid - 1.68], [mid + 1.68, w - 0.32]]) {
+    bed([[(l + r) / 2, 3.1], [r - 0.76, 3.1], [r, 3.86], [r, 6.48],
+      [r - 0.76, 7.24], [l + 0.76, 7.24], [l, 6.48], [l, 3.86], [l + 0.76, 3.1]]);
+  }
+  brick.shape([p(mid - 2.44, 3.1), p(mid + 2.44, 3.1), p(mid + 1.68, 3.86),
+    p(mid + 1.68, 5.58), p(mid - 1.68, 5.58), p(mid - 1.68, 3.86)]);
+  courtSeat(mass, p(0, 2.97), p(w, 2.97), mid);
+  bed([[26.54, -4.64], [28.73, -4.64], [29.52, -3.85], [29.52, 2.11],
+    [28.53, 3.1], [24.32, 3.1], [23.5, 2.28], [23.5, -3.82], [24.32, -4.64]]);
+  // Keep the planting below the display sills and break it at the seat.
+  for (const [start, depth, count] of [[5.56, 4.46, 3], [mid + 2.82, 4.46, 3], [25.01, -3.18, 5]]) {
+    for (let i = 0; i < count; i++) {
+      const [x, z] = p(start + i * 0.74, depth + 0.08 * Math.sin(i * 2));
+      const h = 0.31 + 0.05 * Math.cos(i * 2.3);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.46, h, 0.43), x, STREET + h * 0.7, z, i);
+      shadows.disc(x, STREET, z, 0.38, 0.68, 0.63);
+    }
+  }
+  const sites = [[3.87, 5.19], [w - 3.87, 5.19], [26.5, -0.36]];
+  for (const [i, [x, d]] of sites.entries()) {
+    const at = p(x, d);
+    turfWell(mass, shadows, at, 0.86);
+    trees.push({ id: 4074017670 + i, at, size: 0.81, clearance: 4.62, spreading: true });
+  }
+}
+
 // Both shop walks ended in the open court. Run a continuous walk
 // from the Wilson crossing round the bend in Moseley to the small
 // shop, keeping the strip beside the loading doors open for service.
-export function moseleyWalk(plan, { roads, brick, grass, pave, landings }) {
+export function moseleyWalk(plan, surfaces, mass) {
+  const { roads, brick, grass, pave, landings } = surfaces;
   const { pts: [, a, b, c], width } = roads.get(20602640);
   const first = edgeFrame(a, b), last = edgeFrame(b, c);
   const workshop = shopApron(plan, brick, 407403049), shop = shopApron(plan, brick, 407403058);
@@ -87,8 +159,10 @@ export function moseleyWalk(plan, { roads, brick, grass, pave, landings }) {
   const curbEnd = lane.point(24.17, 2.51);
   brick.shape([q(27.95, -3.79), q(30.3, -3.75), q(36.87, 0.64), curbEnd,
     toe(-1.09), heel(-1.09), q(27.95, -6.43)]);
+  // Follow the new cross walk at the foot of the lawn. The final
+  // chamfer stops short of the brick margin on the shop approach.
   const tip = [heel(-1.18), toe(-1.18), q(40.16, -4.64), q(38.11, -16.53),
-    q(29.28, -16.53), q(28.42, -15.67)];
+    q(36.9, -18.62), q(28.81, -17.09), q(28.22, -16.22)];
   grass.shape(tip);
   brick.ribbon([...tip, tip[0]], 0.21, false);
 
@@ -103,6 +177,8 @@ export function moseleyWalk(plan, { roads, brick, grass, pave, landings }) {
   brick.ribbon(lawn, 0.21, false);
   grass.shape([point(0.24, 1.9), point(x - 1.26, 1.9), display(31.82, -1.22),
     p(29.31, -17.83), p(28.44, -18.7)]);
+  const approach = edgeFrame(street[3], street[2]);
+  workshopWalk(plan.buildings.find(b => b.id === 407401767), approach, lane, mass, surfaces);
   return { first, last, corner, half: width / 2, curbEnd, lane };
 }
 
