@@ -1,7 +1,5 @@
 import { IcosahedronGeometry } from 'three';
-import { packedTriangleRanges } from '../../shared/StaticRange.js';
 import { edgeFrame } from '../frame.js';
-import { Flat } from '../geometry.js';
 import { FRONTAGE as tone } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { lotPlan } from './LotPlan.js';
@@ -156,19 +154,6 @@ function entrance({ at, half, cheeks, lot }, { white, yellow }, mass, shadows) {
     white.ribbon([p(-1.17, 0), p(0.56, 0)], 0.16, false);
     white.shape([p(0.32, -0.49), p(1.33, 0), p(0.32, 0.49), p(0.54, 0)]);
   }
-}
-
-// The base includes mapped lots beyond the fitted bays. Keep each
-// triangulated footprint together, including its holes, in survey order.
-export function parkingAreas(areas) {
-  const flat = new Flat();
-  const ranges = packedTriangleRanges(flat.at);
-  for (const area of areas) {
-    if (area.kind !== 'parking') continue;
-    flat.shape(area.ring, area.holes);
-    ranges.finish();
-  }
-  return { flat, sizes: ranges.sizes };
 }
 
 // Short courts have a single through lane, or take access directly
