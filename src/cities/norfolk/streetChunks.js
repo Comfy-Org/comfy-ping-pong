@@ -798,30 +798,30 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     hall && {
       id: 'hall',
-      // Only the opaque drapes and auditorium lining still have expanded
-      // corners. Keep their ordered runs and reuse exact matches at 12 m.
-      rangeLOD: walkLOD,
+      // The drapes and lining find every match in the adjacent face.
+      // Hold the compact index from 12 m out to 4 m on return.
+      rangeLOD: rimLOD,
       // Cut within each colonnade bay so a camera below the gallery
       // can skip the roof beam while the light still sees it.
       ...venueRanges(() => [
         [castStone(), 6, 96], [concrete(), 8, 48], [hallScreenStone(), 8, 96],
-        [travertine(), 8, 96], [stairStone(), 44, 120],
+        [travertine(), 8, 96], [stairStone(), 8, 24],
         // Keep the hoods and recessed courses in separate depth-sorted draws.
         [granite(), 8, 72],
         // Leave the transparent panes intact and bound their frames,
         // light housings and curtain wall caps separately.
         [galleryMetal(), 8, 128], [aluminium(), 6, 128],
         [satinMetal(), 8, 96], [foyerLight(), 4, 128],
-        // Split the wide terrace into shorter strips. Cap denser runs on
-        // the upper roofs at the equivalent of two 72-quad terrace rows.
-        [roofDeck(), 36, 288],
+        // Keep the far edge of the stepped roof out of a gallery cut.
+        // Split even the dense terrace rows every 24 quads.
+        [roofDeck(), 8, 48],
         // Split the podium and stage house at shorter gaps so the loading
         // dock and gallery soffits can leave the draw independently.
         [concreteDeep(), 10, 96],
         // Separate the roof hatches and vent banks from the ground-level trim.
-        [coping(), 20],
+        [coping(), 8, 48],
       ], ({ buildChryslerHall }) => buildChryslerHall(hall.ring, shadows, benches)),
-      bounds: chunkBounds(47, 131, 30, 95, -2, 30),
+      bounds: chunkBounds(47, 131, 30, 95, -2, 31),
       load: loadDowntown,
     },
     // The paving and railings use the same sites. Install the lamps first
