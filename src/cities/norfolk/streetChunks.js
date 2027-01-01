@@ -384,7 +384,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'benches-green',
       bounds: chunkBounds(-58, -4, 290, 357, STREET - 0.1, STREET + 1),
-      ...dense,
+      ...lowFittings,
       build: ({ buildGreenBenches }, { avenues, paving }) => buildGreenBenches(plan.paths, avenues, shadows, paving),
     },
     {
@@ -424,13 +424,14 @@ export function streetChunks(street, shadows, benches, mass) {
     roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
       chunkBounds(-598, 593, -618, 1082, STREET - 0.01),
       { radius: 12, cap: 48, rangeLOD }),
-    // The sloping divider and boarding stripes stay above the concrete.
+    // A rail groove can pass through several junctions. Clip each face
+    // independently, including the folded divider and boarding paint.
     {
       id: 'lane-lines', load: loadRoads,
       bounds: chunkBounds(-608, 553, -613, 1060, -3.1, STREET),
-      cameraOnly: true, cullRanges: 'compact', rangeSize: meshTriangleRanges(2, 6, courseRanges),
-      build: (_, { ramp, avenues }) => paintedGround(street, 'Lane lines',
-        [ramp, yellow()], [avenues.yellow, yellow()], [avenues.white, paint()]),
+      cameraOnly: true, cullRanges: 'compact', rangeSize: 1,
+      build: (_, { ramp, avenues, grooves }) => paintedGround(street, 'Lane lines',
+        [ramp, yellow()], [avenues.yellow, yellow()], [avenues.white, paint()], [grooves, asphalt()]),
     },
     // Flat walks have uniform normals and world-aligned UVs. Pack
     // across range boundaries once so tight cuts still share corners.
@@ -510,8 +511,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // face and tier the paved strips independently at both bends.
     courtLayer('scope-verge', 'Scope verge', greenTurf, 8,
       chunkBounds(-610, 616, -606, 1073), faceRanges),
-    roadLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds,
-      { ...courseRanges, rangeLOD: { ...rangeLOD, midAt: 24, farAt: 48 } }),
+    roadLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds, courseRanges),
     roadLayer('rail-grooves', 'Tide rail grooves', asphalt, 1, trackBounds, faceRanges),
     // Install the station while the shared paving and rail beds are open.
     // Pack the repeated deck panels and guards before selecting tiers.

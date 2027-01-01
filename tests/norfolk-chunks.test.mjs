@@ -7,7 +7,7 @@ import { nearbyTriangleRanges } from '../src/cities/shared/StaticRange.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { building, plan, PLAZA } from '../src/cities/norfolk/plan.js';
 import { boulevards } from '../src/cities/norfolk/Boulevards.js';
-import { splitLanePaint } from '../src/cities/norfolk/RoadBuild.js';
+import { splitLanePaint, trackLayers } from '../src/cities/norfolk/RoadBuild.js';
 import { streetShelterId, transitIslandId } from '../src/cities/norfolk/TransitLayout.js';
 import { platformRise } from '../src/cities/norfolk/MonticelloLayout.js';
 import { STREET } from '../src/cities/norfolk/landmarks/Podium.js';
@@ -526,7 +526,7 @@ test('garage divider keeps its slope and culls independently within the street p
     yellow: new Flat().ribbon([[0, 2], [1, 2]], .1, false),
     white: new Flat().ribbon([[0, 3], [1, 3]], .1, false),
   };
-  const { group: stripe } = await chunks.preloadId(divider, { ramp: paint, avenues });
+  const { group: stripe } = await chunks.preloadId(divider, { ramp: paint, avenues, grooves: new Flat() });
   assert.equal((await chunks.preloadId(ramp)).group, concrete);
   assert.equal(street._laid, 14);
   assert.equal(concrete.renderOrder, -77);
@@ -741,7 +741,7 @@ test('east blocks and walks share the layout and keep crossing stones identical 
   assert.ok(!beds.empty && !under.empty);
   const crossings = Flat.join(beds, avenues.bars);
   const layers = new Map([
-    ['lane-lines', { ramp: new Flat(), avenues }],
+    ['lane-lines', { ramp: new Flat(), avenues, grooves: new Flat() }],
     ['edge-walks', avenues.walks], ['crossing-bars', { beds, bars: avenues.bars }],
   ]);
   assert.equal(street.group.children.length, 0);
@@ -1404,7 +1404,6 @@ test('downtown landmarks share one download and keep separate glazing and granit
 });
 
 const slabLOD = { midAt: 32, farAt: 80, includeHeight: true, hysteresis: 8, returnHysteresis: 12 };
-const approachLOD = { ...slabLOD, midAt: 24, farAt: 48 };
 const promenadeLOD = { ...slabLOD, midAt: 16, farAt: 32 };
 
 function checkPavingCorners(attributes, corners, expected) {
@@ -1735,8 +1734,8 @@ test('MacArthur Green builds each bench bay once and skips only the fully indexe
   const centre = new Vector3().setFromMatrixPosition(site);
   const view = new Box3().setFromCenterAndSize(centre, new Vector3(4, 4, 4));
   // Stay on one bay while lifting the camera through both return bands.
-  for (const [height, expected] of [[0, near], [39, near], [43, far], [87, far], [91, distant],
-    [59, distant], [55, far], [22, far], [19, near]]) {
+  for (const [height, expected] of [[0, near], [19, near], [22, far], [35, far], [38, distant],
+    [26, distant], [23, far], [14, far], [11, near]]) {
     chunks.update({ x: centre.x, y: centre.y + height, z: centre.z }, view);
     assert.equal(brass.count, 1);
     assert.ok(brass.geometry === expected, `Green brass tier at ${height} m`);
@@ -2359,6 +2358,21 @@ test('Monticello seats keep platform layout and cull the two etched bays indepen
   }
 });
 
+test('track paint keeps intersecting lane markings below the track bed', async t => {
+  stubStreetCanvas(t);
+  const chunks = streetChunks({ group: new Group() });
+  const tracks = { bed: new Flat().disc(-85, 115, 2), grooves: new Flat().disc(-85, 115, .1) };
+  const white = new Flat().ribbon([[-85, 90], [-85, 130]], .1, false);
+  const layers = trackLayers(chunks, new Flat(), { yellow: new Flat(), white }, tracks);
+  await chunks.preloadLayers(layers);
+  const ids = ['lane-lines', 'track-paving', 'rail-grooves'];
+  assert.deepEqual(ids.map(id => chunks.get(id).group.renderOrder), [-89, -88, -87]);
+  for (const [id, flat] of [['lane-lines', white], ['rail-grooves', tracks.grooves]]) {
+    const expanded = chunks.get(id).group.geometry.toNonIndexed();
+    assert.deepEqual(expanded.attributes.position.array, flat.geometry().attributes.position.array);
+  }
+});
+
 test('Monticello tiers both bends and clips rail grooves and verges face by face', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), _laid: 12 };
@@ -2380,11 +2394,23 @@ test('Monticello tiers both bends and clips rail grooves and verges face by face
     avenues, tracks, kerbs, roadway, shrubs: new Parts(),
   });
   const turf = new Flat().disc(-79, 120, 1).disc(-79, 180, 1);
-  const layers = new Map([['scope-verge', turf], ['track-paving', tracks.bed], ['rail-grooves', tracks.grooves]]);
+  const ramp = new Flat().ribbon([[70, 16], [90, 16]], .1, false);
+  const late = { yellow: new Flat(), white: new Flat().ribbon([[295, 115], [320, 115]], .1, false) };
+  const combined = Flat.join(Flat.join(ramp, late.white), tracks.grooves);
+  const layers = new Map([['scope-verge', turf], ...trackLayers(chunks, ramp, late, tracks)]);
+  assert.deepEqual([...layers.keys()], ['scope-verge', 'track-paving', 'lane-lines', 'rail-grooves']);
   for (const key of chunks.chunks.keys()) if (!layers.has(key)) chunks.chunks.delete(key);
   let order = -90 + street._laid;
-  for (const [id, flat] of layers) {
-    const { group } = await chunks.preloadId(id, flat);
+  await chunks.preloadLayers(layers);
+  assert.ok(chunks.get('rail-grooves').group.isGroup);
+  assert.equal(chunks.get('rail-grooves').group.children.length, 0);
+  const lines = chunks.get('lane-lines').group;
+  assert.ok(lines.material.vertexColors);
+  const tint = new Float32Array(asphalt().color.toArray());
+  const colors = lines.geometry.toNonIndexed().attributes.color.array;
+  assert.ok(colors.subarray(-tracks.grooves.at.length).every((c, i) => c === tint[i % 3]));
+  for (const id of ['scope-verge', 'track-paving', 'lane-lines']) {
+    const { group } = chunks.get(id);
     assert.equal(group.renderOrder, ++order);
     assert.equal(group.position.y, STREET);
     assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)));
@@ -2392,11 +2418,20 @@ test('Monticello tiers both bends and clips rail grooves and verges face by face
   const turn = new Box3(new Vector3(-90, -2, 115), new Vector3(-82, 0, 123));
   const square = new Box3(new Vector3(40, -2, 697), new Vector3(48, 0, 705));
   const paving = chunks.get('track-paving').group;
-  assert.deepEqual(chunks.chunks.get('track-paving').rangeLOD, approachLOD);
+  assert.deepEqual(chunks.chunks.get('track-paving').rangeLOD, promenadeLOD);
   for (const view of [turn, square]) {
-    checkPavingTiers(chunks, paving, view, { lod: approachLOD });
+    // The wider bends span the 4 m return threshold. Isolate the centre
+    // for the tier sequence, then check every cut across the full bend.
+    const centre = view.clone().expandByVector(new Vector3(-2, 0, -2));
+    checkPavingTiers(chunks, paving, centre, { lod: promenadeLOD });
     chunks.update({ x: 0, z: 0 });
-    checkMappedFaces(chunks, 'rail-grooves', tracks.grooves, view);
+    checkMappedFaces(chunks, 'lane-lines', combined, view);
+  }
+  for (const flat of [ramp, late.white]) {
+    chunks.update({ x: 0, z: 0 });
+    const view = new Box3().setFromArray(flat.at).translate(lines.position).expandByScalar(.1);
+    checkMappedFaces(chunks, 'lane-lines', combined, view);
+    assert.equal(lines.geometry.drawRange.count, flat.at.length / 3);
   }
   assert.equal(chunks.get('scope-verge').group.visible, false);
   const verge = new Box3(new Vector3(-80, -2, 117), new Vector3(-78, 0, 123));
