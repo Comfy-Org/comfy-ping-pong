@@ -8,9 +8,9 @@ import { junctionPhase, norfolkRoutes } from './Traffic.js';
 // Assemble the shared road surfaces behind the street download. Districts
 // contribute geometry and colliders in survey order before the paint pass.
 export async function installRoads(street, mass, shadows, districts) {
-  const { roads, scope, blocks, fittings, downtown } = districts;
+  const { roads, blocks, fittings, downtown } = districts;
   const { chunks, colliders } = street;
-  const { paveApproach, plazaApproach, plazaFork, garagePlanting } = scope;
+  const { paveApproach, plazaApproach, plazaFork, garagePlanting } = downtown;
   const {
     AvenueSlabs, sidewalkSites, brambletonCrossings, inletSeat, saintPaulsCrossings, boulevardWalk,
     westWalks, northWalks, poseyCourts, granbyWalk,

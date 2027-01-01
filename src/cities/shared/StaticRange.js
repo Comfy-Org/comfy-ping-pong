@@ -86,10 +86,37 @@ export function nearbyTriangleRanges(xyz, radius, maxTriangles = Infinity, indic
   return nearbyRanges(xyz, indices ? 3 : 9, radius, maxTriangles, indices);
 }
 
-/** CityChunks rangeSize callback for either indexed or expanded surfaces. */
-export function meshTriangleRanges(radius, maxTriangles) {
-  return ({ geometry }) => nearbyTriangleRanges(
-    geometry.attributes.position.array, radius, maxTriangles, geometry.index?.array);
+/**
+ * CityChunks rangeSize callback for indexed or expanded surfaces.
+ * For indexed parts, splitDisconnected also starts a new range when
+ * the next triangle shares no vertex with the current run. Keep the
+ * original proximity cuts so a split can only tighten the bounds.
+ */
+export function meshTriangleRanges(radius, maxTriangles, { splitDisconnected = false } = {}) {
+  return ({ geometry: { attributes: { position }, index } }) => {
+    const indices = index?.array;
+    const sizes = nearbyTriangleRanges(position.array, radius, maxTriangles, indices);
+    if (!splitDisconnected || !indices || !sizes) return sizes;
+
+    // Stamp vertices with the run's first index (one-based). No sets
+    // or per-part clearing, even for thousands of adjacent panels.
+    const seen = new Uint32Array(position.count), runs = [];
+    let start = 0;
+    for (const size of sizes) {
+      const end = start + size * 3;
+      for (let i = start; i < end; i += 3) {
+        const a = indices[i], b = indices[i + 1], c = indices[i + 2];
+        if (i > start && seen[a] <= start && seen[b] <= start && seen[c] <= start) {
+          runs.push((i - start) / 3);
+          start = i;
+        }
+        seen[a] = seen[b] = seen[c] = start + 1;
+      }
+      runs.push((end - start) / 3);
+      start = end;
+    }
+    return runs;
+  };
 }
 
 /**

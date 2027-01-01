@@ -108,7 +108,6 @@ const canopyRanges = (span, build) =>
 const loadRoads = () => import('./StreetDistricts.js');
 const loadDowntown = () => import('./DowntownLandmarks.js');
 const loadBlocks = () => import('./DowntownBlocks.js');
-const loadScope = () => import('./ScopeDistrict.js');
 const loadFittings = () => import('./props/SidewalkFittings.js');
 // Prefetch the rows with the sidewalks. Install them after the podium,
 // still culling the shadow list independently of the camera.
@@ -163,7 +162,7 @@ function buildingSurface(id, name, material, bounds, radius, load = loadBlocks) 
 function plazaPodium(shadows) {
   let size;
   return {
-    id: 'plaza-podium', load: loadScope,
+    id: 'plaza-podium', load: loadDowntown,
     bounds: chunkBounds(-91, 127, -128, 101, -3.1, 4),
     // Keep the visible flights and borders in one draw per surface.
     // The camera and sun share the same ordered index across gaps.
@@ -186,7 +185,7 @@ function plazaGardens(shadows, benches) {
     bounds: chunkBounds(-85, 99, -130, 97, -4, 13),
     // Share the closer crossing tiers across the short seat rows.
     ...denseFittings,
-    load: loadScope,
+    load: loadDowntown,
     build: ({ buildScopePlaza, gardenRanges }, arena) => {
       const gardens = buildScopePlaza(PLAZA, arena, shadows, benches);
       if (gardens) ranges = gardenRanges(gardens);
@@ -268,10 +267,11 @@ export function streetChunks(street, shadows, benches, mass) {
     { ...rimLOD, farAt: 16, distantAt: 32, distantReturnHysteresis: 8 });
   // Mapped outlines can build their own layer at installation. The other
   // layers take the accumulated paint from their street or plaza builder.
-  const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, rangeLOD, pack, areas }) => ({
+  const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds,
+    { radius, cap, rangeLOD, pack, areas, splitDisconnected }) => ({
     id, load, bounds: { minY: y, maxY: y, ...bounds },
     cameraOnly: true, rangeLOD, cullRanges: 'compact',
-    rangeSize: cap === 1 ? 1 : meshTriangleRanges(radius, cap),
+    rangeSize: cap === 1 ? 1 : meshTriangleRanges(radius, cap, { splitDisconnected }),
     build: (module, flat) => {
       if (areas && !flat) {
         flat = new Flat();
@@ -312,15 +312,14 @@ export function streetChunks(street, shadows, benches, mass) {
     areas: ({ GREEN }) => plan.areas.filter(a => a.kind === kind && a.id !== GREEN),
   });
   const garageLayer = pavingLayer(loadBlocks);
-  const plazaLayer = pavingLayer(loadScope, 0);
-  const lawnLayer = pavingLayer(loadScope);
+  const plazaLayer = pavingLayer(loadDowntown, 0);
   // The gardens are built only around the rectangular pool opening.
   const hasGardens = PLAZA?.holes.some(h => h.length === 4);
   const plazaBounds = chunkBounds(-85, 126, -126, 96);
   const arenaBounds = chunkBounds(-85, 55, -107, 33);
-  const plazaRanges = { radius: 4, cap: 48, rangeLOD };
-  // Stone and joint ribbons share corners even at the closest tier.
-  const entranceRanges = { radius: 2, cap: 24, pack: true };
+  const plazaRanges = { radius: 4, cap: 48, rangeLOD: denseHardware };
+  // Adjacent ribbons may have overlapping bounds but separate corners.
+  const entranceRanges = { radius: 2, cap: 24, pack: true, splitDisconnected: true };
   return new StagedCityChunks(street.group, [
     // Market adds curb returns and drains before the Green paths are laid.
     // Pack scattered inlays, trenches and beds into one draw per pass.
@@ -466,10 +465,10 @@ export function streetChunks(street, shadows, benches, mass) {
       chunkBounds(-71, 11, 283, 372),
       { ...faceRanges, areas: ({ GREEN }) => plan.areas.filter(a => a.id === GREEN) }),
     // Keep the indexed terrace borders and diagonal walk in paint order.
-    // Cap a run at the ten triangles of a bevelled four-sided paver.
+    // Split where a new paver starts, including short tapered stones.
     courtLayer('green-paths', 'MacArthur Green paths', greenAggregate, 3,
       chunkBounds(-73, 13, 280, 415, -1.66, -1.61),
-      { radius: 1, cap: 10 }),
+      { radius: 1, cap: 10, splitDisconnected: true }),
     // Clip across the broad aprons and the curved mosaic border without
     // drawing the rest of a fan when only its outer edge is visible.
     courtLayer('green-terraces', 'MacArthur Green terraces', greenFlags, 4.8,
@@ -485,7 +484,7 @@ export function streetChunks(street, shadows, benches, mass) {
       chunkBounds(53, 122, 9, 24, -3.1, STREET),
       { ...paintRanges, cap: 4 }),
     // The verge collects islands and courts far beyond the plaza itself.
-    lawnLayer('scope-verge', 'Scope verge', greenTurf, 8,
+    courtLayer('scope-verge', 'Scope verge', greenTurf, 8,
       chunkBounds(-610, 616, -606, 1073),
       { radius: 16, cap: 48, rangeLOD }),
     // Clip the bed and grooves in shorter runs through both bends.
@@ -737,7 +736,7 @@ export function streetChunks(street, shadows, benches, mass) {
     PLAZA && plazaLayer('plaza-paving', 'Scope Plaza', plaza, PAVER * 16, plazaBounds,
       { ...faceRanges, areas: () => [PLAZA] }),
     PLAZA && plazaGardens(shadows, benches),
-    hasGardens && lawnLayer('plaza-lawns', 'Monticello lawns', greenTurf, 8,
+    hasGardens && courtLayer('plaza-lawns', 'Monticello lawns', greenTurf, 8,
       chunkBounds(-80, -61, 75, 96), { ...plazaRanges, radius: 2 }),
     hasGardens && plazaLayer('plaza-bands', 'Plaza bands', inlay, 1, arenaBounds, plazaRanges),
     hasGardens && plazaLayer('pool-apron', 'Pool apron', terraceBrick, PAVER * 16, plazaBounds, plazaRanges),
@@ -773,7 +772,7 @@ export function streetChunks(street, shadows, benches, mass) {
         [granite(), 4, 48], [concreteDeep(), 4, 36],
       ], ({ buildScopeArena }) => buildScopeArena(arena.ring, shadows)),
       bounds: chunkBounds(-84, 55, -107, 32, -2, 36),
-      load: loadScope,
+      load: loadDowntown,
     },
     // Boush and the terminal join the shared roof and brick draws. Pack
     // the visible bays and shadow casters together in footprint order.
@@ -874,7 +873,7 @@ export function streetChunks(street, shadows, benches, mass) {
         [coping(), 20],
       ], ({ buildChryslerHall }) => buildChryslerHall(hall.ring, shadows, benches)),
       bounds: chunkBounds(47, 131, 30, 95, -2, 30),
-      load: loadScope,
+      load: loadDowntown,
     },
     // The paving and railings use the same sites. Install the lamps first
     // to preserve the order of contact shadows and colliders.
