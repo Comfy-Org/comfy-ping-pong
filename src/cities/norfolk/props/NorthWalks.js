@@ -3,7 +3,10 @@ import { churchyardWalk } from './ChurchyardWalk.js';
 import { courtTurn, northCorners, shopWalk } from './NorthCorners.js';
 import { carriagewayEdges } from '../Median.js';
 import { collegeAprons, shopApron } from './NorthLandings.js';
-import { avenueWell, collegeFront, collegePassage, courtFrontage, deckLanding, hotelLanding, shopPaving, tazewellGarden, theatreWalk, vergeFlags, visitorLanding } from './NorthPaving.js';
+import {
+  avenueWell, collegeFront, collegePassage, courtFrontage, cumberlandGarden, deckLanding, hotelLanding,
+  shopPaving, tazewellGarden, theatreWalk, vergeFlags, visitorLanding,
+} from './NorthPaving.js';
 import { arcadeBand, avenueBank, avenueGutter, cumberlandBank, cumberlandWell, northGutter, towerApron } from './NorthVerges.js';
 import { banks, panels } from './WalkRuns.js';
 
@@ -223,16 +226,23 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
     [258.7, 456.14], [258.29, 461.1], deckEnd]);
   const deckWalk = downtown.at(-1);
   pave([deckEnd, path(1216905209).at(-1)]);
-  pave([[281.86, 425.58], [276, 438.56], [273.9, 443.97], [272.42, 448.32],
+  const entrance = edgeFrame([281.86, 425.58], [276, 438.56]);
+  const [courtApproach] = pave([entrance.point(7.1), [276, 438.56], [273.9, 443.97], [272.42, 448.32],
     [271.35, 452.67], [270.48, 461.37], courtEnd]);
   const courtWalk = downtown.at(-1);
   pave([courtEnd, [270.93, 513.6], path(1216905206)[1]]);
-  grass.shape([[284.7, 428.1], [289.2, 431], [281.04, 442.65], [277.76, 456.67],
-    [280.91, 512.1], [273.1, 512.1], [273.08, 461.57], [275.8, 446.12]]);
+  const aisle = road(410896380), mouth = road(410896383);
+  const driveAxis = edgeFrame(mouth.pts[1], mouth.pts[0]);
+  cumberlandGarden(mass, { grass, clay, landings, borders }, aisle, driveAxis, courtApproach);
   const fork = road(1180780303), link = road(1180780302);
   const neck = { borders, crossingBed, drains, bend };
   cumberlandBank(neck, mass, -1, [273.27, 429.96], fork, [[264.44, 515.7], fork.pts[1]]);
-  cumberlandBank(neck, mass, 1, [276.83, 422.15], link, [[265.63, 515.7], link.pts[4], [268.66, 522.72]]);
+  const lead = edgeFrame(b[6], b[7]).point(6.98);
+  const driveStart = cumberlandBank(neck, mass, 1, lead, link, [[265.63, 515.7], link.pts[4], [268.66, 522.72]]);
+  const courtEntry = {
+    approach: courtApproach, driveAxis, walk: edgeFrame(...path(1324826950)),
+    start: driveStart, half: mouth.width / 2, white, yellow,
+  };
   brick.shape([[255.11, 509], [276.61, 509], [287, 519.3], [303.34, 518.05],
     [305.67, 549.02], [288.4, 541.3], [257.4, 537]]);
   const spur = path(1216905206);
@@ -533,9 +543,15 @@ export function northWalks(plan, avenues, mass, { clay, trim, drains, gutter }) 
     cumberlandWell(mass, at);
     plant(at, 0.91, i + 17 + grove.length);
   }
+  for (const [i, at] of [[282.18, 435.32], [275.77, 450.98]].entries()) {
+    cumberlandWell(mass, at);
+    plant(at, 0.79, i + 19 + grove.length);
+  }
   trees.push(...theatre.trees);
   const artsLips = [theatre.start, flush.stations[0](0)];
-  return northCorners({ path, pave, northCrossings, landings, borders, brick, grass, crossingBed, courtWalk, clay, gutter, artsLips }, mass);
+  return northCorners({
+    path, pave, northCrossings, landings, borders, brick, grass, crossingBed, courtWalk, courtEntry, clay, gutter, artsLips,
+  }, mass);
 }
 
 function bankApproach({ road, path, pave, shopsFront, bankLip, wide, returnRoad },

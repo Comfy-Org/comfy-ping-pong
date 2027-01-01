@@ -155,8 +155,21 @@ export function cumberlandBank({ borders, crossingBed, drains, bend }, mass, sid
   const run = [...head, ...arc, ...tail];
   sidewalkCurb(mass, run, 0.31);
   borders.push({ stations: run, width: 0.31 });
+  // Match the short pours to the curb mitres all the way round the
+  // bend. Keep the two catch basins on the straight approaches.
+  for (let i = 1; i < head.length - 2; i++) {
+    const inlets = [];
+    if (i === 1) {
+      const a = head[0](0), b = head[1](0);
+      const { point, length } = edgeFrame(a, b);
+      inlets.push([...point(length / 2, -side * 0.47), Math.atan2(a[1] - b[1], b[0] - a[0])]);
+      drains.push(...inlets);
+    }
+    forkPans(mass, head[i - 1], head[i], side, inlets);
+  }
   northGutter(mass, drains, head.slice(-3), side);
   northGutter(mass, drains, tail, side);
+  return head[0](0);
 }
 
 // Round the narrow point between the fork and City Hall. Follow the
