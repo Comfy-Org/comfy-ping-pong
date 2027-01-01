@@ -12,6 +12,24 @@ export function circle([x, z], radius, count, phase = 0) {
   });
 }
 
+// Smooth a turned surface without smoothing across its mouldings.
+// Each section gives the radius, height and slope dr/dy. Neighbouring
+// courses share their edge normals even where the finish changes.
+export function turned(mass, centre, count, phase, sections, finish) {
+  const radial = circle([0, 0], 1, count, phase);
+  const courses = sections.map(([r, y, slope]) => {
+    const k = 1 / Math.hypot(1, slope);
+    return radial.map(([u, v]) => [centre[0] + r * u, y, centre[1] + r * v, u * k, -slope * k, v * k]);
+  });
+  for (let i = 1; i < courses.length; i++) {
+    const lower = courses[i - 1], upper = courses[i], tone = finish(i);
+    for (let j = 0; j < count; j++) {
+      const k = (j + 1) % count;
+      for (const v of [lower[j], upper[k], lower[k], lower[j], upper[j], upper[k]]) mass._corner(...v, tone);
+    }
+  }
+}
+
 // A folded flag seen from either street. Both faces follow the same
 // creases, with the hoist held against the pole.
 function flag(mass, [x, z], top) {
@@ -42,7 +60,7 @@ function flag(mass, [x, z], top) {
 // The register's oblique views show a deep colonnade, with narrow
 // shutter leaves below blind panels. Separate the shafts from the
 // screens so that the sun can reach between them.
-export function cupola(mass, centre, eaves, phase = 0) {
+export function cupola(mass, centre, deck, phase = 0) {
   // Centre a column over the pediment. Each rib, column head and
   // shutter jamb follows the same radial line on the sixteen faces.
   const ring = (r, n = 16) => circle(centre, r, n, phase);
@@ -54,8 +72,8 @@ export function cupola(mass, centre, eaves, phase = 0) {
   const enamel = new Color(FRONTAGE.exchangeStone).lerp(new Color(lintel), 0.3);
   const shutters = new Color(silver).lerp(new Color(roofs[1]), 0.21);
   const shade = new Color(silver).lerp(new Color(slate), 0.45);
-  // Metal flashing steps out over the standing seams of both gables.
-  drum(4.92, eaves, 16.55, silver);
+  // The skirt meets the apron inside the roof well.
+  drum(4.92, deck, 16.55, silver);
   drum(4.99, 16.55, 16.66, shade);
   mass.loft(ring(4.99), ring(5.13), 16.66, 16.85, silver);
   drum(5.13, 16.85, 17.02, enamel);
@@ -127,7 +145,6 @@ export function cupola(mass, centre, eaves, phase = 0) {
   // the round cap. Ease each raised seam into a wider foot at the skirt.
   const radius = a => 4.72 * Math.cos(a);
   const y = a => 23.29 + 4.37 * Math.sin(a);
-  const rim = a => ring(radius(a), 64);
   const crown = Math.acos(1 / 4.72);
   const course = (section, tone) => {
     for (let i = 0; i < 10; i++) {
@@ -137,7 +154,11 @@ export function cupola(mass, centre, eaves, phase = 0) {
   };
   // Warm white sheets with silver laps. Keep each lap on the shell's
   // facets and run the standing seams over them up to the collar.
-  course(rim, enamel);
+  const shell = Array.from({ length: 11 }, (_, i) => {
+    const a = i * crown / 10;
+    return [radius(a), y(a), -4.72 / 4.37 * Math.tan(a)];
+  });
+  turned(mass, centre, 64, phase, shell, () => enamel);
   for (let j = 1; j < 10; j += 2) {
     const a = j * crown / 10, b = (j + 1) * crown / 10;
     const joint = t => ring(radius(a) + 0.009 + t * (radius(b) - radius(a)), 64);

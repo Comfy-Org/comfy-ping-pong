@@ -1,9 +1,10 @@
 import { Color } from 'three';
 import { FRONTAGE as t, TONES } from '../materials.js';
-import { circle } from './MemorialDome.js';
+import { circle, turned } from './MemorialDome.js';
 
 const [stone, granite, stucco] = TONES.commercial;
-const shaft = new Color(t.precast).lerp(new Color(t.hotelGlass[2]), 0.36);
+const shaft = new Color(t.precast).lerp(new Color(t.hotelGlass[0]), 0.39).lerp(new Color(t.exchangeStone), 0.14);
+const bedJoint = shaft.clone().lerp(new Color(t.hotelGlass[0]), 0.42);
 
 // The register views show smooth, gently tapering shafts with a
 // fine joint below mid-height. Turn the mouldings around the same
@@ -33,13 +34,11 @@ export function porticoColumn(mass, { point, rect, band }, x, landing, beam) {
   ]);
   // A slight convexity above the plinth softens the taper.
   const foot = landing + 0.62, height = beam - 0.82 - foot;
-  const radius = u => 0.88 - 0.12 * u + 0.036 * Math.sin(Math.PI * u);
-  const cuts = [0, 0.211, 0.214, 0.5, 0.75, 1];
-  for (let i = 1; i < cuts.length; i++) {
-    const a = cuts[i - 1], b = cuts[i];
-    mass.loft(ring(radius(a)), ring(radius(b)), foot + a * height, foot + b * height,
-      i === 2 ? t.cornice : shaft);
-  }
+  const sections = [0, 0.211, 0.214, 0.5, 0.75, 1].map(u => [
+    0.88 - 0.12 * u + 0.036 * Math.sin(Math.PI * u), foot + u * height,
+    (-0.12 + 0.036 * Math.PI * Math.cos(Math.PI * u)) / height,
+  ]);
+  turned(mass, centre, 32, 0, sections, i => i === 2 ? bedJoint : shaft);
   profile(beam - 0.82, 0.76, [
     [0.033, 0.811, stone], [0.045, 0.811, t.lintel], [0.022, 0.765, t.cornice],
     [0.134, 0.765, shaft], [0.04, 0.822, granite], [0.042, 0.822, t.lintel],
