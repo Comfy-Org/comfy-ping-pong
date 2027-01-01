@@ -7,6 +7,7 @@ import { nearbyTriangleRanges } from '../src/cities/shared/StaticRange.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { building, plan, PLAZA } from '../src/cities/norfolk/plan.js';
 import { boulevards } from '../src/cities/norfolk/Boulevards.js';
+import { splitLanePaint } from '../src/cities/norfolk/RoadBuild.js';
 import { streetShelterId, transitIslandId } from '../src/cities/norfolk/TransitLayout.js';
 import { platformRise } from '../src/cities/norfolk/MonticelloLayout.js';
 import { STREET } from '../src/cities/norfolk/landmarks/Podium.js';
@@ -1138,7 +1139,30 @@ test('street preparation covers the entire manifest with two shared downloads', 
   assert.equal(street.group.children.length, 0);
 });
 
-test('Boush and Charlotte draw kerbs and asphalt together in the original paint order', async t => {
+test('lane paint stays above the boarding loop, ramp and any intervening yellow stripe', () => {
+  const chunks = streetChunks({ group: new Group() });
+  const divider = new Flat().ribbon([[-9, 10], [0, 10]], .1, false);
+  const exposed = new Flat().ribbon([[-8, 10], [-1, 10]], .1, false);
+  const ramp = new Flat().ribbon([[20, 16], [140, 16]], .1, false);
+  const loop = new Flat().ribbon([[296, 115], [340, 115]], .1, false);
+  const white = Flat.join(exposed, Flat.join(ramp, loop));
+  const { early, late } = splitLanePaint(chunks, { yellow: divider, white });
+  assert.deepEqual(early.yellow.at, divider.at);
+  assert.deepEqual(early.white.at, exposed.at);
+  assert.ok(late.yellow.empty);
+  assert.deepEqual(late.white.at, ramp.at.concat(loop.at));
+
+  // The long divider straddles the ramp. A white stripe can cross it
+  // outside the ramp bounds, so all white stays in the upper layer.
+  const crossing = new Flat().ribbon([[27, 10], [27, 22]], .1, false);
+  const mixed = splitLanePaint(chunks, { yellow: Flat.join(divider, ramp), white: crossing });
+  assert.deepEqual(mixed.early.yellow.at, divider.at);
+  assert.ok(mixed.early.white.empty);
+  assert.deepEqual(mixed.late.yellow.at, ramp.at);
+  assert.deepEqual(mixed.late.white.at, crossing.at);
+});
+
+test('Boush and Charlotte draw kerbs, asphalt and lane paint in the original order', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), _laid: 16 }, mass = new Massing(), shadows = new Shadows();
   const chunks = streetChunks(street, shadows, [], mass);
@@ -1157,7 +1181,9 @@ test('Boush and Charlotte draw kerbs and asphalt together in the original paint 
   const lengths = [kerbs.at.length, roads.at.length];
   district.boushStreet(plan.roads, avenues, kerbs, roads, mass, shadows);
   assert.equal(street.group.children.length, 0);
-  const { group } = await chunks.preloadId(id, { kerbs, roadway: roads });
+  const { early } = splitLanePaint(chunks, avenues);
+  const { group, roadCount } = await chunks.preloadId(id, { kerbs, roadway: roads, ...early });
+  assert.equal(roadCount, (kerbs.at.length + roads.at.length) / 3);
   const chunk = isolateChunk(chunks, id);
   assert.equal(street.group.children.length, 1);
   assert.equal(street.group.children[0], group);
@@ -1171,14 +1197,16 @@ test('Boush and Charlotte draw kerbs and asphalt together in the original paint 
   const original = geometry.index.array.slice();
   const expanded = geometry.toNonIndexed();
   let offset = 0;
-  for (const [i, flat] of [kerbs, roads].entries()) {
-    assert.ok(lengths[i] > 0 && flat.at.length > lengths[i]);
+  const layers = [[kerbs, kerb()], [roads, asphalt()], [early.yellow, yellow()], [early.white, paint()]];
+  for (const [i, [flat, material]] of layers.entries()) {
+    if (i < lengths.length) assert.ok(lengths[i] > 0 && flat.at.length > lengths[i]);
+    assert.ok(!flat.empty);
     const count = flat.at.length / 3;
     for (const [name, attr] of Object.entries(flat.geometry().attributes)) {
       const start = offset * attr.itemSize;
       assert.deepEqual(expanded.attributes[name].array.subarray(start, start + attr.array.length), attr.array, name);
     }
-    const rgb = new Float32Array((i ? asphalt() : kerb()).color.toArray());
+    const rgb = new Float32Array(material.color.toArray());
     const colors = expanded.attributes.color.array.subarray(offset * 3, (offset + count) * 3);
     assert.ok(colors.every((value, j) => value === rgb[j % 3]));
     const near = new Vector3().fromBufferAttribute(expanded.attributes.position, offset);
@@ -1773,8 +1801,8 @@ test('Chrysler benches share one staged chunk and only the brass needs distance 
   const [near, , far, distant] = levelsThrough(brass.geometry, 3);
   assert.notEqual(far, distant);
   const view = new Box3(new Vector3(22, -1, 39), new Vector3(26, 2, 43));
-  for (const [offset, expected] of [[0, near], [39, near], [43, far], [87, far], [91, distant],
-    [58, distant], [55, far], [22, far], [19, near]]) {
+  for (const [offset, expected] of [[0, near], [19, near], [22, far], [35, far], [38, distant],
+    [26, distant], [23, far], [14, far], [11, near]]) {
     chunks.update({ x: 24 + offset, z: 41 }, view);
     assert.equal(brass.count, 1);
     assert.ok(brass.geometry === expected, `brass tier at ${offset} m`);
