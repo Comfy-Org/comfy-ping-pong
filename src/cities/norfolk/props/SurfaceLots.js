@@ -2,6 +2,7 @@ import { IcosahedronGeometry } from 'three';
 import { edgeFrame } from '../frame.js';
 import { FRONTAGE as tone } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
+import { sidewalkCurb } from '../PlazaApproach.js';
 import { lotPlan } from './LotPlan.js';
 import { LotPaving, accessPairs } from './LotPaving.js';
 import { lotFittings, courtIsland, plantedIsland, stopBase, lampCrown } from './LotFittings.js';
@@ -153,6 +154,41 @@ function entrance({ at, half, cheeks, lot }, { white, yellow }, mass, shadows) {
     const p = (t, d) => at(side * t, side * (half * 0.5 + d));
     white.ribbon([p(-1.17, 0), p(0.56, 0)], 0.16, false);
     white.shape([p(0.32, -0.49), p(1.33, 0), p(0.32, 0.49), p(0.54, 0)]);
+  }
+}
+
+// Two turf panels separate the back of the south rank from the
+// parallel bays. Return the curb inside each panel, keeping the gap
+// between them flush for the existing shortcut to the station.
+function granbyIslands(south, mass, shrubs, shadows) {
+  for (const [left, right] of [[-157.55, -145.65], [-142.48, -130.14]]) {
+    const stations = [];
+    for (const [x, sign, start] of [[right, -1, -2], [right, 1, 0], [left, 1, 2], [left, -1, 4]]) {
+      const radius = sign < 0 ? 1.62 : 1.32;
+      const centre = x + (x === left ? radius : -radius);
+      for (let i = 0; i <= 6; i++) {
+        const a = (start + i / 3) * Math.PI / 4;
+        stations.push(d => {
+          const r = radius + 0.1 - d, u = centre + r * Math.cos(a);
+          const edge = sign < 0 ? 210.82 : south(u) - 10.86;
+          return [u, edge - sign * radius + r * Math.sin(a)];
+        });
+      }
+    }
+    sidewalkCurb(mass, [...stations, stations[0]], 0.2, false, false);
+    const rim = d => stations.map(at => at(d));
+    shadows.patch(0, STREET, 0, 0, [[rim(0.44), 0], [rim(0.18), 0.47], [rim(0), 0.32], [rim(-0.19), 0]]);
+    // Low planting at the rounded ends leaves sight lines across
+    // the central lawn and along the path between the two beds.
+    for (const side of [-1, 1]) {
+      for (let i = -1; i <= 1; i++) {
+        const x = (side < 0 ? left : right) - side * (1.13 + 0.32 * i * i);
+        const z = (210.82 + south(x) - 10.86) / 2 + 1.02 * i;
+        const h = 0.34 + 0.09 * Math.cos(x + i);
+        shrubs.add(new IcosahedronGeometry(1, 1).scale(0.69, h, 0.64), x, STREET + 0.77 * h, z, x);
+        shadows.disc(x, STREET, z, 0.38, 0.68, 0.61);
+      }
+    }
   }
 }
 
@@ -315,6 +351,106 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
   boushRow();
   wilsonCourt();
   magazineRow();
+
+  // GranbyStreet and MonticelloMedian lay the stripes on these
+  // three courts. Match their cuts at constant easting, including
+  // the shallow change of bearing in the southern drive.
+  function granbyCourts() {
+    const axis = id => {
+      const { pts } = avenues.lotSegments.roads.find(s => s.road.id === id).road;
+      const [a, b, c] = id === 408722016 ? pts.slice(-2).reverse() : pts;
+      return x => {
+        const [[u, v], [p, q]] = c && x > b[0] ? [b, c] : [a, b];
+        return v + (x - u) * (q - v) / (p - u);
+      };
+    };
+
+    // The narrow loft courts have a full service lane. Run the
+    // wear along the curb and stop the paint at the concrete pan.
+    // Reverse both axes on the facing row to keep the top faces up.
+    for (const [lot, drive, last, left, right] of [
+      [408722008, 408722006, -131.42, 5.92, 5.65],
+      [408722017, 408722016, -130.42, 6.02, 6.02],
+    ]) {
+      const z = axis(drive);
+      const first = -155.34, pitch = (last - first) / 4;
+      for (const sign of [-1, 1]) {
+        const depth = sign < 0 ? left : right;
+        const at = (t, d) => {
+          const x = (sign < 0 ? first : last) - sign * t;
+          return [x, z(x) + sign * (depth + 0.197 - d)];
+        };
+        const row = shoulder(lot, at);
+        row.gutter(0, 4 * pitch, false);
+        const width = depth + 0.197 - 3.21 - 0.64;
+        for (let i = 0; i < 4; i++) {
+          const t = (i + 0.5) * pitch;
+          paving.bay(row.site(t, 0.64 + width / 2, true), undefined, width, pitch);
+          // Short returns at the back keep the inlet visible.
+          row.stripe(i * pitch, 0.7, i * pitch + 0.56, 0.7);
+          row.stripe((i + 1) * pitch - 0.56, 0.7, (i + 1) * pitch, 0.7);
+        }
+        // Carry the pan through the eight chords of the west curb
+        // return. Stop it at the edge of the sidewalk crossing.
+        const toe = (t, d) => {
+          const x = -158.42 + 2.62 * t * t + d * Math.cos(t * Math.PI / 2);
+          return [x, z(x) + sign * (depth - (depth - 3.06) * (1 - t) ** 2 - d * Math.sin(t * Math.PI / 2))];
+        };
+        const joint = i => d => i <= 8 ? toe(i / 8, d) : [first, z(first) + sign * (depth - d)];
+        for (let i = 0; i <= 8; i++) {
+          const a = joint(i), b = joint(i + 1);
+          const strip = (l, r) => {
+            const ring = [a(l), b(l), b(r), a(r)];
+            return sign < 0 ? ring : ring.reverse();
+          };
+          mass.loft(strip(0, 0.436), strip(0.01, 0.423), 0, 0.01, tone.roofs[3], { cap: true });
+          shadows.patch(0, STREET, 0, 0, [[strip(0.01, 0.025), 0.46],
+            [strip(0, 0.1), 0.18], [strip(-0.02, 0.25), 0]], 0.016);
+        }
+      }
+    }
+
+    // Set the precast stops forward of the drain pans. Turn the
+    // aisle ends of the dividers back inside the short head-in bays.
+    const south = axis(408722019);
+    granbyIslands(south, mass, shrubs, shadows);
+    for (const [lot, start, pitch, count, lip] of [
+      [408722017, -120.8, 2.81, 7, 4.31],
+      [408722021, -156.18, 2.8, 9, 4.55],
+    ]) {
+      const row = shoulder(lot, (t, d) => {
+        const x = start + t;
+        return [x, (lot === 408722017 ? 196.12 : south(x) - 7.72) + d];
+      });
+      // Put the grates between stripes, clear of the stop feet.
+      row.gutter(0, count * pitch, false);
+      row.stripe(0, 0.69, count * pitch, 0.69);
+      for (let i = 0; i < count; i++) {
+        const t = (i + 0.5) * pitch;
+        paving.bay(row.site(t, (lip + 0.64) / 2), undefined, pitch, lip - 0.64);
+        stops.push(row.site(t, 2.94));
+        for (const side of [-1, 1]) {
+          row.stripe(t + side * pitch / 2, lip - 0.05, t + side * (pitch / 2 - 0.38), lip - 0.05);
+        }
+      }
+    }
+    // Follow the quarter-round by the station exit. All diagonals
+    // start below the crown, so they meet the straight sides.
+    const corner = shoulder(408722017, (t, d) => [-101.13 + t, 198.87 + d]);
+    const limit = 2.42, end = 1.51;
+    const arc = Array.from({ length: 13 }, (_, i) => {
+      const a = i * Math.PI / 24;
+      return [-101.13 + limit * Math.sin(a), 198.87 - limit * Math.cos(a)];
+    });
+    avenues.stalls.ribbon(arc, 0.1, false);
+    for (let d = -1.94; d < end; d += 0.72) {
+      const reach = Math.min(limit, end - d);
+      corner.stripe(0, d, reach, d + reach);
+    }
+    corner.stripe(0, end, limit, end);
+    corner.stripe(limit, 0, limit, end);
+  }
+  granbyCourts();
 
   // Keep the gap opposite the cross drive open. Short planting islands
   // replace full-height trees next to the walls and at the turning ends.
