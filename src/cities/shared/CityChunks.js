@@ -1,6 +1,6 @@
 import { Box3, Frustum, Matrix4, Vector3, VSMShadowMap } from 'three';
 import { chunkTierMargin, levelAt, validDistantReturn } from './DistanceLOD.js';
-import { rejectingPlane } from './RunBounds.js';
+import { rejectingPlane, runBounds } from './RunBounds.js';
 import { staticInstances } from './StaticInstances.js';
 import { batchSizes, checkRangeSize, installedRanges, staticRange } from './StaticRange.js';
 
@@ -10,6 +10,40 @@ export function chunkBounds(minX, maxX, minZ, maxZ, minY, maxY) {
   if (minY !== undefined) bounds.minY = minY;
   if (maxY !== undefined) bounds.maxY = maxY;
   return bounds;
+}
+
+// Ground paint is ordered in XZ even on a slope. Round both layers to
+// the precision used by the GPU before testing for edge contacts.
+function groundBox(xyz, i, box, point, end = i + 9) {
+  box.makeEmpty();
+  for (let j = i; j < end; j += 3) {
+    box.expandByPoint(point.set(Math.fround(xyz[j]), 0, Math.fround(xyz[j + 2])));
+  }
+  return box;
+}
+
+// A scattered layer's manifest can cover the entire city. Use the same
+// hierarchy as range culling to skip gaps without scanning every triangle.
+function groundFootprint(xyz) {
+  if (!Number.isInteger(xyz.length / 9)) throw new Error('Invalid ground triangles');
+  // Store one box per run. Only expand individual faces on a hit.
+  const runs = [], face = new Box3(), point = new Vector3(), size = 16;
+  for (let i = 0; i < xyz.length; i += size * 9) {
+    runs.push(groundBox(xyz, i, new Box3(), point, Math.min(i + size * 9, xyz.length)));
+  }
+  const levels = [runs];
+  while (levels.at(-1).length > size) levels.push(runBounds(levels.at(-1), size));
+  function touches(box, level, start) {
+    const boxes = levels[level]; // Below the last run, read the original faces.
+    const end = Math.min(start + size, boxes ? boxes.length : xyz.length / 9);
+    for (let i = start; i < end; i++) {
+      if (!boxes) {
+        if (box.intersectsBox(groundBox(xyz, i * 9, face, point))) return true;
+      } else if (box.intersectsBox(boxes[i]) && touches(box, level - 1, i * size)) return true;
+    }
+    return false;
+  }
+  return box => touches(box, levels.length - 1, 0);
 }
 
 /**
@@ -189,22 +223,21 @@ export class StagedCityChunks {
    * Append whole XYZ triangles in source order. Only the clear set may
    * move past those chunks. Test the XZ footprint at render precision,
    * keeping edge contacts and straddling faces in the original pass.
+   * Each obstacle is a chunk ID or an unindexed XYZ layer for finer cuts.
    */
-  partitionGround(xyz, ids, overlap, clear) {
+  partitionGround(xyz, obstacles, overlap, clear) {
     if (xyz.length % 9 || xyz === overlap || xyz === clear) throw new Error('Invalid ground triangles');
-    const bounds = ids.map(id => {
+    const tests = obstacles.map(id => {
+      if (Array.isArray(id) || ArrayBuffer.isView(id)) return groundFootprint(id);
       const c = this.chunks.get(id);
       if (!c) throw new Error(`Unknown city chunk: ${id}`);
-      return c.bounds;
+      const b = c.bounds;
+      return box => box.max.x >= b.minX && box.min.x <= b.maxX && box.max.z >= b.minZ && box.min.z <= b.maxZ;
     });
     const box = new Box3(), point = new Vector3();
     for (let i = 0; i < xyz.length; i += 9) {
-      box.makeEmpty();
-      for (let j = i; j < i + 9; j += 3) {
-        box.expandByPoint(point.set(Math.fround(xyz[j]), 0, Math.fround(xyz[j + 2])));
-      }
-      const hit = bounds.some(b => box.max.x >= b.minX && box.min.x <= b.maxX &&
-        box.max.z >= b.minZ && box.min.z <= b.maxZ);
+      groundBox(xyz, i, box, point);
+      const hit = tests.some(test => test(box));
       const out = hit ? overlap : clear;
       for (let j = i; j < i + 9; j++) out.push(xyz[j]);
     }

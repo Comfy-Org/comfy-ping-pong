@@ -223,6 +223,43 @@ function stubStreetCanvas(t) {
   globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
 }
 
+test('Freemason crossing beds share the stripe draw only in gaps between paved courses', async t => {
+  stubStreetCanvas(t);
+  const shadows = new Shadows(), chunks = streetChunks({ group: new Group() }, shadows, []);
+  const layout = await chunks.prefetchId('crossing-beds');
+  const avenues = boulevards(plan, PLAZA);
+  const mass = new Massing(), shrubs = new Parts();
+  const west = layout.westWalks(plan, avenues, mass, shrubs, shadows);
+  layout.northWalks(plan, avenues, mass, west);
+  const { crossingBed, bars } = avenues;
+  const under = new Flat(), beds = new Flat();
+  const paving = ['freemason-setts', 'brick-crossings', 'freemason-trim'];
+  chunks.partitionGround(crossingBed.at, paving, under.at, beds.at);
+  const approachEnd = crossingBed.at.length, previous = under.at.length;
+  assert.ok(previous > 0);
+  layout.southWalks(plan, avenues, mass, shrubs, shadows, west.clay, []);
+  layout.eastWalks(plan, avenues, mass, shrubs, shadows, [], new Massing());
+  for (const drain of west.drains) layout.inletSeat(drain, crossingBed, mass, shadows);
+  const later = crossingBed.at.slice(approachEnd), broad = [];
+  chunks.partitionGround(later, paving, broad, []);
+  chunks.partitionGround(later, [west.setts.at, west.tables.at, west.trim.at], under.at, beds.at);
+  assert.ok(under.at.length - previous < broad.length);
+  assert.equal(under.at.length + beds.at.length, crossingBed.at.length);
+
+  const layers = new Map([
+    ['crossing-beds', under], ['freemason-setts', west.setts], ['brick-crossings', west.tables],
+    ['freemason-trim', west.trim], ['crossing-bars', { beds, bars }],
+  ]);
+  for (const id of chunks.chunks.keys()) if (!layers.has(id)) chunks.chunks.delete(id);
+  await chunks.preloadLayers(layers);
+  assert.deepEqual([...layers.keys()].map(id => chunks.get(id).group.renderOrder), [-89, -88, -87, -86, -85]);
+  for (const [id, flat] of [['crossing-beds', under], ['crossing-bars', Flat.join(beds, bars)]]) {
+    const view = new Box3().setFromArray(flat.at.slice(0, 9)).translate(chunks.get(id).group.position);
+    checkMappedFaces(chunks, id, flat, view.expandByScalar(.1));
+    chunks.update({ x: 0, z: 0 });
+  }
+});
+
 test('Freemason paving shares the sidewalk download and compacts each surface in paint order', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), _laid: 8 }, shadows = new Shadows();
@@ -1403,8 +1440,8 @@ test('downtown landmarks share one download and keep separate glazing and granit
   assert.equal(school.group.visible, true);
 });
 
-const slabLOD = { midAt: 32, farAt: 80, includeHeight: true, hysteresis: 8, returnHysteresis: 12 };
-const promenadeLOD = { ...slabLOD, midAt: 16, farAt: 32 };
+const promenadeLOD = { midAt: 16, farAt: 32, includeHeight: true, hysteresis: 8, returnHysteresis: 12 };
+const slabLOD = { ...promenadeLOD, returnHysteresis: 6 };
 
 function checkPavingCorners(attributes, corners, expected) {
   assert.equal(corners.length, expected.length);
@@ -2870,9 +2907,8 @@ test('transit canopies share one ordered draw while lanes and parked buses keep 
   // Keep the whole patch inside the four-metre return cut. Neighbouring
   // bays can hold a different tier at the same camera height.
   const bend = new Box3(new Vector3(295, -2, 121), new Vector3(297, 0, 123));
-  const lod = { ...slabLOD, midAt: 16, farAt: 32 };
-  assert.deepEqual(chunks.chunks.get(id).rangeLOD, lod);
-  checkPavingTiers(chunks, lanes.group, bend, { lod });
+  assert.deepEqual(chunks.chunks.get(id).rangeLOD, promenadeLOD);
+  checkPavingTiers(chunks, lanes.group, bend, { lod: promenadeLOD });
   const camera = new PerspectiveCamera(50), bus = buses[0], at = bus.getWorldPosition(new Vector3());
   for (const [offset, level] of [[5, 0], [30, 1], [85, 2], [75, 2], [65, 1], [25, 1], [20, 0]]) {
     camera.position.copy(at).x += offset;
@@ -2928,7 +2964,7 @@ test('Brambleton court paving tiers each visible stretch without changing the sc
   assert.ok(run);
   const slabs = new AvenueSlabs([run], [], [], { shadows });
   const { group } = await chunks.preloadId('downtown-paving', slabs);
-  isolateChunk(chunks, 'downtown-paving');
+  assert.deepEqual(isolateChunk(chunks, 'downtown-paving').rangeLOD, slabLOD);
   const [x, z] = run.at(run.length / 2, -run.half);
   const view = new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
   checkPavingTiers(chunks, group, view);
