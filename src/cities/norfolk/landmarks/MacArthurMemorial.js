@@ -4,6 +4,7 @@ import { edgeFrame } from './Frontage.js';
 import { FRONTAGE, TONES } from '../materials.js';
 import { circle, cupola } from './MemorialDome.js';
 import { doorTrim, porticoColumn, porticoFittings, stairJoints, stairRail } from './MemorialTrim.js';
+import { tube } from './NauticusSteel.js';
 import { STREET } from './Podium.js';
 import { around, face } from './StreetFront.js';
 
@@ -539,7 +540,7 @@ function portico(mass, f, columnPitch, shadows) {
 
 // The garden ramp turns onto the portico. Keep the outer wall, the
 // stone flags and both runs of ironwork on the same six-bay pitch.
-function gardenRamp(mass, { rect, band, point }) {
+function gardenRamp(mass, { rect, band, point }, shadows) {
   const start = -11.7, turn = -3.29, front = -1.24;
   const outside = -5.7, inside = -3.73, last = -0.1;
   const returnPitch = (last - outside) / 4, first = start + 0.071;
@@ -553,28 +554,58 @@ function gardenRamp(mass, { rect, band, point }) {
   function rake(l, r, a, b, lift, thickness, tone) {
     const run = thickness / grade, low = level(a) + lift, high = level(b) + lift;
     const foot = rect(l, r, a + run, a), head = rect(l, r, b, b - run);
-    mass.loft(rect(l, r, a + 0.001, a), foot, low, low + thickness, tone, { soffit: true });
+    // The coping starts with a full section cut flush at grade.
+    if (low >= 0) mass.loft(rect(l, r, a + 0.001, a), foot, low, low + thickness, tone, { soffit: true });
     mass.loft(foot, head, low + thickness, high, tone);
     mass.loft(head, rect(l, r, b, b - 0.001), high, high + thickness, tone, { cap: true });
   }
 
-  // Expose the bedding between flags. Carry the joints down the
-  // retaining wall on the same axes as the uprights above.
+  // Expose the bedding between flags on the same axes as the posts.
   const section = d => rect(-5.8, -3.62, turn, d);
   mass.loft(section(start), section(turn - 0.01), 0, landing, stone, { cap: true });
   mass.block(rect(-5.8, 0.12, -1.14, turn), { top: landing, tone: stone, roof: granite });
   for (let i = 0; i < 6; i++) {
     const a = at(i) + 0.009, b = at(i + 1) - 0.009;
     rake(-5.61, -3.82, a, b, 0, 0.014, i % 3 ? granite : stone);
-    if (i) mass.panel(point(-5.8, a - 0.018), point(-5.8, a), 0, level(at(i)), cornice, 0.005);
   }
   for (let i = 0; i < 4; i++) {
     const x = outside + i * returnPitch;
     band(x + 0.009, x + returnPitch - 0.009, landing, landing + 0.014, front - 0.09, stone, turn);
-    if (i) band(x - 0.009, x + 0.009, 0, landing, -1.135, cornice, -1.15);
   }
+
+  // Return the hall's granite courses around the landing. Cut each
+  // joint off where it meets the sloping underside of the coping.
+  const cut = y => start + (y + 0.12) / grade;
+  const side = d => point(-5.8, d), endFace = x => point(x, -1.14);
+  const foot = y => rect(-5.831, -5.79, -1.14, cut(y));
+  mass.loft(foot(0), foot(0.21), 0, 0.21, granite);
+  mass.loft(foot(0.21), foot(0.296), 0.21, 0.296, stone, { cap: true });
+  band(-5.831, 0, 0, 0.21, -1.109, granite, -1.14);
+  band(-5.831, 0, 0.21, 0.296, -1.109, stone, -1.14);
+  mass.panel(side(cut(0.732)), side(-1.14), 0.713, 0.732, cornice, 0.008);
+  mass.panel(endFace(-5.8), endFace(0), 0.713, 0.732, cornice, 0.008);
+  for (const [bottom, top, offset] of [[0.296, 0.713, 0.5], [0.732, 1.14, 1]]) {
+    for (let d = -1.14 - pitch * offset; d > cut(bottom); d -= pitch) {
+      mass.panel(side(d - 0.009), side(d + 0.009), bottom, Math.min(top, level(d) - 0.12), cornice, 0.008);
+    }
+    for (let x = outside + returnPitch * offset; x < last - 0.01; x += returnPitch) {
+      mass.panel(endFace(x - 0.009), endFace(x + 0.009), bottom, top, cornice, 0.008);
+    }
+  }
+  rake(-5.84, -5.8, start, turn, -0.12, 0.12, lintel);
   band(-5.84, 0, landing - 0.12, landing, -1.09, lintel, -1.21);
   band(-5.84, -5.77, landing - 0.12, landing, -1.21, lintel, turn);
+  // Fade onto the brick walk outside the two exposed faces.
+  shadows.patch(0, STREET, 0, 0, [
+    [rect(-5.84, -5.76, -1.14, cut(0)), 0.51],
+    [rect(-5.93, -5.68, -1.1, start + 0.44), 0.18],
+    [rect(-6.12, -5.6, -1.03, start), 0],
+  ]);
+  shadows.patch(0, STREET, 0, 0, [
+    [rect(-5.8, -0.08, -1.1, -1.18), 0.51],
+    [rect(-5.85, 0, -1.01, -1.26), 0.18],
+    [rect(-5.99, 0.16, -0.82, -1.42), 0],
+  ]);
   for (const [y, h, width, tone] of [[0, 0.054, 0.082, granite], [0.054, 0.036, 0.094, lintel]]) {
     for (const x of [outside, inside]) rake(x - width, x + width, start, turn, y, h, tone);
     band(outside - width, outside + width, landing + y, landing + y + h, front - width, tone, turn);
@@ -588,8 +619,11 @@ function gardenRamp(mass, { rect, band, point }) {
     if (!upright) return bar(0.0125, 0.172, 0.967, slate);
     bar(0.064, 0.078, 0.12, slate);
     bar(0.045, 0.12, 0.162, bronze);
-    bar(0.033, 0.162, 1.015, slate);
-    bar(0.048, 1.015, 1.038, bronze);
+    bar(0.033, 0.162, 1.036, slate);
+    bar(0.042, 0.91, 0.95, bronze);
+    bar(0.048, 1.023, 1.046, bronze);
+    const cap = r => rect(x - r, x + r, d + r, d - r);
+    mass.loft(cap(0.048), cap(0.024), base + 1.046, base + 1.069, slate, { cap: true });
   }
   for (let i = 0; i <= 36; i++) post(outside + i * returnPitch / 9, front, landing, i % 9 === 0);
   for (let i = 1; i < 13; i++) post(outside, front + (turn - front) * i / 13, landing, false);
@@ -599,11 +633,18 @@ function gardenRamp(mass, { rect, band, point }) {
       post(x, d, level(d), i % 9 === 0);
     }
   }
-  for (const [y, h, r] of [[0.152, 0.04, 0.022], [0.95, 0.054, 0.034]]) {
+  for (const [y, h, r] of [[0.152, 0.04, 0.022], [0.95, 0.03, 0.028]]) {
     for (const x of [outside, inside]) rake(x - r, x + r, first, turn, y, h, slate);
     band(outside - r, outside + r, landing + y, landing + y + h, front - r, slate, turn);
     band(outside - r, last, landing + y, landing + y + h, front + r, slate, front - r);
   }
+  // A round grip beds into the upper flat bar between the capped posts.
+  const grip = landing + 1.003;
+  for (const x of [outside, inside]) {
+    tube(mass, point(x, first), level(first) + 1.003, point(x, turn), grip, 0.036, slate);
+  }
+  tube(mass, point(outside, turn), grip, point(outside, front), grip, 0.036, slate);
+  tube(mass, point(outside, front), grip, point(last, front), grip, 0.036, slate);
 }
 
 // The extract's one-level estimate misses the two-storey hall and
@@ -661,7 +702,7 @@ export function macArthurMemorial(mass, ring, shadows, glass) {
     mass.block(stack(d), { base, top, tone, roof: tone, soffit: true, edges: false });
   }
   portico(mass, front, columnPitch, shadows);
-  gardenRamp(mass, front);
+  gardenRamp(mass, front, shadows);
   const axis = Math.atan2(ring[4][1] - ring[3][1], ring[4][0] - ring[3][0]);
   roofWell(mass, front, axis);
   cupola(mass, point(w / 2, -ridgeDepth), deck, axis);
