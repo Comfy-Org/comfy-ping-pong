@@ -4579,6 +4579,31 @@ test('paged facades split at a 10K triangle gap while shorter runs stay together
   }
 });
 
+test('short ranges keep page probes on block boundaries after clipping the first few runs', () => {
+  const chunks = new CityChunks(new Group(), []);
+  const geometry = wallRuns();
+  // The view begins three ranges into the first block. Its last visible
+  // panel and the next block straddle a long hidden run at the boundary.
+  const sizes = Array(272).fill(1);
+  sizes[255] = 10241;
+  const indices = [];
+  for (const [i, size] of sizes.entries()) {
+    const base = i < 3 || i === 255 ? 3 : 0;
+    for (let n = 0; n < size; n++) indices.push(base, base + 1, base + 2);
+  }
+  geometry.setIndex(indices);
+  const mesh = new Mesh(geometry);
+  chunks.addStatic('panels', mesh, { cullRanges: 'paged', cameraOnly: true, rangeSize: sizes });
+  const view = new Box3(new Vector3(-1, -1, -1), new Vector3(2, 2, 2));
+  const spans = () => mesh.geometry.groups.map(({ start, count }) => [start, count]);
+  chunks.update(at(0), view);
+  assert.deepEqual(spans(), [[9, 252 * 3], [indices.length - 48, 48]]);
+  view.max.x = 12;
+  chunks.update(at(0), view);
+  assert.deepEqual(spans(), [[0, indices.length]]);
+  assert.equal(mesh.geometry.index, geometry.index);
+});
+
 test('a gap worth one draw stays joined when splitting also costs a second sun draw', () => {
   const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
   const chunks = new CityChunks(scene, []);
