@@ -7,7 +7,7 @@ import { stairSlab } from './PlazaSteps.js';
 import { hallRailings, RAIL_SILL } from '../props/ChryslerRailings.js';
 import { BENCH_DEPTH } from '../props/ChryslerBenches.js';
 import { Facade } from './Facade.js';
-import { colonnade, pierOffset, PIER_H, ROOF } from './HallColonnade.js';
+import { colonnade, pierOffset, pierLines, PIER_H, ROOF } from './HallColonnade.js';
 import { ticketWindow } from './HallCounter.js';
 import { hallBalcony } from './HallBalcony.js';
 import { hallRoof, STAGE_TOP } from './HallRoof.js';
@@ -1254,6 +1254,54 @@ function seatWall({ panels, trim, caps }, x0, z, foot, head) {
   }
 }
 
+// Cut the arcade into two runs. The joints from the flights continue
+// under the canopy, with a full course centred on each row of feet.
+// Only the exposed paving needs the shallow V cuts between flags.
+function arcadePaving(w, d, setback, poolCut, southCut, poolLine, sideLine) {
+  const slabs = new Parts();
+  const west = -w / 2, east = w / 2 - 1, north = 2 - d / 2, south = d / 2;
+  // End the pool run on a full Charlotte joint just before the glass.
+  const join = Math.round((west + setback) / southCut) * southCut, inner = south - setback;
+  const course = (line, depth) => [0, line - 0.62, line + 0.62, (line + 0.62 + depth) / 2, depth];
+  const marks = (start, end, size) => {
+    const cuts = [start];
+    for (let i = Math.ceil((start + 0.4) / size); i * size < end - 0.4; i++) cuts.push(i * size);
+    return [...cuts, end];
+  };
+  // The landing texture holds two stones per repeat. Locate the
+  // dark joint at the low point and fold the pale edges up to grade.
+  function cuts(lines) {
+    return lines.flatMap((v, i) => {
+      const u = i / 2;
+      if (!i || i === lines.length - 1) return [[v, u, 0]];
+      return [[v - 0.012, u - 0.005, 0], [v, u + 0.002, 0.006], [v + 0.012, u + 0.009, 0]];
+    });
+  }
+  function flags(xs, zs) {
+    const g = new THREE.PlaneGeometry(1, 1, xs.length - 1, zs.length - 1);
+    const { position, uv } = g.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const [x, u, a] = xs[i % xs.length];
+      const [z, v, b] = zs[Math.floor(i / xs.length)];
+      position.setXYZ(i, x, -Math.max(a, b), z);
+      uv.setXY(i, u, v);
+    }
+    g.computeVertexNormals();
+    slabs.add(g);
+  }
+  flags(cuts(course(poolLine, join - west).map(v => west + v)), cuts(marks(north, south, poolCut)));
+  flags(cuts(marks(join, east, southCut)), cuts(course(sideLine, south - inner).map(v => south - v).reverse()));
+  flags([[join, join / (2 * southCut), 0], [east, east / (2 * southCut), 0]],
+    [[north, north / (2 * poolCut), 0], [inner, inner / (2 * poolCut), 0]]);
+
+  // Leave the underside and the edge of the slab intact. Remove the
+  // original flat top so it cannot show through the recessed joints.
+  const bed = new THREE.BoxGeometry(w - 1, 0.12, d - 2);
+  bed.setIndex(Array.from(bed.index.array).filter(i => bed.attributes.normal.getY(i) < 0.5));
+  slabs.add(bed, -0.5, -0.06, 1);
+  return slabs.mesh(landingStone(), 'Chrysler Hall arcade paving', { keepIndex: true });
+}
+
 export function buildChryslerHall(footprint, shadows, benches) {
   const xs = footprint.map((p) => p[0]);
   const zs = footprint.map((p) => p[1]);
@@ -1278,17 +1326,12 @@ export function buildChryslerHall(footprint, shadows, benches) {
   // Six flags to a Charlotte bay, fourteen from the pool axis to
   // each return. Each repeat of the landing material contains two.
   const poolHalf = 17, poolCut = poolHalf / 14, southCut = pitch / 6;
-  const paving = new THREE.BoxGeometry(w - 1, 0.12, d - 2);
-  const { position, normal, uv } = paving.attributes;
-  for (let i = 0; i < position.count; i++) {
-    const across = (position.getX(i) - 0.5) / (2 * southCut);
-    const along = (position.getZ(i) + 1) / (2 * poolCut);
-    uv.setXY(i, normal.getX(i) ? along : across, normal.getY(i) ? along : position.getY(i));
-  }
-  const arcade = new THREE.Mesh(paving, landingStone());
-  arcade.position.set(x - 0.5, FLOOR - 0.06, z + 1);
-  arcade.name = 'Chrysler Hall arcade paving';
-  arcade.receiveShadow = true;
+  const rail = x0 + 1.7;
+  const plan = { x, z, w, d, floor: FLOOR, gallery: GALLERY, inset, rail };
+  const { westInset, flankInset } = pierLines(plan);
+  const arcade = arcadePaving(w, d, setback, poolCut, southCut, westInset, flankInset);
+  arcade.position.set(x, FLOOR, z);
+  arcade.castShadow = false;
   group.add(arcade);
   shadows.pad(x, STREET, z, w, d, 0, 4);
   // Only the west and south terraces meet plaza grade. Stop the
@@ -1349,8 +1392,6 @@ export function buildChryslerHall(footprint, shadows, benches) {
     return 0;
   };
 
-  const rail = x0 + 1.7;
-  const plan = { x, z, w, d, floor: FLOOR, gallery: GALLERY, inset, rail };
   const bearings = colonnade(structure, shadows, plan, facade);
   // The long walls have nine bays. The foyer occupies the five
   // immediately after the west corner. The stage closes the last three.
