@@ -471,6 +471,75 @@ export function dukeBute(surfaces, paths, street, { yorkEnd, parkStart, rowStart
     ...bend, p(-2.43, 23.39),
     lip(east, 1), lip(east, -1), ...se, lip(south, 1), lip(south, -1), lip(north, 1), lip(north, -1),
     p(6.39, -3.62), p(3.76, -6.47), p(3.5, -39.01), p(0, -43.23)]);
+  return bend.at(-1);
+}
+
+// Between Bute and Freemason the short walk has two drive cuts.
+// The middle shop sits almost on the path centreline. Keep the whole
+// edge flush there, with the drain and channel on the road side.
+export function dukeDrives(surfaces, duke, bend, paths, aisle, drive, shop, corner) {
+  const { mass, borders, landings, clay, paving, gardens, trees, crossingBed, bars } = surfaces;
+  const [north, south] = landings.filter(r => r.crossing === 1215394613);
+  for (const ramp of [north, south]) warning(paving, ramp);
+  const walk = paths.get(400685127).pts;
+  const [low, high, turn] = duke.pts.slice(14, 17);
+  const first = edgeFrame(turn, high), second = edgeFrame(high, low);
+  const kerb = (axis, u) => axis.point(u, -duke.width / 2);
+  const run = [bend, kerb(first, 0), kerb(first, first.length - 7.28)];
+  banks(mass, borders, run, 0, [-1]);
+  paving.gutter(borders.at(-1), { frameInlets: true });
+  const toe = north.at(north.length, 1.6);
+  paving.gutter({ stations: [borders.at(-1).stations.at(-1), d => north.at(north.length, 1.6 - d)] });
+  clay.shape([...run, toe, north.at(north.length, -1.6),
+    corner[1], corner[0], corner.at(-1), walk[11]]);
+  banks(mass, borders, walk.slice(11), 1.96, [-1, 1], false);
+
+  // The southern drive is wider than its mapped crossing. Project
+  // the two short landings back from the edges of the asphalt. The
+  // upstream sill narrows to the shop jamb before the wider exit.
+  const [entry, centre, exit] = paths.get(1215394615).pts;
+  const axis = edgeFrame(centre, drive.pts[2]), half = drive.width / 2;
+  const [x, z] = axis.point(1);
+  const offset = p => (p[0] - centre[0]) * (x - centre[0]) + (p[1] - centre[1]) * (z - centre[1]);
+  const start = offset(entry) - 0.16, end = offset(exit) - 0.16;
+  const stripe = (t, d = 0) => axis.point(start + (end - start) * t / drive.width + d, t - half);
+  crossingBed.ribbon(drive.pts.slice(0, 3), drive.width, false);
+  for (let i = 0; i < 5; i++) {
+    const t = (i + 0.5) * drive.width / 5;
+    const span = 1.04 + 0.36 * t / drive.width;
+    bars.ribbon([stripe(t, -span), stripe(t, span)], 0.54, false);
+  }
+  for (const side of [-1, 1]) {
+    const length = 1.94, width = side < 0 ? 2.04 : 2.86;
+    const lip = side < 0 ? start : end;
+    const point = (t, d = 0) => axis.point(lip + side * d, side * (half + length - t));
+    const ramp = { at: point, length, width };
+    landings.push(ramp);
+    if (side > 0) warning(paving, ramp);
+    else paving.sill(point(1.32, width / 2), point(1.32, -width / 2));
+  }
+  const middle = [south.at(south.length, -1.6), kerb(second, 2.6), kerb(second, second.length - half)];
+  banks(mass, borders, middle, 0, [-1], false);
+  paving.gutter(borders.at(-1), { frameInlets: true });
+  clay.shape([south.at(south.length, 1.6), ...middle, stripe(0, 1.02), shop[1], shop[0]]);
+
+  // The other drive turns sharply behind the shops. A small brick
+  // forecourt fits in the wedge between the aisle and the back wall.
+  const yard = edgeFrame(shop[7], shop[0]);
+  const at = yard.point;
+  const bank = edgeFrame(aisle.pts[1], aisle.pts[0]);
+  const depth = aisle.width / 2 + 0.39;
+  const lip = [bank.point(14.5, depth), bank.point(0, depth), south.at(south.length - 0.42, 1.92)];
+  clay.shape([...lip, south.at(south.length, 1.6), shop[0], shop[7], shop[6], [-425, 221.12]]);
+  banks(mass, borders, lip, 0, [-1]);
+  paving.gutter(borders.at(-1), { frameInlets: true });
+  paving.sill(shop[7], shop[0]);
+  gardens.bed(at(1.15, 1.07), at(4.44, 1.07));
+  const tree = at(6.16, 2.4);
+  gardens.well(tree);
+  trees.push({ id: 4006851320, at: tree, clearance: 4.2, size: 0.74 });
+  seat(mass, edgeFrame(shop[0], shop[7]).point, yard.length - 9.1, -1.05);
+  hallLantern(mass, at(11.37, 1.16));
 }
 
 // A black post with a flared foot and a shallow cap over the opal
