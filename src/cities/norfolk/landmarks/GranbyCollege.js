@@ -10,3 +10,18 @@ export function shopCuts({ length }, { jamb, sideDoors }) {
   const end = x => ({ x, half: 1, splay: 0 });
   return [end(jamb + 1), centre, end(length - jamb - 1)];
 }
+
+// The Loraine's corner shop turns onto Tazewell. On Granby both
+// displays fold back to side doors flanking the deeper stone portal.
+export function loraineBays(width) {
+  const mid = width / 2;
+  const shop = { half: 0.77, splay: 0.21, depth: 0.95, inset: 0.2 };
+  return [
+    { ...shop, l: 0.54, r: mid - 2.02, door: 2.01 },
+    { l: mid - 1.39, r: mid + 1.39, door: mid, depth: 1.32, half: 1.39, splay: 0, inset: 0, portal: true },
+    { ...shop, l: mid + 2.02, r: width - 0.34, door: width - 2.15 },
+  ];
+}
+
+export const displayDoor = { depth: 1, half: 1, splay: 0.46 };
+export const awningShop = { id: 613609608, front: 2, ...displayDoor };

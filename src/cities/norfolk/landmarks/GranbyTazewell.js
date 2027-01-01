@@ -1,6 +1,7 @@
 import { FRONTAGE } from '../materials.js';
-import { adamsShop, paintedShop, displayInset, shopCuts } from './GranbyCollege.js';
+import { adamsShop, paintedShop, displayInset, shopCuts, loraineBays, awningShop, displayDoor } from './GranbyCollege.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
+import { plantScreen } from './GranbyRow.js';
 import { courtBays, roofLight } from './Tazewell.js';
 import { brickPanel, roofSheets } from './parts.js';
 import { around, face, brickFace, lights, sash, canopy, windowBay } from './StreetFront.js';
@@ -10,18 +11,18 @@ const { lintel, precast, bronze, cornice, slate, recess, stone, patina, masonry,
 const [red, clay, brown, buff] = masonry;
 const belt = 8.35, pitch = 3.22, eaves = belt + 5 * pitch;
 
-// The Loraine's bays stop one floor short of the eaves. Splay the
+// Both hotels stop their bays below the attic. Splay the
 // two side lights back into the brick and taper the seat into the belt.
-function oriel(mass, glass, f, x, floors = 4) {
+function oriel(mass, glass, f, x, floors, start = belt) {
   const outline = (d, reach = 0.86) => [
     f.point(x - 1.68 - d), f.point(x - 1.08 - d, reach + d),
     f.point(x + 1.08 + d, reach + d), f.point(x + 1.68 + d),
   ];
   const shell = outline(0);
-  mass.loft(outline(-0.24, 0.49), shell, belt - 0.17, belt + 0.38, precast, { soffit: true });
-  mass.block(shell, { base: belt + 0.38, top: belt + pitch * floors, tone: bronze });
+  mass.loft(outline(-0.24, 0.49), shell, start - 0.17, start + 0.38, precast, { soffit: true });
+  mass.block(shell, { base: start + 0.38, top: start + pitch * floors, tone: bronze });
   for (let i = 0; i < floors; i++) {
-    const y = belt + pitch * i;
+    const y = start + pitch * i;
     for (let j = 0; j < 3; j++) {
       const w = face(mass, shell[j], shell[j + 1]);
       lights(glass, w, 0.055, w.length - 0.055, y + 0.49, y + 2.84, j === 1 ? 2 : 1, bronze, i + j);
@@ -31,7 +32,7 @@ function oriel(mass, glass, f, x, floors = 4) {
     mass.block(outline(0.095), { base: y + 0.36, top: y + 0.51, tone: bronze, soffit: true });
     mass.block(outline(0.065), { base: y + 2.82, top: y + 2.97, tone: bronze });
   }
-  const head = belt + floors * pitch;
+  const head = start + floors * pitch;
   mass.loft(shell, outline(0.21), head - 0.16, head + 0.1, bronze, { cap: true });
 }
 
@@ -57,62 +58,167 @@ function arch(mass, glass, f, x, r, entry) {
     y + r - 0.07, y + r + 0.28, lintel, { cap: true, soffit: true });
 }
 
-function elevation(mass, glass, f, granby) {
-  const w = f.length, n = granby ? 5 : 11, span = (w - 1.2) / n;
-  const centre = j => 0.6 + (j + 0.5) * span;
-  f.panel(0, w, 0, 4.85, precast, 0.032, lintel);
-  f.panel(0, w, 4.91, belt - 0.42, clay, 0.033);
-  for (let j = 0; j < 10; j++) f.panel(0, w, 0.46 * j, 0.46 * j + 0.034, cornice, 0.041);
-  f.band(0, w, 4.61, 4.83, 0.38, cornice);
-  f.band(0, w, 4.83, 4.98, 0.51, lintel);
-  for (let j = 0; j < 6; j++) f.band(0, w, 5 + j * 0.5, 5.35 + j * 0.5, 0.056, precast);
-  f.band(0, w, belt - 0.49, belt - 0.23, 0.29, precast);
-  f.band(0, w, belt - 0.23, belt, 0.45, lintel);
+// The corner photograph shows two separate canvas hoods, a panelled
+// timber base and a continuous pale cornice. Keep the fascia blank.
+function shopWindow(mass, glass, a, b, seed) {
+  const f = face(mass, a, b), w = f.length;
+  const n = Math.max(1, Math.round(w / 1.04));
+  lights(glass, f, 0, w, 0.81, 2.65, n, precast, seed);
+  lights(glass, f, 0, w, 2.65, 3.34, n, precast, seed + 1);
+  f.band(0, w, 0, 0.81, 0.08, precast);
+  for (let i = 0; i < n; i++) f.panel(i * w / n + 0.07, (i + 1) * w / n - 0.07, 0.14, 0.71, bronze, 0.092);
+  f.band(0, w, 0.76, 0.85, 0.134, lintel);
+}
 
-  for (let j = 0; j < n; j++) {
-    const x = centre(j), central = j === (n - 1) / 2;
-    arch(mass, glass, f, x, span * 0.351, central);
-    sash(glass, f, x, 1.31, 5.42, 7.53, j, 0.055);
-    f.band(x - 0.87, x + 0.87, 5.27, 5.43, 0.24, lintel);
+function streetBase(mass, bricks, glass, f, granby, base) {
+  const { length: w, point, band, rect } = f;
+  const bays = granby ? loraineBays(w) : [{ l: 0.34, r: 5.42, inset: 0.2 }];
+  if (!granby) {
+    const pitch = (w - 6.22) / 7;
+    for (let i = 0; i < 7; i++) bays.push({ l: 6 + pitch * i, r: 5.42 + pitch * (i + 1), side: true, inset: 0.38 });
   }
-  // Two oriels on each street, paired sashes between them on the
-  // long return. The main axis carries a pale surround up to the attic.
-  const bays = granby ? [3.22, w - 3.22] : [centre(1), centre(n - 2)];
-  for (const x of bays) oriel(mass, glass, f, x);
-  const flat = granby ? [w / 2] : Array.from({ length: 7 }, (_, i) => centre(i + 2));
-  for (let i = 0; i < 5; i++) {
-    const y = belt + i * pitch;
-    for (const x of i === 4 ? [...flat, ...bays] : flat) {
-      const axis = Math.abs(x - w / 2) < 0.1;
-      if (axis) f.band(x - 1.22, x + 1.22, y, y + pitch, 0.092, precast);
-      sash(glass, f, x, axis ? 1.65 : 1.27, y + 0.58, y + 2.64, i, axis ? 0.1 : 0);
-      f.band(x - 1, x + 1, y + 0.43, y + 0.58, axis ? 0.47 : 0.18, lintel);
-      if (axis) f.band(x - 1.16, x + 1.16, y + 2.74, y + 2.97, 0.32, lintel);
+  const pier = (a, b) => {
+    brickFace(bricks, point(a), point(b), 4.65, precast, 0, { offset: -b });
+    for (let i = 1; i < 10; i++) band(a, b, i * 0.46, i * 0.46 + 0.042, 0.046, cornice);
+  };
+  let last = 0;
+  for (const { l, r, door, depth, half, splay, inset, portal, side } of bays) {
+    pier(last, l);
+    last = r;
+    base.push(point(l));
+    if (portal) {
+      const wall = face(mass, point(l, -depth), point(r, -depth));
+      base.push(point(l, -depth), point(r, -depth));
+      lights(glass, wall, 0, r - l, 0.04, 3.48, 4, bronze);
+      doors(wall, door - l, 0.98, bronze, 2.61);
+      for (const x of [l - 0.48, r]) {
+        band(x, x + 0.48, 0, 3.58, 0.15, stone);
+        band(x - 0.04, x + 0.52, 3.58, 3.82, 0.26, precast);
+      }
+      band(l, r, 3.48, 3.82, 0.12, stone, -depth);
+      band(l - 0.57, r + 0.57, 3.82, 4.65, 0.34, cornice, -depth);
+      base.push(point(r));
+      continue;
     }
-  }
-  for (const end of [0, w]) {
-    for (let i = 0; i < 29; i++) {
-      const a = i * 0.55 + belt, d = i % 2 ? 0.56 : 0.84;
-      f.band(end ? w - d : 0, end || d, a, a + 0.51, 0.13, lintel);
+    const a = point(l, -inset), b = point(r, -inset);
+    base.push(a);
+    if (side) {
+      const window = face(mass, a, b);
+      lights(glass, window, 0, r - l, 1.02, 3.21, 3, bronze);
+      lights(glass, window, 0, r - l, 3.21, 4.12, 3, bronze, 1);
+      band(l, r, 0, 1.02, 0, precast, -inset);
+      band(l, r, 0.88, 1.03, 0.14, lintel, -inset);
+      band(l, r, 4.12, 4.65, 0, precast, -inset);
+    } else {
+      if (door) {
+        const fold = [point(door - half - splay, -inset), point(door - half, -depth),
+          point(door + half, -depth), point(door + half + splay, -inset)];
+        base.push(...fold);
+        const entry = face(mass, fold[1], fold[2]);
+        lights(glass, entry, 0, entry.length, 0.05, 3.34, 2, bronze);
+        doors(entry, entry.length / 2, 0.72, bronze);
+        for (const [p, q] of [[a, fold[0]], [fold[0], fold[1]], [fold[2], fold[3]], [fold[3], b]])
+          shopWindow(mass, glass, p, q, 1);
+      } else shopWindow(mass, glass, a, b, 2);
+      band(l, r, 3.34, 4.65, 0.11, precast, -(depth ?? inset));
+      for (const x of [l, r]) band(x - 0.1, x + 0.1, 0, 4.23, 0.14, lintel, -inset);
+      canopy(mass, f, l, r, 2.79, 3.44, 1.35, FRONTAGE.tires);
+      band(l, r, 4.04, 4.21, 0.24, lintel);
+      mass.loft(rect(l, r, 0.24, 0), rect(l, r, 0.43, 0), 4.21, 4.37, cornice, { cap: true });
+      band(l, r, 4.37, 4.44, 0.46, patina);
     }
+    base.push(b, point(r));
   }
-  f.band(0, w, eaves - 0.47, eaves - 0.29, 0.33, precast);
-  f.band(0, w, eaves - 0.29, eaves + 0.22, 0.39, bronze);
-  for (let x = 0.32; x < w; x += 0.82) f.band(x - 0.1, x + 0.1, eaves - 0.22, eaves + 0.23, 0.83, stone, 0.34);
-  const l = granby ? 0 : -1.09, r = granby ? w : w + 0.8;
-  f.band(l, r, eaves + 0.22, eaves + 0.47, 1.09, bronze, -0.28);
-  f.band(l, r, eaves + 0.47, eaves + 0.59, 1.13, cornice, -0.28);
+  pier(last, w);
+  band(0, w, 4.65, 4.87, 0.21, cornice, -0.36);
+  band(0, w, 4.87, 5, 0.31, lintel, -0.36);
+}
+
+// Build the brickwork around the openings, with the sash plane on
+// the recessed core. Keep running bond aligned across each storey.
+function elevation(mass, bricks, glass, f, granby) {
+  const { length: w, band, point, rect } = f;
+  const count = granby ? 5 : 11, step = (w - 1.2) / count;
+  const axis = i => 0.6 + (i + 0.5) * step;
+  const back = -0.36;
+  function leaf(l, r, y, h, tone) {
+    band(l, r, y, h, 0, tone, back);
+    brickFace(bricks, point(l), point(r), h, tone, y, { offset: -r, rise: y });
+  }
+  for (let k = -1; k < 5; k++) {
+    const low = k < 0 ? 5 : belt + pitch * k;
+    const high = belt + (k + 1) * pitch;
+    const tone = k < 0 ? precast : granby && !k ? buff : red;
+    const sill = low + 0.46, head = high - (k < 0 ? 0.85 : 0.6);
+    leaf(0, w, low, sill, tone);
+    leaf(0, w, head, high, tone);
+    let last = 0;
+    for (let j = 0; j < count; j++) {
+      const x = axis(j), bay = j === 1 || j === count - 2;
+      if (bay && k >= (granby ? 1 : 0) && k < 4) continue;
+      const half = granby && j === 2 ? 0.89 : 0.69;
+      const l = x - half, r = x + half;
+      leaf(last, l, sill, head, tone);
+      last = r;
+      const reveal = face(mass, point(l, back), point(r, back));
+      lights(glass, reveal, 0, 2 * half, sill, head, 1, bronze, j + k + 1);
+      reveal.band(0, 2 * half, sill + 1.04, sill + 1.11, 0.104, bronze);
+      band(l - 0.09, r + 0.09, sill - 0.12, sill, 0.13, lintel, back);
+      if (k === 4 || k === -1) {
+        mass.loft(rect(x - 0.12, x + 0.12, 0.16, 0), rect(x - 0.2, x + 0.2, 0.16, 0),
+          head, head + 0.31, lintel, { cap: true });
+      }
+    }
+    leaf(last, w, sill, head, tone);
+  }
+  for (const j of [1, count - 2]) oriel(mass, glass, f, axis(j), granby ? 3 : 4, granby ? belt + pitch : belt);
+  if (granby) {
+    // The central balcony stands between the higher pair of bays.
+    const mid = w / 2, y = belt + pitch;
+    for (const x of [mid - 1.03, mid + 1.03]) {
+      mass.loft(rect(x - 0.15, x + 0.15, 0.23, 0), rect(x - 0.24, x + 0.24, 0.94, 0),
+        y - 0.86, y - 0.12, precast, { soffit: true });
+    }
+    band(mid - 1.39, mid + 1.39, y - 0.12, y + 0.14, 1.12, lintel);
+    band(mid - 1.31, mid + 1.31, y + 1.09, y + 1.18, 1.04, bronze, 0.94);
+    for (let i = -7; i <= 7; i++) band(mid + i * 0.18 - 0.025, mid + i * 0.18 + 0.025,
+      y + 0.14, y + 1.09, 1.02, bronze, 0.96);
+    for (const x of [mid - 1.26, mid + 1.26]) band(x - 0.04, x + 0.04, y + 1.09, y + 1.18, 1.04, bronze);
+  }
+  band(0, w, belt - 0.33, belt, 0.28, lintel);
+  for (let i = 0; i < 28; i++) {
+    const y = belt + i * 0.55, d = i % 2 ? 0.54 : 0.86;
+    for (const x of [0, w - d]) band(x, x + d, y, y + 0.51, 0.11, lintel);
+  }
+  // The bracketed cornice turns the corner as one projecting metal cap.
+  const l = granby ? 0 : -1.12, r = granby ? w : w + 0.14;
+  band(0, w, eaves - 0.53, eaves - 0.31, 0.31, precast);
+  band(0, w, eaves - 0.31, eaves + 0.14, 0.38, bronze);
+  for (let x = 0.4; x < w; x += 0.82) mass.loft(rect(x - 0.1, x + 0.1, 0.51, 0.35),
+    rect(x - 0.14, x + 0.14, 0.97, 0.35), eaves - 0.28, eaves + 0.14, stone, { soffit: true });
+  band(l, r, eaves + 0.14, eaves + 0.37, 1.12, bronze, -0.38);
+  band(l, r, eaves + 0.37, eaves + 0.47, 1.16, cornice, -0.38);
+  band(0, w, eaves + 0.47, eaves + 0.81, 0, red, -0.31);
+  band(0, w, eaves + 0.81, eaves + 0.92, 0.08, bronze, -0.38);
 }
 
 function loraine(mass, bricks, decks, ring, glass) {
-  mass.block(ring, { top: eaves + 0.22, tone: red, roof: roofs[1] });
+  const base = ring.slice(0, 5);
+  for (const i of [5, 6]) {
+    const f = face(mass, ring[i], ring[i + 1]);
+    base.push(ring[i]);
+    streetBase(mass, bricks, glass, f, i === 5, base);
+    elevation(mass, bricks, glass, f, i === 5);
+  }
+  mass.block([...base, ring[7]], { top: 4.65, tone: precast, edges: false });
+  const front = face(mass, ring[5], ring[6]), side = face(mass, ring[6], ring[7]);
+  const core = [...ring.slice(0, 5), front.point(0, -0.36), front.point(front.length - 0.36, -0.36),
+    side.point(side.length, -0.36)];
+  mass.block(core, { base: 4.65, top: eaves + 0.22, tone: recess, roof: roofs[1], edges: false });
   roofSheets(decks, ring, eaves + 0.255, 6);
   around(mass, ring, (f, i) => {
-    brickFace(bricks, ring[i], ring[(i + 1) % ring.length], eaves, red, i === 5 || i === 6 ? 4.8 : 0);
-    if (i === 5 || i === 6) {
-      elevation(mass, glass, f, i === 5);
-      return;
-    }
+    if (i === 5 || i === 6) return;
+    brickFace(bricks, ring[i], ring[(i + 1) % ring.length], eaves, red);
     f.band(0, f.length, eaves, eaves + 0.55, 0.12, cornice, -0.32);
     const n = Math.floor(f.length / 3);
     for (let k = 0; k < 5; k++) for (let j = 0; j < n; j++) {
@@ -141,11 +247,21 @@ function loraine(mass, bricks, decks, ring, glass) {
     }
   });
   const f = face(mass, ring[6], ring[7]);
-  for (const [l, r, depth, h] of [[6, 11, 9, 2.65], [11, 24, 8, 1.22], [26, 31, 10, 2.1]]) {
-    const top = eaves + h;
-    mass.block(f.rect(l, r, -4, -depth), { base: eaves + 0.22, top, tone: brown });
-    mass.block(f.rect(l - 0.18, r + 0.18, -3.82, -depth - 0.18), { base: top, top: top + 0.17, tone: roofs[0] });
-  }
+  // Keep the tall stair against the court and the low screened plant
+  // behind the street parapet. Leave the OSM light well open to the sky.
+  const deck = eaves + 0.22;
+  plantScreen(mass, decks, f.rect(11.6, 22.8, -5.3, -8.37), deck, 1.04);
+  const stair = f.rect(5.05, 9.78, -7.28, -12.83);
+  const head = deck + 2.51;
+  mass.block(stair, { base: deck, top: head, tone: brown, edges: false });
+  around(mass, stair, (wall, i) => {
+    brickFace(bricks, stair[i], wall.point(wall.length), head, brown, deck);
+    wall.band(0, wall.length, head - 0.18, head, 0.084, bronze);
+    if (!i) wall.panel(1.1, 2.37, deck, deck + 2.1, slate, 0.04);
+  });
+  mass.loft(f.rect(4.9, 9.93, -7.13, -12.98), f.rect(5.15, 9.68, -7.38, -12.73),
+    head, head + 0.24, bronze, { cap: true, soffit: true });
+  roofLight(mass, f, 28.2, deck);
 }
 
 // The west row from College Place to the Loraine. The shop mezzanines
@@ -496,13 +612,14 @@ function collegeRow(mass, bricks, decks, glass, ring, { front, deck, tone, draw,
 }
 
 function shop(mass, glass, f, x, span, trim, shade) {
+  const { half, depth, splay } = displayDoor;
   const l = x - span / 2 + 0.23, r = x + span / 2 - 0.23;
   // Cut the shop window back to a pair of inset doors. Each cheek
   // faces across the entrance, with a continuous transom overhead.
-  const entry = [f.point(x - 1.46), f.point(x - 1, -1), f.point(x + 1, -1), f.point(x + 1.46)];
+  const entry = [f.point(x - half - splay), f.point(x - half, -depth), f.point(x + half, -depth), f.point(x + half + splay)];
   const wall = face(mass, entry[1], entry[2]);
-  lights(glass, wall, 0, 2, 0, 3.12, 2, trim);
-  doors(wall, 1, 0.93, trim);
+  lights(glass, wall, 0, half * 2, 0, 3.12, 2, trim);
+  doors(wall, half, half - 0.07, trim);
   for (const [a, b] of [[f.point(l), entry[0]], [entry[0], entry[1]], [entry[2], entry[3]], [entry[3], f.point(r)]]) {
     const w = face(mass, a, b);
     lights(glass, w, 0, w.length, 0.46, 3.12, w.length > 1.6 ? 2 : 1, trim);
@@ -537,24 +654,42 @@ export function granbyTazewell(mass, bricks, decks, { id, ring }, glass) {
     collegeRow(mass, bricks, decks, glass, ring, row.get(id));
     return true;
   }
-  if (id !== 613609608) return false;
+  if (id !== awningShop.id) return false;
   // The narrow awning shop against the Loraine keeps its inset entry.
   const f = face(mass, ring[2], ring[3]), w = f.length;
   const entry = shop(mass, glass, f, w / 2, w, patina, true);
   mass.block([...ring.slice(0, 3), ...entry, ...ring.slice(3)], { top: 3.12, tone: stone });
-  mass.block(ring, { base: 3.12, top: 8.17, tone: clay, roof: roofs[1], soffit: true });
+  const inset = [ring[0], ring[1], f.point(0, -0.39), f.point(w, -0.39), ...ring.slice(4)];
+  mass.block(inset, { base: 3.12, top: 8.17, tone: clay, roof: roofs[1], soffit: true });
   roofSheets(decks, ring, 8.205, 2);
   around(mass, ring, (wall, i) => {
-    brickFace(bricks, ring[i], ring[(i + 1) % ring.length], 8.17, clay, i === 2 ? 4 : 0);
-    if (i !== 2) wall.band(0, wall.length, 8.12, 8.49, 0.03, cornice, -0.28);
+    if (i === 2) return;
+    brickFace(bricks, ring[i], ring[(i + 1) % ring.length], 8.17, clay);
+    wall.band(0, wall.length, 8.12, 8.49, 0.03, cornice, -0.28);
   });
   const rear = face(mass, ring[0], ring[1]);
   for (let j = 0; j < 2; j++) windowBay(rear, (j + 0.5) * rear.length / 2, 1.36, 5.15, 2.09, j);
   const step = (w - 0.88) / 3;
+  const leaf = (a, b, bottom, head) => {
+    f.band(a, b, bottom, head, 0, clay, -0.39);
+    brickFace(bricks, f.point(a), f.point(b), head, clay, bottom, { offset: -b, rise: bottom });
+  };
+  leaf(0, w, 4.04, 5.04);
+  leaf(0, w, 7.49, 8.17);
+  let last = 0;
   for (const d of [-step, 0, step]) {
     const x = w / 2 + d;
-    sash(glass, f, x, step * 0.64, 5.04, 7.49, 0);
+    leaf(last, x - step * 0.32, 5.04, 7.49);
+    last = x + step * 0.32;
+    sash(glass, f, x, step * 0.64, 5.04, 7.49, 0, -0.39);
     f.band(x - step * 0.32 - 0.17, x + step * 0.32 + 0.17, 7.58, 7.8, 0.22, precast);
+  }
+  leaf(last, w, 5.04, 7.49);
+  for (const x of [0, w - 0.28]) {
+    for (const [front, back, height] of [[0, -3.62, 9.05], [-3.62, -7.64, 8.71]]) {
+      f.band(x, x + 0.28, 8.17, height, front, clay, back);
+      f.band(x - 0.035, x + 0.315, height, height + 0.11, front, precast, back);
+    }
   }
   f.band(0, w, 4.04, 4.35, 0.34, patina);
   f.band(0, w, 4.35, 4.47, 0.46, lintel);

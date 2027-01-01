@@ -18,7 +18,7 @@ import { Flat } from './geometry.js';
 import { FRONTAGE } from './materials.js';
 import { olneyGarage } from './landmarks/GranbyApproach.js';
 import { shulmanShops } from './landmarks/GranbyCivic.js';
-import { adamsShop, paintedShop, displayInset, shopCuts } from './landmarks/GranbyCollege.js';
+import { adamsShop, paintedShop, displayInset, shopCuts, awningShop, loraineBays } from './landmarks/GranbyCollege.js';
 import { merchantShops } from './landmarks/GranbyTazewell.js';
 import { brookeEntry } from './landmarks/GranbyBrooke.js';
 import { garageBays, hotelDoorAxis } from './landmarks/GranbyMain.js';
@@ -2253,33 +2253,50 @@ function collegeEntries(buildings, { landings, borders }, mass) {
     banks(mass, borders, [previous, seam(f.length)], 0, [1], false);
     previous = seam(f.length);
   }
-  banks(mass, borders, [previous, [-174.55, 488.77], [-174.56, 496.57]], 0, [1], false);
+  // Beyond the last display the brick border turns up each cheek.
+  // Stop the door aprons where the scored through walk takes over.
+  const shop = buildings.find(b => b.id === awningShop.id).ring;
+  const wall = edgeFrame(shop[awningShop.front], shop[awningShop.front + 1]);
+  const hotel = buildings.find(b => b.id === 408624585).ring;
+  const front = edgeFrame(hotel[5], hotel[6]);
+  const entry = (f, door, { depth, half, splay, inset = 0 }, reach) => {
+    const width = 2 * (half + splay);
+    banks(mass, borders, [previous, f.point(door - width / 2, 0.43)], 0, [1], false);
+    landings.push({ width, length: depth + reach, files: 3, at(t, d) {
+      const spread = half + splay * Math.min(1, t / (depth - inset));
+      return f.point(door - 2 * d * spread / width, t - depth);
+    } });
+    previous = f.point(door + width / 2, 0.43);
+  };
+  entry(wall, wall.length / 2, awningShop, 1.28);
+  for (const bay of loraineBays(front.length)) entry(front, bay.door, bay, 0.91);
+  banks(mass, borders, [previous, front.point(front.length, 0.43)], 0, [1], false);
 }
 
-// Ease the first parking space away from the narrow shop. Use the
-// same offsets for the paving, granite gutter and ends of the tees.
-function shopBank({ point, length }, edge, { promenade, white, borders, walks }, kerbs, asphalt, mass) {
+// Match the end of the parking pocket to the first recessed shop.
+// Roll into the full-width walk before the threshold, then lower the
+// last stone just before the skew crossing at the hotel.
+function shopBank({ point }, edge, { promenade, white, borders, walks }, kerbs, asphalt, mass, end, crossing) {
   const at = (t, d = 0) => point(t, -edge - d);
-  const ease = t => t * t * (3 - 2 * t);
-  // The first space begins opposite the painted shop. Return to
-  // full width by the next space, keeping all five stalls.
-  const depth = t => 1.01 + 0.28 * ease(THREE.MathUtils.clamp((t - 10.3) / 6.2, 0, 1));
-  const taper = (a, b, from, to) => Array.from({ length: 9 }, (_, i) => {
-    const u = i / 8, t = a + (b - a) * u;
-    return at(t, from + (to - from) * ease(u));
-  });
-  const lip = [[-171.55, 452], ...taper(6.3, 10.3, 0, depth(10.3)),
-    ...taper(10.3, 16.5, depth(10.3), depth(16.5)).slice(1),
-    ...taper(41.3, 45.3, depth(41.3), 0), at(length - 3.04)];
-  asphalt.shape([at(4.29, -0.36), ...lip, at(length - 3.04, -0.36)]);
+  const start = 10.3, pitch = (end - start) / 5;
+  const [middle, heel] = crossing.pts.slice(-2);
+  const [x, z] = at(0), [u, v] = at(1);
+  const slope = (heel[1] - middle[1]) / (heel[0] - middle[0]);
+  const stop = (middle[1] - z + slope * (x - middle[0]) -
+    (crossing.width / 2 + 0.12) * Math.hypot(1, slope)) / (v - z - slope * (u - x));
+  const enter = parkingShoulder(at, 0, 1.01, 4);
+  const leave = parkingShoulder(at, 0, 1.29, 3.55);
+  const lip = [[-171.55, 452], ...enter(start - 4, 1), at(start + pitch, 1.29),
+    ...leave(end + 3.55, -1).reverse(), at(stop)];
+  asphalt.shape([at(4.29, -0.36), ...lip, at(stop, -0.36)]);
   kerbs.ribbon(lip, 0.62, false);
   banks(mass, borders, lip, 0, [-1]);
   stoneGutter(walks, lip, 1);
   for (let j = 0; j <= 5; j++) {
-    const t = 10.3 + j * 6.2;
-    white.ribbon([at(t, -0.55), at(t, depth(t) - 0.36)], 0.095, false);
+    const t = start + j * pitch;
+    white.ribbon([at(t, -0.55), at(t, (j ? 1.29 : 1.01) - 0.36)], 0.095, false);
   }
-  promenade.shape([lip[0], at(48.9), [-176, 496.57], [-176, 452]]);
+  promenade.shape([...lip, [-176, lip.at(-1)[1]], [-176, 452]]);
 }
 
 // Granby between Market and Tazewell. Keep the through lane straight
@@ -2291,7 +2308,6 @@ function schoolWalk({ roads, buildings, paths }, avenues, kerbs, asphalt, mass) 
   const block = edgeFrame(road.pts[7], road.pts[6]);
   const { length, point } = block;
   const edge = road.width / 2;
-  shopBank(block, edge, avenues, kerbs, asphalt, mass);
   collegeEntries(buildings, avenues, mass);
   const corner = buildings.find(b => b.id === 408721992).ring;
   const front = edgeFrame(corner[2], corner[3]);
@@ -2326,6 +2342,10 @@ function schoolWalk({ roads, buildings, paths }, avenues, kerbs, asphalt, mass) 
   // Drop the lip at the near edge of the skew zebra, then resume at
   // grade on its far side up to the tangent of the Tazewell return.
   const crossing = paths.find(p => p.id === 1492977167);
+  const narrow = buildings.find(b => b.id === awningShop.id).ring;
+  const jamb = edgeFrame(narrow[awningShop.front], narrow[awningShop.front + 1]);
+  const throat = along(jamb.point(jamb.length / 2 - awningShop.half - awningShop.splay));
+  shopBank(block, edge, avenues, kerbs, asphalt, mass, throat - 3.88, crossing);
   const [near, middle] = crossing.pts;
   const fraction = (near[0] - point(length, edge)[0]) / (near[0] - middle[0]);
   const centre = length + near[1] + fraction * (middle[1] - near[1]) - point(length, edge)[1];
