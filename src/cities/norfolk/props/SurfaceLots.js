@@ -174,7 +174,7 @@ export function parkingAreas(areas) {
 // Short courts have a single through lane, or take access directly
 // from an aisle outside the mapped footprint. Fit their shoulders from
 // the surveyed edge. Keep these ranks independent of car and tree sites.
-function compactLots(areas, avenues, { paving, stops, beds, mass, turf, shrubs, shadows }) {
+function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, shrubs, shadows, colliders }) {
   const drains = [];
   function edge(id, index, offset, inset) {
     const { ring } = areas.find(a => a.id === id);
@@ -202,16 +202,14 @@ function compactLots(areas, avenues, { paving, stops, beds, mass, turf, shrubs, 
       return { x, z, yaw, side: -1, lot: id, seed: (id + Math.round(t * 100) * 65537) >>> 0,
         at: parallel ? (u, v) => at(t + v, d - u) : (u, v) => at(t + u, d + v) };
     };
-    const plant = bay => {
-      island(bay, false, turf, shrubs, mass, shadows);
+    const plant = (bay, lamp = false) => {
+      island(bay, lamp, turf, shrubs, mass, shadows, colliders);
       beds.push(bay);
+      if (lamp) lamps.push(bay);
     };
-    // The curved court already has a kerb. Use just the pan there
-    // and keep the loading apron flush all the way to the building.
-    const raised = !street && !loading;
-    // Jointed back curb and a shallow concrete pan. One metre of
-    // channel replaces a whole section of pan at the low point.
-    function gutter(start, end) {
+    // Jointed back curb and a shallow concrete pan. Keep the pan
+    // flush on loading aprons and against an existing street curb.
+    function gutter(start, end, raised = !street && !loading) {
       const middle = (start + end) / 2;
       drains.push(site(middle, 0.415, true));
       const count = Math.round((end - start) / 1.55);
@@ -236,6 +234,102 @@ function compactLots(areas, avenues, { paving, stops, beds, mass, turf, shrubs, 
     }
     return { site, stripe, gutter, plant, street, loading };
   }
+
+  // BoushStreet and GranbyStreet already stripe these courts. Their
+  // paint excludes the whole row from the automatic bay search. Work
+  // between the existing dividers, leaving the lanes and cars alone.
+  function boushRow() {
+    // Face north along the west curb, starting short of the crossing.
+    // The lot boundary sits inside the verge, behind the gutter pan.
+    const { point } = edgeFrame([-342.84, 156.81], [-341.85, 208]);
+    const pitch = 2.74, end = 1.86 + 17 * pitch;
+    const row = shoulder(400685151, (t, d) => point(end - t, .75 + d));
+    for (const [a, b] of [[0, 8], [9, 15], [16, 17]]) {
+      row.gutter(a * pitch, b * pitch, false);
+      row.stripe(a * pitch, .69, b * pitch, .69);
+      for (let i = a; i < b; i++) {
+        const t = (i + .5) * pitch;
+        // Shorten the final patch where the aisle bends into Bute.
+        const depth = i === 16 ? 3.74 : 3.92;
+        paving.bay(row.site(t, .64 + depth / 2), undefined, pitch, depth);
+        // Put both feet of the stop beyond the dished drain pan.
+        stops.push(row.site(t, 2.83));
+      }
+    }
+    // Stagger the light against the one at the opposite end of the
+    // east rank. Its foot and both heads stay inside the island bay.
+    row.plant(row.site(8.5 * pitch, 2.5));
+    row.plant(row.site(15.5 * pitch, 2.5), true);
+  }
+
+  function wilsonCourt() {
+    const lot = 1195342935;
+    const { pts } = avenues.lotSegments.roads.find(s => s.road.id === 20606552).road;
+    const { point } = edgeFrame(pts[0], pts[2]);
+    // Leave the flared entrance open between the lawn and the first
+    // island. The existing street curb doubles as the back of the row.
+    const front = shoulder(lot, (t, d) => point(51.2 + t, -7.46 - d));
+    front.plant(front.site(1.4, 2.54));
+    front.gutter(2.8, 28, false);
+    front.stripe(2.8, .69, 28, .69);
+    for (let i = 1; i < 10; i++) {
+      const t = 2.8 * (i + .5);
+      const bay = front.site(t, 2.86);
+      paving.bay(bay, undefined, 2.8, 4.44);
+      stops.push(bay);
+    }
+
+    // The opposite wall rakes away from the avenue. Skew the worn
+    // paving to the painted ends, but set the drains square to the
+    // wall. No kerb or wheel stop across the workshop doors.
+    const rear = (t, d) => point(79.2 - t, -27.9 - (39.2 - t) * .087 + d);
+    const apron = shoulder(lot, rear);
+    for (let i = 0; i < 14; i++) {
+      paving.bay(apron.site(2.8 * (i + .5), 2.55), undefined, 2.8, 5.1);
+    }
+    const wall = edgeFrame(rear(0, 0), rear(39.2, 0));
+    const pan = shoulder(lot, (t, d) => wall.point(t, .197 - d));
+    pan.gutter(0, wall.length / 2, false);
+    pan.gutter(wall.length / 2, wall.length, false);
+  }
+
+  // Magazine Lane cuts through the lot at an angle to the other
+  // aisle. The east strip is too shallow for a perpendicular rank.
+  // Keep the gutter parallel to the lane and rake the paint towards
+  // Wilson, stopping short of both footways and the through lane.
+  function magazineRow() {
+    const lot = 1195335850;
+    const { pts } = avenues.lotSegments.roads.find(s => s.road.id === 862462010).road;
+    const { point } = edgeFrame(pts[1], pts[2]);
+    const pitch = 3.56, depth = 4.2, skew = 3.1;
+    const back = (t, d) => point(32 - t, d - 9.04);
+    const curb = shoulder(lot, back);
+    curb.gutter(-skew, 8 * pitch);
+    const at = (t, d) => back(t - d * skew / depth, .64 + d);
+    const row = shoulder(lot, at);
+    row.stripe(0, .05, 8 * pitch, .05);
+    row.stripe(0, 0, 0, depth);
+    for (let i = 0; i < 8; i++) {
+      const start = i * pitch;
+      const centre = start + pitch / 2;
+      row.stripe(start + pitch, 0, start + pitch, depth);
+      paving.bay(row.site(centre, depth / 2), undefined, pitch, depth);
+      // Turn the stop normal to the wheel tracks. Leave a metre
+      // from the pan to its centre so both feet clear the gutter.
+      const axis = edgeFrame(at(centre, 0), at(centre, depth));
+      const stop = shoulder(lot, (u, v) => axis.point(v, u));
+      stops.push(stop.site(0, 1.94 + 1));
+    }
+    // Hatch the triangular return at the end of the last bay.
+    curb.stripe(8 * pitch, .64, 8 * pitch, .64 + depth);
+    for (let i = 1; i <= 4; i++) {
+      const d = depth * i / 5;
+      curb.stripe(8 * pitch - d * skew / depth, .64 + d, 8 * pitch, .64 + d);
+    }
+  }
+  boushRow();
+  wilsonCourt();
+  magazineRow();
 
   // Keep the gap opposite the cross drive open. Short planting islands
   // replace full-height trees next to the walls and at the turning ends.
@@ -390,7 +484,8 @@ export function surfaceLots(plan, avenues, { mass, turf, shrubs, shadows, collid
       if (paving.bay(bay, paint.get(bay))) stops.push(bay);
     }
   }
-  const drains = compactLots(plan.areas, avenues, { paving, stops, beds, mass, turf, shrubs, shadows });
+  const drains = compactLots(plan.areas, avenues,
+    { paving, stops, beds, lamps, mass, turf, shrubs, shadows, colliders });
   const detailed = sites => sites.filter(e => e.lot !== marketCourt);
   return { paving, fittings: lotFittings(stops, detailed(entrances), detailed(beds), detailed(lamps), shadows, drains) };
 }
