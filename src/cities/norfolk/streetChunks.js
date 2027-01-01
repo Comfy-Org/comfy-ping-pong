@@ -323,7 +323,7 @@ export function streetChunks(street, shadows, benches, mass) {
         return rangeSizes.flatMap(count => {
           const start = end;
           end += count * 9;
-          return count <= 192 ? count : nearbyTriangleRanges(xyz.subarray(start, end), 1, 192);
+          return count <= 192 ? count : nearbyTriangleRanges(xyz.subarray(start, end), 1, 64);
         });
       },
       load: loadRoads,
@@ -363,7 +363,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'benches-green',
       bounds: { minX: -58, maxX: -4, minZ: 290, maxZ: 357, minY: STREET - 0.1, maxY: STREET + 1 },
-      ...fittings,
+      ...dense,
       build: ({ buildGreenBenches }, { avenues, paving }) => buildGreenBenches(plan.paths, avenues, shadows, paving),
     },
     {
@@ -439,14 +439,14 @@ export function streetChunks(street, shadows, benches, mass) {
       { minX: -71, maxX: 11, minZ: 283, maxZ: 372 },
       { radius: 6, pack: true, areas: ({ GREEN }) => plan.areas.filter(a => a.id === GREEN) }),
     // Keep the indexed terrace borders and diagonal walk in paint order.
-    // Limit a run to about one stone and its recessed sides.
+    // Cap a run at the ten triangles of a bevelled four-sided paver.
     courtLayer('green-paths', 'MacArthur Green paths', greenAggregate, 3,
       { minX: -73, maxX: 13, minZ: 280, maxZ: 415, minY: -1.66, maxY: -1.61 },
-      { radius: 1, cap: 12 }),
+      { radius: 1, cap: 10 }),
     // Keep each broad apron together across its 17 m width. The Green
-    // and the distant hotel court share a draw but use local walk tiers.
+    // and the distant hotel court share a draw but use local slab tiers.
     courtLayer('green-terraces', 'MacArthur Green terraces', greenFlags, 4.8,
-      { minX: -68, maxX: -8, minZ: -235, maxZ: 371 }, { ...walkRanges, radius: 18, cap: 6 }),
+      { minX: -68, maxX: -8, minZ: -235, maxZ: 371 }, { radius: 18, cap: 6, rangeLOD: slabLOD }),
     courtLayer('brambleton-mosaic', 'Brambleton court mosaic', poolMosaic, 2.4,
       { minX: -43, maxX: -15, minZ: -222, maxZ: -195 }, { radius: 0.5, pack: true }),
     // Keep the slope, tint and paint order. Tier each concrete pour
