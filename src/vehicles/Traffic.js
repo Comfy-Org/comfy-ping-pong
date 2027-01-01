@@ -72,10 +72,10 @@ export class Traffic {
 
   // The body on its springs: what it is doing along the road and across it, from how its speed
   // has just changed and how tight a circle its front wheels have it on.
-  sway(car, dt, steer) {
+  sway(car, dt, steer, weight = 1) {
     const across = car.speed ** 2 * Math.tan(steer) / car.wheelbase;
     car.springs.step(dt, car.along, across);
-    car.lean(car.springs.pitch, car.springs.roll);
+    car.lean(car.springs.pitch * weight, car.springs.roll * weight);
   }
 
   update(dt, { pedestrians = [], signals = {}, listener, onPass, onHonk } = {}) {
@@ -160,6 +160,10 @@ export class Traffic {
       if (Math.abs(angle) > SIGNAL_FOR) turning = Math.sign(angle);
       else if (Math.abs(angle) > SIGNAL_FOR / 3 && Math.sign(angle) === car.signal) turning = car.signal;
     }
+    this.blink(car, turning, dt);
+  }
+
+  blink(car, turning, dt) {
     if (turning !== car.signal) {
       car.signal = turning;
       car.flash = 0;

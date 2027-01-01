@@ -29,7 +29,7 @@ function limits(state, response, now) {
 // A fast local heartbeat repairs dist after builds. Only the two
 // persisted source clocks can grant a request, even on a cold restart.
 export function aircraftWatcher(city, dist, publish, { cache, clock = Date.now, request = fetch }) {
-  const file = new URL('__planes.json', dist), journal = new URL('planes.json', cache);
+  const file = new URL(city.file ?? '__planes.json', dist), journal = new URL(city.journal ?? 'planes.json', cache);
   const ids = new Map();
   let state, running, published;
   const save = () => publish(journal, state);
@@ -70,7 +70,7 @@ export function aircraftWatcher(city, dist, publish, { cache, clock = Date.now, 
     let response;
     try {
       response = await request(source.url, { signal: AbortSignal.timeout(10000), redirect: 'error',
-        headers: { 'User-Agent': 'comfy-ping-pong/1.0 Norfolk aircraft watcher', Accept: 'application/json' } });
+        headers: { 'User-Agent': city.agent ?? 'city-aircraft/1.0', Accept: 'application/json' } });
       limits(budget, response, clock());
       if (!response.ok) throw Error('HTTP ' + response.status);
       const body = await response.json(), fetchedAt = clock();

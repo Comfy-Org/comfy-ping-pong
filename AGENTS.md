@@ -55,3 +55,9 @@ The rules above apply from the first commit, and Norfolk has one more: **every N
 - Instanced meshes name their use (`'instanced'`), as everywhere. A material that's animated, faded or given `userData` is made the old way or cloned, as everywhere. The sky's shader is the one material Norfolk constructs itself.
 
 `node tests/norfolk-test.mjs --url=…` checks both cities: Norfolk's data and scene, that San Francisco's start screen and starts are as they were with none of Norfolk fetched, and Norfolk's walk on the stream.
+
+## Shared city library
+
+Keep reusable people, crowds, cars, traffic, transit, environment, weather, sun, moon, planes, sky, street kit, lazy loading and performance code in `src/cities/shared/`, `src/characters/`, `src/vehicles/` or `scripts/shared/`. Keep city data, geometry, packs, palettes, feeds and configuration in the city folder. Pass them to the library as parameters.
+
+The canonical repo is `~/Documents/Comfy/city-library`. It stays local with no remote. Read its `LIBRARY.md`. Use `node scripts/city-library.mjs pull` before editing shared code. After testing a reusable change, run `node scripts/city-library.mjs push-local` to commit it there and refresh `city-library.lock.json`. Resolve drift before syncing. Run `node scripts/city-library.mjs check` before committing and include the vendored files and lock together. Never publish the library.

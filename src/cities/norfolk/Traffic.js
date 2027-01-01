@@ -1,16 +1,6 @@
-import { CatmullRomCurve3, Vector3 } from 'three';
+import { carriageway } from '../shared/Carriageway.js';
 
-// Saint Pauls Boulevard in the Scope frame. Follow the through lane as
-// the turn pockets open. Sample each span separately so the stop bars
-// remain exact stations even at the closely spaced junction nodes.
-function carriageway(nodes, fleet) {
-  const steps = 6;
-  const curve = new CatmullRomCurve3(nodes.map(([x, z]) => new Vector3(x, 0, z)));
-  const points = curve.getPoints(steps * (nodes.length - 1)).map(p => [p.x, p.z]);
-  const stops = nodes.flatMap(([, , signal], i) => signal ? [{ index: i * steps, signal }] : []);
-  return { points, stops, y: -1.65, closed: false, kerb: 'right', fleet };
-}
-
+// Saint Pauls Boulevard in the Scope frame.
 export const norfolkRoutes = [
   carriageway([
     [331.6,235], [284.7,179.1], [254,143], [235.8,119.4], [214.1,93.6],
@@ -22,7 +12,7 @@ export const norfolkRoutes = [
     { at: 45, kind: 'suv', max: 9.5 }, { at: 172, kind: 'sedan', color: '#8e1c21' },
     { at: 301, kind: 'van', max: 8 }, { at: 422, kind: 'hatch', color: '#33475f' },
     { at: 505, kind: 'boxTruck', max: 7.5 },
-  ]),
+  ], { y: -1.65 }),
   carriageway([
     [48,-227], [55.3,-210.2], [63.5,-188.5], [69.1,-170,'saintPauls'],
     [71.8,-158.8], [74,-145.4], [77.6,-131.2], [83.1,-112.2], [89.6,-91.6],
@@ -33,7 +23,7 @@ export const norfolkRoutes = [
     { at: 21, kind: 'pickup', color: '#2e4a3c', max: 8.5 }, { at: 153, kind: 'van', max: 7 },
     { at: 295, kind: 'fastback', color: '#eeeeea', max: 9.5 }, { at: 425, kind: 'suvL', color: '#3f6ea3' },
     { at: 492, kind: 'wagon', color: '#5e6368' },
-  ]),
+  ], { y: -1.65 }),
 ];
 
 // Opposing approaches share an amber interval and two seconds of all-red

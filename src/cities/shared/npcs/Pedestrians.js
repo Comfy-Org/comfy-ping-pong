@@ -113,7 +113,7 @@ export class Pedestrians {
     for (const a of crowd.agents) {
       if (!a.active) continue;
       const c = cells.at(a.x, a.z);
-      if (!c || c.tier === 3) crowd.remove(a);
+      if (!c || c.tier === 3 || (a.visitor && a.toEnd < .45 && !a.crossing)) crowd.remove(a);
       else c.count++;
     }
     // Each square in range wants its share, and all of them together no more than there can be.
@@ -168,6 +168,27 @@ export class Pedestrians {
       return a;
     }
     return null;
+  }
+
+  // Admit a visitor on an existing measured sidewalk. Like the ordinary
+  // crowd, only materialize visitors in loaded cells, never over a player.
+  enterAt([x,z], [dx,dz], limit) {
+    if (!this.enabled || this.cells.tierAt(x,z) === 3) return false;
+    const { graph, crowd } = this;
+    const entry = graph.nearest(x, z, 2);
+    if (entry?.edge.kind !== 'sidewalk') return false;
+    const { edge, s } = entry;
+    if (crowd.agents.filter(a => a.active && a.visitor).length >= limit) return false;
+    if (crowd.agents.some(a => a.active && Math.hypot(a.x-x, a.z-z) < 1.35) ||
+        this._others?.().some(p => p && Math.hypot(p.x-x, p.z-z) < 2)) return false;
+    if (crowd.count >= this.max) {
+      const far = crowd.agents.find(a => a.active && !a.visitor && a.tier === 2 && !a.crossing);
+      if (!far) return false;
+      crowd.remove(far);
+    }
+    const agent = crowd.spawn(edge, s, edge.ex * dx + edge.ez * dz > 0 ? 1 : -1);
+    if (agent) agent.visitor = true;
+    return !!agent;
   }
 
   /** What there is, for the checks and anyone looking from the console. */

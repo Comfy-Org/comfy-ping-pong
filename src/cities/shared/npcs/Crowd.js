@@ -373,6 +373,7 @@ export class Crowd {
     const r = this.random;
     const sigma = dir > 0 ? s : edge.len - s;
     a.active = true;
+    a.visitor = false;
     a.seed = (r() * 4294967296) >>> 0;
     a.pref = this.pace[0] + (this.pace[1] - this.pace[0]) * r();
     a.speed = a.pref * 0.9;

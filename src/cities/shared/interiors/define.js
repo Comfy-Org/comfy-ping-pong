@@ -5,11 +5,11 @@
  * start screen without fetching any of the scene.
  *
  *   defineInterior({
- *     id: 'hall-lobby', name: 'Chrysler Hall', kind: 'lobby',
+ *     id: 'hall-lobby', name: 'Concert Hall', kind: 'lobby',
  *     portals: [{
  *       id: 'plaza',
- *       at: { x: 51.9, z: 47.9, yaw: Math.PI / 2 },     // where you stand outside, and the way you face going in
- *       inside: { x: 59.9, z: 47.9 },                   // where you stand once you're in (the same way round, unless it says)
+ *       at: { x: doorX, z: doorZ, yaw: Math.PI / 2 },     // where you stand outside, and the way you face going in
+ *       inside: { x: roomX, z: roomZ },                   // where you stand once you're in (the same way round, unless it says)
  *       // and, if wanted: arrive: { x, z, yaw } (where you're stood going in, if not at the door), r (how near, 1.6),
  *       // label, leave (what F says, out and in), marker: false, mark: { x, z, y }
  *     }],

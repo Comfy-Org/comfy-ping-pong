@@ -2,13 +2,12 @@
  * Is anybody playing? The stream (?stream=1: stream/Stream.js) is the game walking itself about
  * for a broadcast that never stops, and nothing of this is for it: no toast, no tracker, no list,
  * no prompt, nothing found on anybody's behalf. And while one of a city's fixed views is being
- * pictured (cities/norfolk/Ground.js: photo) nothing's laid over the picture.
+ * pictured nothing is laid over the picture.
  *
  * The game says it's the stream in four places, and any one of them is believed, so that this is
  * right however early or late it's asked:
  *
- *   the address        ?stream=1 (main.js; it's also what the broadcaster opens: scripts/stream-broadcast.mjs,
- *                      scripts/norfolk-broadcast.mjs). ?stream=0 is not the stream.
+ *   the address        ?stream=1 (main.js). ?stream=0 is not the stream.
  *   lobby.streaming    the start screen, from the moment it reads the address (ui/Lobby.js: stream)
  *   game.stream        the Stream itself, once it's made
  *   body.stream        the class the Stream puts on the page (stream/stream.css hangs off it)

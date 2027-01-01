@@ -67,6 +67,7 @@ export const CAR_KINDS = Object.keys(KINDS);
  *
  *   opts.kind     forces a kind (one of CAR_KINDS)
  *   opts.parked   never gives a bus, the lamps are unlit and nobody is in it
+ *   opts.boarding working doors and kneeling suspension on a bus at close range
  *   opts.driver   false for nobody at the wheel, or a number to say which figure (by `i` otherwise)
  *   opts.color    overrides the paint
  *   opts.finishes a street's own paints and glass (or opts.reflections, to make them)
@@ -90,7 +91,8 @@ export function makeCar(i, opts = {}) {
   if (opts.parked && kind === 'bus') kind = 'sedan';
   const k = KINDS[kind];
   const curbSedan = kind === 'sedan' && opts.parked && opts.curbSedan;
-  const g = geoFor(kind, curbSedan);
+  const busTrim = k.bus ? opts.busTrim : undefined;
+  const g = geoFor(kind, curbSedan, busTrim, k.bus && opts.boarding);
   // Who is at the wheel: nobody in a parked car, in one that has no seat to be seen in (a bus's
   // glass is dark), or where the caller says so.
   const looks = g.cabin.looks;
@@ -134,7 +136,40 @@ export function makeCar(i, opts = {}) {
   const sprung = new THREE.Group();
   sprung.name = 'sprung';
   obj.add(blob, sprung);
-  sprung.add(body, glass, trim, lights);
+  const coach = g.leaves ? new THREE.Group() : sprung;
+  coach.add(body, glass, trim, lights);
+  let setBoarding, openDoors = 0;
+  if (g.leaves) {
+    sprung.add(coach);
+    const doors = g.leaves.map(({ x, z, geometry }) => {
+      const mesh = solid(geometry, trimMetal);
+      mesh.name = 'boarding door';
+      mesh.position.set(x, 0, z);
+      coach.add(mesh);
+      obj.only(0, mesh);
+      return mesh;
+    });
+    // Lower the kerb edge five centimetres within the wheel-arch
+    // clearance. The tyres and the two distant levels stay on the road.
+    setBoarding = (phase, pads) => {
+      const ease = t => t * t * (3 - 2 * t);
+      const kneel = ease(Math.min(1, phase * 3));
+      coach.position.y = -.025 * kneel;
+      coach.rotation.z = -.019 * kneel;
+      const angle = ease(Math.max(0, (phase - .25) / .75)) * 1.48;
+      let mask = 0;
+      doors.forEach((leaf, i) => {
+        const entrance = i >> 1;
+        const enabled = !pads || pads[entrance];
+        leaf.rotation.y = enabled ? -g.leaves[i].sign * angle : 0;
+        if (enabled && phase > .15) mask |= 1 << entrance;
+      });
+      if (mask !== openDoors) {
+        openDoors = mask;
+        relight();
+      }
+    };
+  }
   obj.only(0, body, glass, trim, lights);
   body.name = 'paint';
   glass.name = 'glass';
@@ -198,7 +233,7 @@ export function makeCar(i, opts = {}) {
     obj.only(1, mesh);
   }
   // Far away: one mesh in this car's colour.
-  const shell = hullFor(curbSedan ? 'curb-sedan' : kind, g.far, color);
+  const shell = hullFor(g.geometryKey, g.far, color);
   const far = solid(shell.running, opts.parked ? mats.hullParked : mats.hull);
   far.name = 'hull';
   sprung.add(far);
@@ -207,7 +242,7 @@ export function makeCar(i, opts = {}) {
   let braking = false, turn = 0, pitch = 0, roll = 0;
   const pivot = g.pivot;
   const relight = () => {
-    lights.geometry = g.lampState(braking, turn);
+    lights.geometry = g.lampState(braking, turn, openDoors);
     mid.lights.geometry = g.mid.lampState(braking, turn);
     far.geometry = braking ? shell.braking : shell.running;
   };
@@ -216,6 +251,7 @@ export function makeCar(i, opts = {}) {
     detail: obj,
     driver,
     ride: g.ride,
+    setBoarding,
     lean(nose = 0, side = 0) {
       // Further off, the wheels are in the body's own meshes, and it stands level on them.
       if (obj.level !== 0) nose = side = 0;
@@ -246,13 +282,14 @@ export { VehicleFinishes };
 
 // ------------------------------------------------------------------ building one kind
 
-function geoFor(kind, curbSedan = false) {
-  const key = curbSedan ? 'curb-sedan' : kind;
+function geoFor(kind, curbSedan = false, busTrim, boarding = false) {
+  const key = (curbSedan ? 'curb-sedan' : busTrim ? kind + ':' + busTrim : kind) + (boarding ? ':boarding' : '');
   let g = geoCache.get(key);
   if (!g) {
     const k = KINDS[kind];
-    const build = (level) => atLevel(level, () => (k.bus ? buildBus(k, level) : k.box ? buildBoxTruck(k, level) : buildCar(k, curbSedan, level)));
+    const build = (level) => atLevel(level, () => (k.bus ? buildBus(k, level, busTrim, boarding) : k.box ? buildBoxTruck(k, level) : buildCar(k, curbSedan, level)));
     g = build(0);
+    g.geometryKey = key;
     g.mid = build(1);
     g.far = build(2).hull;
     g.cabin = occupied(g.trim, g.figures);

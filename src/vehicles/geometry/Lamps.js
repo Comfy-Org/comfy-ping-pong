@@ -16,8 +16,11 @@ export const LIT = { stop: new THREE.Color('#ff4636'), turn: new THREE.Color('#f
 /** A flasher that isn't lit, a brake lamp that isn't, and the red that burns with the headlamps. */
 export const AMBER = '#c77a1c', STOP = '#7c1820', TAIL = '#c9141f', REVERSE = '#d9dcdc', BEAM = '#e3ebef', GUIDE = '#eef5ff';
 
-export function lampGeometry({ fixed, stops = [], plus = [], minus = [] }, k) {
-  const sets = [fixed, plus, minus, stops].map((list) => (list.length ? merge(list) : null));
+// A bus may also have separately switched step lights. Keep those
+// vertex ranges in the same lens draw as the signals and brake lamps.
+const stepLight = new THREE.Color('#fff0c4');
+export function lampGeometry({ fixed, stops = [], plus = [], minus = [], entries = [] }, k) {
+  const sets = [fixed, plus, minus, stops, ...entries].map((list) => (list.length ? merge(list) : null));
   const lights = deform(merge(sets.filter(Boolean)), k);
   const range = [];
   let from = 0;
@@ -26,10 +29,10 @@ export function lampGeometry({ fixed, stops = [], plus = [], minus = [] }, k) {
     range.push([from, from + count]);
     from += count;
   }
-  const states = new Map([['0:0', lights]]);
+  const states = new Map([['0:0:0', lights]]);
   /** The lamps as they are with the brakes on or off, and a flasher lit on one side (±1) or neither (0). */
-  function lampState(braking, turn = 0) {
-    const key = `${braking ? 1 : 0}:${Math.sign(turn)}`;
+  function lampState(braking, turn = 0, openDoors = 0) {
+    const key = `${braking ? 1 : 0}:${Math.sign(turn)}:${openDoors}`;
     let state = states.get(key);
     if (!state) {
       const colors = lights.attributes.color.clone();
@@ -37,6 +40,9 @@ export function lampGeometry({ fixed, stops = [], plus = [], minus = [] }, k) {
       if (turn > 0) paint(range[1], LIT.turn);
       if (turn < 0) paint(range[2], LIT.turn);
       if (braking) paint(range[3], LIT.stop);
+      for (let i = 4; i < range.length; i++) {
+        if (openDoors & (1 << (i - 4))) paint(range[i], stepLight);
+      }
       state = new THREE.BufferGeometry();
       state.setAttribute('position', lights.attributes.position);
       state.setAttribute('normal', lights.attributes.normal);

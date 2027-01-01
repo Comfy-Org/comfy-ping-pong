@@ -6,7 +6,7 @@
  *
  * To switch it on, add one line to cities/sf/index.js:
  *
- *   missions: () => import('../shared/missions/packs/sf.js'),
+ *   missions: () => import('./missions.js'),
  *
  * (or move this file to cities/sf/ and name it there: a pack may live wherever its city likes).
  * boot.js does the rest, as it does for Norfolk.

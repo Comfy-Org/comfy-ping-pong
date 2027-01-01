@@ -1,3 +1,5 @@
+import { clamp } from './EnvironmentData.js';
+
 // Truncated Meeus lunar series (Astronomical Algorithms, ch. 47).
 // UTC days from J2000, east-positive longitude. For the visual sky we
 // omit refraction, nutation and the small difference between UTC and TT.
@@ -6,6 +8,7 @@ const rad = Math.PI / 180;
 const { sin, cos, atan2, hypot } = Math;
 
 export function moonPosition(ms, latitude, longitude) {
+  if (typeof latitude === 'object') ({ latitude, longitude } = latitude);
   const days = (ms - epoch) / 86400000;
   const angle = (base, rate) => ((base + rate * days) % 360) * rad;
   const L = angle(218.31645, 13.17639648); // mean lunar longitude
@@ -45,4 +48,9 @@ export function moonPosition(ms, latitude, longitude) {
   const azimuth = (atan2(east, north) / rad + 360) % 360;
   const radius = 1737.4 / (km * hypot(east, north, up)); // sine of angular radius
   return { phase, waxing: phase < 0.5, illumination, altitude, azimuth, radius };
+}
+
+export function moonlight(moon, cloud, rain) {
+  const sky = (1 - clamp(cloud)) ** 2 * (1 - clamp(rain));
+  return moon.illumination ** 2 * Math.max(0, sin(moon.altitude * rad)) ** .65 * sky;
 }
