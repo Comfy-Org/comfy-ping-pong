@@ -1414,10 +1414,47 @@ function abbeyFrontage(runs, { brick, walks, landings }, kerbs, asphalt, mass, t
     [-319.58, 319.71], [-331.83, 319.86]]);
 }
 
+// At the tower the two mapped crossings share one corner. Cut the
+// ramps to a common diagonal and carry the flush granite sill around
+// the same radius as the asphalt. Leave the passage and both walks open.
+function epworthCorner({ walks, landings, crossingBed }, kerbs, asphalt, mass, start) {
+  const west = landings.find(r => r.crossing === 1492978519 && r.at(0, 0)[0] > -300);
+  const south = landings.find(r => r.crossing === 1492978520 && r.at(0, 0)[1] < 270);
+  const [x, z] = start, radius = 269.19 - z;
+  const turn = angle => [x + radius * (1 - Math.cos(angle)), z + radius * Math.sin(angle)];
+  const mix = (a, b, t) => a.map((v, i) => v + t * (b[i] - v));
+  const north = west.at(west.length, -west.width / 2);
+  const toe = south.at(south.length, -south.width / 2), southToe = south.at(south.length, south.width / 2);
+  const first = Math.asin((north[1] - z) / radius);
+  const last = Math.acos((x + radius - toe[0]) / radius);
+  const end = [-288.58, 269.19], arc = Array.from({ length: 17 }, (_, i) => turn(i * Math.PI / 32));
+  const road = [[x - 0.4, z], ...arc, end, [end[0], 269.57], [x - 0.4, 269.57]];
+  asphalt.shape(road);
+  // Mask the square ends of the distant walk ribbons outside the arc.
+  crossingBed.shape(road);
+  kerbs.ribbon([...arc, end], 0.54, false);
+  const joint = [-293.47, 267.82], east = south.at(0, south.width / 2);
+  const fan = (ramp, a, b, lip) => {
+    const length = edgeFrame(mix(a, b, 0.5), lip(0.5)).length;
+    ramp.length = length;
+    ramp.files = 4;
+    ramp.at = (t, d) => {
+      const k = d / ramp.width + 0.5;
+      return mix(mix(a, b, k), lip(k), t / length);
+    };
+  };
+  fan(west, west.at(0, -west.width / 2), joint, k => turn(first + (last - first) * k));
+  fan(south, joint, east, k => mix(turn(last), southToe, k));
+  walks.shape([...arc, end, [-288.58, 266.06], [x + 0.34, 266.01]]);
+  // Carry the curb to the end of the last flag on Freemason.
+  sidewalkCurb(mass, [southToe, end].map(([u, v]) => d => [u, v - d]), 0.32, true, false);
+}
+
 // The church has two Boush entrances. Continue the school gutter to
 // the corner and ease the carriageway out between the two landings.
 // The curb stones stop on either side of each flush apron.
-function epworthWalk(runs, { brick, walks, downtown, borders, landings }, turf, kerbs, asphalt, mass) {
+function epworthWalk(runs, avenues, turf, kerbs, asphalt, mass) {
+  const { brick, walks, downtown, borders, landings } = avenues;
   const at = z => {
     const lane = runs.find(r => z >= r.start && z < r.end && r.centre(z) > -306);
     const t = Math.max(0, Math.min(1, (z - 238) / 5, (254 - z) / 5));
@@ -1429,6 +1466,7 @@ function epworthWalk(runs, { brick, walks, downtown, borders, landings }, turf, 
     return Array.from({ length: n + 1 }, (_, i) => at(start + (end - start) * i / n));
   };
   const bank = line(236, 264.85);
+  epworthCorner(avenues, kerbs, asphalt, mass, bank.at(-1)(0));
   asphalt.shape([[-299, 236], ...bank.map(p => p(0)), [-299, 264.85]]);
   kerbs.shape([...bank.map(p => p(0)), ...bank.map(p => p(0.34)).reverse()]);
   brick.shape([...bank.map(p => p(0.34)), [-289.7, 264.85], [-289.7, 236]]);
@@ -1508,10 +1546,8 @@ function freemasonCrossing(runs, { brick, grass, walks, kerbs, asphalt, mass, la
   walks.ribbon([[-319.8, 278.5], [-319.9, 276.6]], 2.4, false);
   walks.ribbon([[-320.7, 265.5], [-320.1, 267.6], [-318, 267.6]], 2.4, false);
 
-  // The southeast return follows the parking taper in mewsApproach.
-  // Keep the three other corners flush with the crossings.
-  for (const [x, z, sx, sz] of [[-316.1, 269.2, -1, -1], [-314.7, 276.7, -1, 1],
-    [-297.8, 269.2, 1, -1]]) {
+  // The east returns follow the fitted ramps at the Mews and Epworth.
+  for (const [x, z, sx, sz] of [[-316.1, 269.2, -1, -1], [-314.7, 276.7, -1, 1]]) {
     const r = 4.35, corner = [x - sx * 0.35, z - sz * 0.35];
     const arc = d => Array.from({ length: 13 }, (_, i) => {
       const a = i * Math.PI / 24;
