@@ -2734,6 +2734,32 @@ function vergeJoints(lawn, closed = true) {
   });
 }
 
+// The thin divider through Posey is concrete on the aerial. Use the
+// same mitres as medianIsland, keeping the poured centre just below
+// the kerb tops. The transverse cuts stop at the inside of each lip.
+function poseyDivider(mass, left, right) {
+  const loop = [...left, ...right.slice(1, -1).reverse()];
+  const inside = vergeJoints(loop).map(at => at(-0.122));
+  const north = inside.slice(0, left.length);
+  const south = [north[0], ...inside.slice(left.length).reverse(), north.at(-1)];
+  // The western turn pocket stays flush up to the end of the taper.
+  const first = left.findIndex(([x], i) => i >= 6 && x >= 204);
+  const last = north.length - 7;
+  const tip = points => mass.block(points, {
+    base: 0, top: 0.088, tone: FRONTAGE.cornice, roof: FRONTAGE.precast, edges: false,
+  });
+  if (first === 6) tip([...north.slice(0, 7), ...south.slice(1, 7).reverse()]);
+  else mass.panel(south[first], north[first], 0, 0.071, FRONTAGE.cornice, 0);
+  tip([...north.slice(last), ...south.slice(last, -1).reverse()]);
+  const cut = (bank, a, b) => edgeFrame(bank[a], bank[b]).point(0.016);
+  for (let i = first; i < last; i++) {
+    const base = [north[i], north[i + 1], south[i + 1], south[i]];
+    const slab = [cut(north, i, i + 1), cut(north, i + 1, i),
+      cut(south, i + 1, i), cut(south, i, i + 1)];
+    mass.loft(base, slab, 0.071, 0.088, FRONTAGE.precast, { cap: true });
+  }
+}
+
 function treeVerge({ brick, brambleton: { narrow } }, kerbs, mass, turf) {
   // Round the verge between the two loading aprons. Keep the
   // kerb on the planted side of the continuous Brambleton walk.
@@ -3101,7 +3127,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
       if (west && x < from + 2) return boush(x - from, scale, banks);
       if (west && x > to - 2) return granby(to - x, scale, banks);
       return banks;
-    }, scope ? gardens.turf : grass, kerbs, mass, from < 0 ? arenaGutter : eastGutter);
+    }, from > 0 ? walks : scope ? gardens.turf : grass, kerbs, mass, from < 0 ? arenaGutter : eastGutter);
     if (west) {
       refugeCaps(left, right, avenues.landings);
       for (const i of [6, left.length - 8]) {
@@ -3109,11 +3135,8 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
         refugeDrain(mass, gardens, right[i + 1], right[i]);
       }
     }
+    if (from > 0) poseyDivider(mass, left, right);
     if (from === 104) {
-      // Flush concrete between the two bevels through the narrow
-      // section, giving way to lawn as the turning pockets close.
-      const stop = left.findIndex(([x]) => x >= 206);
-      walks.shape([...left.slice(0, stop), ...right.slice(1, stop).reverse()]);
       const [x, z] = left[0];
       // Carry the asphalt between the two median noses through
       // Saint Pauls. Mask the ends of the lane stripes below the bars.
@@ -3127,13 +3150,8 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
     // At Posey the lane between carriageways is narrower than the
     // median break. Fill the shoulders right up to both rounded tips.
     if (to === 274 || from === 288) {
-      // A solid concrete apron protects the lawn at each turn. Return
-      // its inside edge in a shallow arc across the planting bed.
-      const cap = line => to === 274 ? line.slice(-10).reverse() : line.slice(0, 10);
+      const cap = line => to === 274 ? line.slice(-7).reverse() : line.slice(0, 7);
       const north = cap(left), south = cap(right);
-      const centre = north[8].map((v, i) => (v + south[8][i]) / 2);
-      walks.shape([...north.slice(0, -1), ...bend(north.at(-1), centre, south.at(-1)),
-        ...south.slice(1, -1).reverse()]);
       const tip = north[0];
       const x = to === 274 ? 281 : 280;
       const z = tip[1] - 0.267 * (x - tip[0]);
@@ -3159,7 +3177,7 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
   // A flush paver strip between the narrow carriageway and sidewalk,
   // continuing across the residential side of the avenue.
   brick.ribbon([[213, -202], [342.8, -236.6], [393.7, -250.3], [420, -257.1]], 2.4, false);
-  // Carry the brick apron around Posey and set the office entrances
+  // Carry the brick apron around Posey and set the entrances
   // into the verge between the long sidewalk and the stepped facades.
   brick.shape([[271, -194], [303, -202.4], [307, -187], [275, -182]]);
   grass.shape([[246, -178.7], [244.6, -187], [273.6, -194.7], [278, -190], [282, -172], [268, -172]]);
@@ -3169,7 +3187,13 @@ export function brambletonStreet(roads, avenues, kerbs, asphalt, mass, gardens) 
     [[300.8, -194.35], [299, -201.3], 2.1],
     [[349.7, -205.5], [347.5, -214.3], 3.5],
     [[380.3, -215.8], [378.4, -222.54], 4.2],
-  ]) walks.ribbon([door, path], width, false);
+  ]) {
+    // Start the jointed stone at the continuous public walk and
+    // finish with the short threshold course against each facade.
+    const axis = edgeFrame(path, door);
+    walks.ribbon([door, path], width, false);
+    avenues.landings.push({ at: axis.point, length: axis.length, width, files: Math.round(width / 1.15) });
+  }
   poseyCourt(roads, avenues, kerbs, asphalt, mass);
   tulipCourt(roads, avenues, kerbs, asphalt, mass);
 }
