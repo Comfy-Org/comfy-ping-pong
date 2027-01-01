@@ -1478,12 +1478,31 @@ test('downtown landmarks share one download and keep separate glazing and granit
     if (corner.intersectsBox(box)) for (let j = 0; j < 6; j++) expected.push(i / 3 + j);
   }
   assert.ok(expected.length < expected.at(-1) - expected[0] + 1);
-  assert.deepEqual(Array.from(geometry.index.array.subarray(0, geometry.drawRange.count)), expected);
+  const visible = geometry.index.array.subarray(0, geometry.drawRange.count);
+  checkOrderedCorners(geometry.attributes, visible, expected);
+  assert.ok(visible.every((index, i) => Math.floor(index / 6) === Math.floor(expected[i] / 6)));
   chunks.update(position, tower, corner);
   assert.equal(school.group.visible, false);
   chunks.update(position, corner);
   assert.equal(church.group.visible, false);
   assert.equal(school.group.visible, true);
+
+  // One pane is two triangles. Move vertically to keep the visible pane
+  // fixed while testing both sides of the hysteresis band.
+  const point = school.group.localToWorld(new Vector3().fromBufferAttribute(geometry.attributes.position, 0));
+  const pane = new Box3(point.clone(), point.clone()).expandByScalar(.01);
+  const at = height => {
+    chunks.update(point.clone().setY(point.y + height), pane);
+    return geometry.index.array.slice(0, geometry.drawRange.count);
+  };
+  const near = at(0);
+  assert.ok(near.length && near.length < geometry.index.count);
+  assert.deepEqual(at(11), near);
+  const far = at(20);
+  assert.equal(new Set(far).size, near.length * 4 / 6);
+  checkOrderedCorners(geometry.attributes, far, near);
+  assert.deepEqual(at(10), far);
+  assert.deepEqual(at(0), near);
 });
 
 const walkLOD = { midAt: 8, farAt: 8, includeHeight: true, hysteresis: 4, returnHysteresis: 4 };
@@ -2266,7 +2285,10 @@ test('Town Point shares one download but culls the stage and each fountain indep
   }
   assert.equal(new Set(ids.map(id => chunks.chunks.get(id).load)).size, 1);
   const { installPark } = await chunks.prefetchId('town-point-stage');
+  const scan = t.mock.method(chunks.chunks, 'values');
   const spray = await installPark(chunks);
+  assert.equal(scan.mock.callCount(), 0);
+  assert.deepEqual(street.group.children, ids.map(id => chunks.get(id).group));
   const [, stage, north, landing] = ids.map(id => chunks.get(id));
   assert.ok(stage.group.getObjectByName('Town Point tensile canopy'));
   const [, stageBox, northBox, landingBox] = ids.map(id => chunks.chunks.get(id).box);

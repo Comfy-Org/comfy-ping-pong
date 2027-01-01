@@ -26,13 +26,12 @@ export function installWaterfront(chunks, mass) {
 
 // The seating pads and stage join the shared massing after the street.
 export async function installPark(chunks) {
-  await chunks.preloadIds([
-    'town-point-furniture', 'town-point-stage', 'north-gate-fountain', 'waterside-landing-fountain',
+  const [, , north, landing] = await chunks.preloadLayers([
+    ['town-point-furniture'], ['town-point-stage'],
+    ['north-gate-fountain'], ['waterside-landing-fountain'],
   ]);
-  const north = chunks.get('north-gate-fountain').update;
-  const landing = chunks.get('waterside-landing-fountain').update;
   return (time, camera) => {
-    north(time, camera);
-    landing(time, camera);
+    north.update(time, camera);
+    landing.update(time, camera);
   };
 }
