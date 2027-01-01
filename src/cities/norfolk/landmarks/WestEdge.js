@@ -19,7 +19,7 @@ import { gardenTower, kilnOutline, originalStudio, studioPiers } from './GlassSt
 import { boushCanopy, boushGrace, boushStation, graceCafe, hallClerestory, hallCourt, hallOutline, studioCorner } from './WestCivic.js';
 import { studioRoof } from './StudioRoof.js';
 import { studioSpan, studioTerrace } from './StudioTerrace.js';
-import { buteFlats, deckFront, westUpper, westWall } from './WestFront.js';
+import { buteFlats, deckFront, westUpper, westWall, yorkWorkshop } from './WestFront.js';
 import { buteHouseBay, terraceCuts, terraceDormer, terraceWalls } from './WestHouses.js';
 
 const { masonry, brick, slate, roofs, precast, lintel, wilsonSage, bronze } = FRONTAGE;
@@ -41,7 +41,7 @@ const blocks = new Map([
   // parking deck, the recreation halls and the block facing Farragut.
   [407403056, [0, 15.4, red, brown]],
   [407401925, [3, 15.4, red, brown]], [407401924, [4, 12.4, precast, brown]],
-  [407401923, [0, 7.3, brown]], [407401934, [2, 4.1, clay]], [407401693, [2, 7.4, buff, red]],
+  [407401934, [2, 4.1, clay]], [407401693, [2, 7.4, buff, red]],
   [407402823, [0, 8.1, clay]],
   // Bute row and the detached houses around the Freemason bend.
   [407401913, [0, 7.1, clay]], [407401914, [3, 9.8, red]], [407401917, [4, 9.8, brown]],
@@ -172,6 +172,10 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
   }
   if (b.id === 407402066) {
     yarmouthShops(mass, bricks, glass, decks, bendFootprint(b));
+    return true;
+  }
+  if (b.id === 407401923) {
+    yorkWorkshop(mass, bricks, glass, decks, b.ring);
     return true;
   }
   if (b.id === 407401921) {

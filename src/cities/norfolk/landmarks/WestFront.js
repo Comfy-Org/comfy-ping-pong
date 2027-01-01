@@ -1,4 +1,6 @@
 import { FRONTAGE, leafTints } from '../materials.js';
+import { doors } from './NorthTrim.js';
+import { rainLeader } from './FreemasonJoinery.js';
 import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, canopy, face, lights, sash, windowBay } from './StreetFront.js';
 import { brickHead, crownBrackets, mansardDormer, mansardSeams, yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
@@ -523,10 +525,185 @@ function studio(mass, glass, f, i, w) {
   }
 }
 
+// York Street beside the deck. Retain the two storeys at the street
+// and step down to high workshop lights along the parking aisle. The
+// split is estimated. Both halves follow the taper of the mapped walls.
+export function yorkWorkshop(mass, bricks, glass, decks, ring) {
+  const [a, b, c, d] = ring;
+  const east = face(mass, b, c), west = face(mass, d, a);
+  const split = 9.6;
+  const turn = east.point(split), opposite = west.point(west.length - split);
+  const front = [a, b, turn, opposite], rear = [opposite, turn, c, d];
+  const street = face(mass, a, b), w = street.length;
+  const red = masonry[0], head = 3.28, low = 4.32, high = 7.18;
+
+  // Return the brick into each opening. Fill back to the recessed
+  // plane above the lintel and below the stone without covering glass.
+  function wall(f, base, top, openings, depth) {
+    const { length, band, point } = f;
+    const back = face(mass, point(0, -depth), point(length, -depth));
+    const cuts = [point(0)];
+    function bond(l, r, y, h) {
+      brickFace(bricks, point(l), point(r), h, red, y, { offset: length - r, rise: y });
+    }
+    let start = 0;
+    for (const [l, r, sill, head] of openings) {
+      bond(start, l, base, top);
+      const left = point(l), right = point(r), p = back.point(l), q = back.point(r);
+      cuts.push(left, p, q, right);
+      for (const [u, v] of [[left, p], [q, right]]) {
+        brickFace(bricks, u, v, head, red, sill, { rise: sill });
+      }
+      if (sill > base) {
+        band(l, r, base, sill - 0.115, 0, red, -depth);
+        bond(l, r, base, sill - 0.115);
+        band(l - 0.084, r + 0.084, sill - 0.115, sill, 0.107, precast, -depth);
+      }
+      if (top > head) {
+        band(l, r, head, top, 0, red, -depth);
+        bond(l, r, head, top);
+      }
+      start = r;
+    }
+    bond(start, length, base, top);
+    return { cuts, back };
+  }
+
+  // An offset stone portal beside a single wide steel display. The
+  // grille and the splayed stone approach sit flush with the brick walk.
+  const door = [0.54, 2.5, 0, head], display = [3.01, w - 0.47, 0.63, head];
+  const { cuts, back } = wall(street, 0, low, [door, display], 0.56);
+  const x = (door[0] + door[1]) / 2;
+  lights(glass, back, door[0], door[1], 0.045, head, 2, bronze);
+  doors(back, x, 0.925, bronze);
+  for (const u of [door[0] - 0.1, door[1] + 0.1]) {
+    street.band(u - 0.1, u + 0.1, 0, head, 0.103, precast, -0.56);
+    street.band(u - 0.14, u + 0.14, 0, 0.39, 0.152, cornice);
+  }
+  street.band(0.26, 2.78, head, head + 0.25, 0.157, lintel, -0.56);
+  const edge = (i, d) => street.point(x + (i - 1.5) * (0.65 + d * 0.15), d * 1.89);
+  for (let j = 0; j < 3; j++) {
+    const l = j + 0.012, r = j + 0.988;
+    mass.block([edge(l, 1), edge(r, 1), edge(r, 0), edge(l, 0)],
+      { top: 0.026, tone: precast, edges: false });
+  }
+  street.band(door[0], door[1], 0, 0.036, 0, slate, -0.56);
+  for (let j = 0; j < 5; j++) street.band(0.62, 2.42, 0.036, 0.041, -0.08 * j, silver, -0.08 * j - 0.027);
+  const [l, r, sill] = display;
+  lights(glass, back, l, r, sill, head, 4, slate);
+  shopLight(back, (l + r) / 2, r - l, sill, head, true, { panels: false });
+  canopy(mass, street, l - 0.19, r + 0.19, 3.07, 3.79, 1.21, FRONTAGE.tires);
+  street.band(l - 0.19, r + 0.19, 2.91, 2.96, 1.222, precast, 1.18);
+
+  // Thin brick piers between the high steel lights, set further apart
+  // towards the deck. Keep a solid strip below the sashes by the cars.
+  function side(f, count, base, top, sill, head, width) {
+    const bays = Array.from({ length: count }, (_, j) => {
+      const x = f.length * (j + 0.5) / count;
+      return [x - width / 2, x + width / 2, sill, head];
+    });
+    const { cuts, back } = wall(f, base, top, bays, 0.34);
+    for (const [j, [l, r]] of bays.entries()) {
+      lights(glass, back, l, r, sill, head, 3, slate, j);
+      back.panel(l, r, head - 0.57, head - 0.5, slate, 0.105);
+      f.band(l - 0.11, r + 0.11, head, head + 0.18, 0.07, brown);
+      if (j) {
+        const u = l - (f.length / count - width) / 2;
+        f.band(u - 0.19, u + 0.19, base, top, 0.096, red);
+        brickFace(bricks, f.point(u - 0.19, 0.096), f.point(u + 0.19, 0.096), top, brown, base, { rise: base });
+      }
+    }
+    return cuts;
+  }
+
+  // The planted bed behind the deck runs across this end wall.
+  // Keep both lights above it and the narrow passage free of steps.
+  const lane = face(mass, c, d);
+  const lower = [...cuts, ...side(east, 6, 0, low, 1.86, 3.61, 3.08),
+    ...side(lane, 2, 0, low, 1.65, 3.61, 2.28), ...side(west, 5, 0, low, 2.16, 3.61, 2.46)];
+  mass.block(lower, { top: low, tone: red, roof: FRONTAGE.roofs[1], edges: false });
+  roofSheets(decks, rear, low + 0.024, 1);
+
+  // Three tall casements under a corbelled street parapet. The high
+  // roof stops at the second pier, leaving a skylight on the lower span.
+  const pitch = w / 3;
+  const bays = [0, 1, 2].map(j => [j * pitch + 0.44, (j + 1) * pitch - 0.44, 4.49, 6.55]);
+  const upper = wall(street, low, high, bays, 0.36);
+  for (const [j, [l, r, sill, head]] of bays.entries()) {
+    const mid = (l + r) / 2;
+    lights(glass, upper.back, l, r, sill, head, 2, slate, j);
+    upper.back.band(l, r, 5.83, 5.91, 0.12, slate);
+    street.band(mid - 0.94, mid + 0.94, 6.55, 6.74, 0.108, brown);
+    street.band(mid - 0.133, mid + 0.133, 6.53, 6.81, 0.146, precast);
+  }
+  const left = face(mass, opposite, a), right = face(mass, b, turn);
+  const upperRing = [...upper.cuts, ...side(right, 2, low, high, 4.72, 6.55, 2.69),
+    turn, ...side(left, 2, low, high, 4.72, 6.55, 2.69)];
+  mass.block(upperRing, { base: low, top: high, tone: red, roof: FRONTAGE.roofs[1], edges: false });
+  brickFace(bricks, turn, opposite, high, red, low, { rise: low });
+  roofSheets(decks, front, high + 0.024, 1);
+  around(mass, front, (f, i) => {
+    const cap = i ? high + 0.32 : high + 0.84;
+    f.band(0, f.length, high, cap, 0, red, -0.29);
+    brickFace(bricks, f.point(0), f.point(f.length), cap, red, high, { rise: high });
+    // Stop the lower coping behind the tall brick face on York.
+    f.band(i === 1 ? 0.28 : -0.04, f.length + (i === 3 ? -0.28 : 0.04),
+      cap, cap + 0.096, 0.07, precast, -0.36);
+    if (i === 2) return;
+    f.band(0, f.length, 4.03, 4.19, 0.139, precast);
+  });
+  street.band(0, w, 6.92, 7.02, 0.13, brown);
+  for (let j = 0; j < 18; j++) {
+    const u = (j + 0.5) * w / 18;
+    street.band(u - 0.115, u + 0.115, 7.02, 7.24, 0.17, red);
+  }
+  street.band(-0.048, w + 0.048, 7.24, 7.38, 0.23, precast);
+  yorkRoof(mass, bricks, rear, low);
+  yorkCurb(mass, east);
+}
+
+// Fold the two glazed slopes over a low curb, with the ridge running
+// parallel to the long walls. Keep the ridge back from the parapet.
+function yorkRoof(mass, bricks, rear, base) {
+  around(mass, rear, (f, i) => {
+    if (!i) return;
+    f.band(0, f.length, base, base + 0.31, 0, brown, -0.24);
+    brickFace(bricks, f.point(0), f.point(f.length), base + 0.31, brown, base, { rise: base });
+    f.band(-0.034, f.length + 0.034, base + 0.31, base + 0.4, 0.055, slate, -0.31);
+    if (i !== 2) rainLeader(mass, f, i === 1 ? f.length - 0.44 : 0.44, base + 0.28, 0.16, slate);
+  });
+  const { length, band, rect } = face(mass, rear[0], rear[1]);
+  const x = length / 2;
+  band(x - 1.53, x + 1.53, base, base + 0.29, -3, slate, -14.6);
+  const section = (half, d, end) => rect(x - half, x + half, -d, -end);
+  mass.loft(section(1.48, 3.06, 14.54), section(0.064, 3.06, 14.54),
+    base + 0.29, base + 1.13, FRONTAGE.windows[1]);
+  for (let j = 0; j <= 8; j++) {
+    const d = 3.06 + j * 1.435;
+    mass.loft(section(1.53, d - 0.043, d + 0.043), section(0.092, d - 0.043, d + 0.043),
+      base + 0.29, base + 1.17, silver, { cap: true });
+  }
+  band(x - 0.102, x + 0.102, base + 1.12, base + 1.21, -2.98, slate, -14.62);
+}
+
+// The lot narrows almost to nothing against the rear corner. Taper
+// the last kerb stone to grade before the two lines meet.
+function yorkCurb(mass, f) {
+  const edge = u => 0.62 - 0.0198 * u;
+  const inside = u => f.point(u, edge(u) - 0.15);
+  const stone = (a, b) => [f.point(a, edge(a)), f.point(b, edge(b)), inside(b), inside(a)];
+  for (let j = 0; j < 14; j++) {
+    const a = 0.8 + j * 1.41, b = a + 1.39;
+    mass.block([inside(a), inside(b), f.point(b), f.point(a)],
+      { top: 0.023, tone: cornice, edges: false });
+    mass.loft(stone(a, b), stone(j ? a : a + 0.77, j === 13 ? b - 0.77 : b),
+      0, 0.115, precast, { cap: true });
+  }
+}
+
 function workshop(mass, glass, f, h, front, id, i, inset) {
   const steelBays = (id === 407401931 && (i === 6 || front)) || (id === 407402909 && i === 7);
   const park = id === 407402823;
-  const shop = park || (id === 407401923 && i <= 1);
   const { length: w, panel, band } = f;
   const floors = Math.max(1, Math.round(h / 4.1));
   // The diagonal walk grazes the end wall at Llewellyn. End the
@@ -541,18 +718,18 @@ function workshop(mass, glass, f, h, front, id, i, inset) {
     const span = Math.min(3.96, pitch - 0.71);
     if (door) {
       const head = Math.min(3.05, dy - 0.54);
-      if (shop) shopDoor(mass, glass, f, x, span, head);
+      if (park) shopDoor(mass, glass, f, x, span, head);
       else if (!inset) entry(glass, f, x, span, head, bronze, slate);
     } else {
       const sill = front ? 0.42 : 0.98;
       const top = dy - 0.7;
       lights(glass, f, x - span / 2, x + span / 2, sill, top, Math.max(2, Math.round(span)), slate, j);
-      if (shop) shopLight(f, x, span, sill, top, front);
+      if (park) shopLight(f, x, span, sill, top, front);
       else panel(x - span / 2, x + span / 2, top - 0.78, top - 0.69, slate, 0.108);
       if (fork) llewellynBay(f, x, span, top);
     }
     if (steelBays) workshopBay(mass, glass, f, x, span, dy, front, door, j);
-    else if (shop && floors === 2) shopSash(glass, f, x, span * 0.79, dy, j);
+    else if (park && floors === 2) shopSash(glass, f, x, span * 0.79, dy, j);
     else {
       for (let k = 1; k < floors; k++) windowBay(f, x, span * 0.79, dy * k + 0.73, dy - 1.46, j + k, 0, 3);
     }
