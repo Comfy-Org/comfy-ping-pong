@@ -20,25 +20,31 @@ function sample(row, bay) {
   return (Math.imul(seed ^ (seed >>> 16), 1597334677) >>> 0) / 4294967296;
 }
 
+// A sweep covers four bays. Move its starting joint on each course.
+function sweepTone(row, bay) {
+  const offset = Math.floor(4 * sample(row, 24));
+  return sample(17 + row, Math.floor(((bay + offset) % 24) / 4));
+}
+
 function coatingAt(angle, distance, radius) {
   // Start the coating at a fork, half a bay from the entrance axis.
   const station = angle * 12 / Math.PI + 0.5;
   const sector = Math.floor(station), fraction = station - sector;
   const id = sector % 24;
-  // Adjacent sections were coated in separate lifts. Keep a narrow
-  // pale overlap up each fall and stagger the ends of the shorter runs.
-  const course = distance / 3.25 + 0.08 * Math.cos(3 * angle) + 0.22 * sample(0, id);
+  // Long fields run down the fall. Cross them with shorter sweeps
+  // shared by several bays. Stagger the two sets of laps so they
+  // don't break the continuous coating into rectangular panels.
+  const fall = distance / 8.4 + sample(0, id);
+  const lift = Math.floor(fall);
+  const field = lerp(sample(lift, id), sample(lift + 1, id), smoothstep(fall - lift, .32, 1));
+  const course = distance / 1.84 + .12 * Math.cos(3 * angle);
   const row = Math.floor(course);
-  const fade = smoothstep(course - row, 0.78, 1);
-  const field = lerp(sample(row, id), sample(row + 1, id), fade);
-  const half = id * 2 + Math.floor(fraction * 2);
-  const pass = lerp(sample(row + 27, half), sample(row + 28, half), fade);
+  const pass = lerp(sweepTone(row, id), sweepTone(row + 1, id), smoothstep(course - row, .66, 1));
   const lap = Math.min(fraction, 1 - fraction) * radius * Math.PI / 12;
   const seam = (1 - smoothstep(lap, 0, 0.25)) * (0.09 + 0.048 * Math.sin(distance * .52 + angle * 5));
-  const lift = lerp(sample(row, 48), sample(row + 1, 48), fade);
-  const fieldTone = 0.16 * (field - 0.5) + 0.07 * (pass - 0.5) + 0.095 * (lift - 0.5);
-  const skirt = 1 - smoothstep(distance, 1.25, 2.24);
-  return 1.12 + (fieldTone + seam) * smoothstep(radius, 7, 25) + 0.17 * skirt;
+  const fieldTone = .095 * (field - .5) + .116 * (pass - .5);
+  const skirt = 1 - smoothstep(distance, .85, 3.8);
+  return 1.19 + (fieldTone + seam) * smoothstep(radius, 7, 19) + .12 * skirt;
 }
 
 // Keep the crown spherical on both roofs. Below the join, follow the
@@ -60,19 +66,18 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     }
   }
   if (opening) {
-    // Keep the surveyed spherical crown. The shoulder steepens over
-    // the drum, then rolls out to the collector in the last two metres.
-    // Share the tangent at the roll so the normal follows the coating
-    // without a crease all the way down to the shallow apron.
-    const toe = new THREE.Vector2(bed.x - 1.26, bed.y + 0.49);
-    const shoulder = run => new THREE.Vector2(toe.x - run, toe.y + run * 0.79);
-    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x - 0.48, bed.y + 0.028),
-      shoulder(-0.44), toe), 8);
-    arc(new THREE.CubicBezierCurve(toe, shoulder(8.45), tangent(13.85), seam), 64);
+    // In the pool elevation the roof flares over the width of the
+    // ring beam. Carry the spherical crown farther down the shoulder
+    // and share a tangent where the steeper fall turns out to the lip.
+    const toe = new THREE.Vector2(bed.x - 3.65, bed.y + 1.42);
+    const shoulder = run => new THREE.Vector2(toe.x - run, toe.y + run * .69);
+    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x - 1.16, bed.y + .12),
+      shoulder(-1.18), toe), 14);
+    arc(new THREE.CubicBezierCurve(toe, shoulder(8.2), tangent(9.4), seam), 54);
   } else {
-    // Turn the coating down over the exposed edge of the vent hood.
-    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x, bed.y + 0.14),
-      tangent(0.82), seam), 8);
+    // Roll the hood down onto a short vertical edge over the louvres.
+    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x, bed.y + .21),
+      tangent(.56), seam), 8);
   }
   for (let i = 0; i <= rows; i++) {
     const a = foot + (head - foot) * (i / rows);
@@ -104,7 +109,7 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     const contact = opening ? Math.min(
       0.27 + 0.73 * smoothstep(r - opening, 0.85, 1.85),
       0.74 + 0.26 * smoothstep(d, 0, 0.64),
-    ) : 1.02;
+    ) : .64 + .4 * smoothstep(d, 0, .36);
     // Follow the coating up each concrete bay to the hood.
     // Sample the same azimuth at both sides of the lathe seam.
     const column = Math.floor(i / profile.length) % sides;
@@ -155,8 +160,8 @@ export function arenaDome(cx, cz, { intrados, soffit, lip, rim }, { sweep, trim,
   sweep(edges, [heel, bed], SIDES);
 
   // Use the same meridians from the collector to the ventilator.
-  const dome = cap(intrados, CROWN - soffit, soffit, VENT, 32, SIDES,
-    new THREE.Vector2(...bed), CROWN - 1.53, COAT);
+  const dome = cap(intrados, CROWN - soffit, soffit, VENT, 36, SIDES,
+    new THREE.Vector2(...bed), CROWN - 2.72, COAT);
   shell.add(dome.geometry, cx, 0, cz);
 
   // Lift the shallow hood clear of the shell on a recessed ventilator.
@@ -165,7 +170,8 @@ export function arenaDome(cx, cz, { intrados, soffit, lip, rim }, { sweep, trim,
   const collar = (parts, profile) => sweep(parts, profile.map(([r, y]) => [VENT + r, curb + y]), 120);
   // The ventilator is a broad dark cylinder in elevation. Let
   // the foot follow the falling roof out to the base of the blades.
-  collar(trim, [[0.98, -0.075], [0.9, 0.005], [0.53, 0.074], [0.53, 0.86]]);
+  collar(trim, [[1.04, -.09], [.99, -.012], [.68, .061], [.64, .098],
+    [.53, .098], [.53, .86]]);
   for (const h of [0.18, 0.36, 0.54, 0.72]) {
     collar(trim, [[0.52, h], [0.81, h - 0.11], [0.81, h - 0.066], [0.52, h + 0.04]]);
   }
@@ -177,9 +183,10 @@ export function arenaDome(cx, cz, { intrados, soffit, lip, rim }, { sweep, trim,
   // A narrow projecting fascia closes the hood. Its upper surface
   // continues the rounded silhouette right to the edge of the drum.
   const nose = VENT + 1.33;
-  collar(trim, [[0.53, 0.86], [0.91, 0.73], [1.26, 0.73], [1.33, 0.78]]);
-  const lid = cap(VENT + 0.88, 0.79, curb + 0.83, 0, 12, 120,
-    new THREE.Vector2(nose, curb + 0.78), curb + 1.12);
+  collar(trim, [[.53, .86], [.91, .73], [1.19, .73], [1.24, .685],
+    [1.31, .685], [1.33, .73], [1.33, .84]]);
+  const lid = cap(VENT + .88, 1.34, curb + .88, 0, 12, 120,
+    new THREE.Vector2(nose, curb + .84), curb + 1.26);
   shell.add(lid.geometry, cx, 0, cz);
   return { mesh: shell.mesh(domeSkin(), 'Scope shell', { keepIndex: true }), top: lid.top };
 }
