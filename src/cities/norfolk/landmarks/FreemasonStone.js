@@ -1,5 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { gableBrick, gableRakes, panelDoor, rainLeader } from './FreemasonJoinery.js';
+import { terraceStack } from './Yarmouth.js';
 import { roofSheets } from './parts.js';
 import { bar } from './NorthTrim.js';
 import { brickFace, face, lights } from './StreetFront.js';
@@ -203,14 +204,15 @@ function mansardDoor(mass, glass, f, x) {
 
 // Cut the full height of each opening from the backing block, then
 // close the spandrels with the same brick courses as the piers.
-function houseWall(mass, bricks, glass, f, axes, top, street = false) {
+function houseWall(mass, bricks, glass, f, axes, top, doorX = null) {
+  const street = doorX !== null;
   const { point, length: w, band } = f, cuts = [];
   const bond = (l, r, base, high) => brickFace(bricks, point(l), point(r), high, red, base,
     { offset: w - r, rise: base });
   const split = street ? 4.4 : top / 2;
   let start = 0;
   for (const x of axes) {
-    const door = street && x === axes.at(-1), half = street ? 0.65 : 0.52;
+    const door = x === doorX, half = street ? 0.65 : 0.52;
     const l = x - (door ? 0.95 : half), r = 2 * x - l, depth = door ? 1.16 : 0.32;
     cuts.push(point(l), point(l, -depth), point(r, -depth), point(r));
     bond(start, l, 0, top);
@@ -227,7 +229,7 @@ function houseWall(mass, bricks, glass, f, axes, top, street = false) {
     }
     for (const k of door ? [1] : [0, 1]) {
       const base = k * split, sill = base + (street ? 0.98 : 0.89);
-      const head = base + split - (street ? 1.03 : 0.82);
+      const head = Math.min(top - 0.54, base + split - (street ? 1.03 : 0.82));
       const a = x - half, b = x + half;
       fill(a, b, base, sill);
       fill(a, b, head, k ? top : split);
@@ -251,8 +253,8 @@ function houseWall(mass, bricks, glass, f, axes, top, street = false) {
     band(l, r, 0.4, 0.46, 0.092, t.cornice);
   };
   if (street) {
-    foot(0, axes.at(-1) - 1.07);
-    foot(axes.at(-1) + 1.07, w);
+    foot(0, doorX - 1.07);
+    foot(doorX + 1.07, w);
   } else foot(0, w);
   for (const h of [split + 0.028, split + 0.178]) band(0, w, h, h + 0.092, 0.088, t.masonry[2]);
   return cuts;
@@ -335,7 +337,8 @@ export function mansardHouse(mass, bricks, glass, decks, ring) {
       const b = loop[(i + 1) % loop.length], f = face(mass, a, b);
       outline.push(a);
       if (openings[i]) {
-        outline.push(...houseWall(mass, bricks, glass, f, openings[i], top, loop === main && i === 0));
+        const doorX = loop === main && i === 0 ? bays.at(-1) : null;
+        outline.push(...houseWall(mass, bricks, glass, f, openings[i], top, doorX));
       } else if (loop === main) {
         brickFace(bricks, a, b, top, red, lower);
       } else if (i > 0) {
@@ -708,5 +711,76 @@ export function freemasonPair(mass, bricks, glass, decks, ring) {
   for (const x of [w / 2 - 4.855, w / 2 + 4.855]) {
     const bay = face(mass, point(x - 2.18, 0.042), point(x + 2.18, 0.042));
     gable(mass, bricks, decks, bay, 2.96, eave, 1.16, red, false, white);
+  }
+}
+
+// A stepped brick end in the West Freemason district style. The coping
+// follows the exposed shoulders only, leaving the bond clear between
+// the two attic lights. The slate pitch runs up behind the parapet.
+function steppedEnd(mass, bricks, glass, front, eave, rise) {
+  const { length: w, point, band } = front;
+  const step = w / 10, height = rise / 5;
+  for (let i = 0; i < 5; i++) {
+    const l = i * step, r = w - l, y = eave + i * height, top = y + height;
+    band(l, r, y, top, 0.24, red, -0.2);
+    brickFace(bricks, point(l, 0.24), point(r, 0.24), top, red, y, { rise: y, offset: l });
+    for (const a of i === 4 ? [l] : [l, r - step]) {
+      const b = i === 4 ? r : a + step;
+      band(a - 0.065, b + 0.065, top - 0.106, top, 0.292, t.cornice, -0.24);
+      band(a - 0.091, b + 0.091, top, top + 0.122, 0.34, t.lintel, -0.29);
+    }
+  }
+  const attic = face(mass, point(0, 0.24), point(w, 0.24));
+  for (const x of [w / 2 - 0.62, w / 2 + 0.62]) {
+    roundLight(mass, glass, attic, x, 0.38, eave + 0.74, eave + 1.72, 0.145);
+  }
+}
+
+// The OSM corner has three canted faces towards Freemason and a
+// separate entry on Yarmouth. Set back the long wall where the mapped
+// sidewalk cuts across the lot, keeping the door on the brick path.
+export function freemasonBay(mass, bricks, glass, decks, ring) {
+  const { point, rect } = face(mass, ring[10], ring[11]);
+  const eave = 8.62, rise = 3.48, lower = 7.92;
+  const depth = 12, side = -1.3, end = -8.52;
+  const main = [point(depth, end), point(-0.07, end), ...ring.slice(6, 9),
+    point(-0.07, side), point(depth, side)];
+  const wing = [point(depth, -0.91), point(21.34, -0.91), ring[0], ring[1], ring[2], point(depth, -7.95)];
+  const walls = (loop, top, openings) => {
+    const outline = [];
+    loop.forEach((a, i) => {
+      const f = face(mass, a, loop[(i + 1) % loop.length]);
+      outline.push(a);
+      if (!openings[i]) return;
+      const doorX = loop === wing && i === 0 ? openings[i][0] : null;
+      outline.push(...houseWall(mass, bricks, glass, f, openings[i], top, doorX));
+      if (i === 0 || i === 5) {
+        rainLeader(mass, f, f.length - 0.23, top, 0.22, t.bronze);
+      }
+      f.band(-0.054, f.length + 0.054, top - 0.34, top - 0.18, 0.126, t.cornice, -0.06);
+      f.band(-0.105, f.length + 0.105, top - 0.18, top, 0.216, t.lintel, -0.13);
+    });
+    mass.block(outline, { top, tone: red, roof: t.roofs[1], edges: false });
+  };
+  const bays = [1.58, 4.53, 7.49, 10.44];
+  walls(main, eave, { 0: bays, 1: [1.55], 2: [0.96], 3: [1], 4: [0.8], 5: bays });
+  walls(wing, lower, { 0: [1.57, 4.69, 7.8], 1: [1.41, 3.94, 6.46], 2: [1.46, 4.36], 4: [1.75] });
+
+  const front = face(mass, main[1], main[5]);
+  gable(mass, bricks, decks, front, depth + 0.07, eave, rise, red, true, white);
+  steppedEnd(mass, bricks, glass, front, eave, rise);
+  // Fold the smaller roof over the actual bay rather than running the
+  // main eave straight across the three projecting windows.
+  const bay = main.slice(2, 6);
+  const centre = point(0.16, -3.2);
+  const crown = bay.map(p => p.map((v, i) => v * 0.18 + centre[i] * 0.82));
+  mass.loft(bay, crown, eave, eave + 0.58, t.slate, { cap: true });
+  const rear = face(mass, wing[1], point(21.34, -7.95));
+  gable(mass, bricks, decks, rear, 9.34, lower, 2.17, red, false, white);
+  roofSheets(decks, [point(21.34, -7.95), ring[0], ring[1], ring[2]], lower + 0.02, 0);
+  for (const [x, ridge] of [[9.71, eave + rise], [18.94, lower + 2.17]]) {
+    const stack = (w, d) => rect(x - w, x + w, -4.18 + d, -4.18 - d);
+    mass.block(stack(0.48, 0.32), { base: ridge - 1.24, top: ridge + 0.92, tone: red, edges: false });
+    terraceStack(mass, bricks, stack, ridge - 0.54, ridge + 0.92);
   }
 }
