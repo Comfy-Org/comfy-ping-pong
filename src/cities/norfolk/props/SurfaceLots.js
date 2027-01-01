@@ -231,7 +231,7 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
     };
     // Jointed back curb and a shallow concrete pan. Keep the pan
     // flush on loading aprons and against an existing street curb.
-    function gutter(start, end, raised = !street && !loading) {
+    function gutter(start, end, raised = !street && !loading, panHeight = 0.01) {
       const middle = (start + end) / 2;
       drains.push(site(middle, 0.415, true));
       const count = Math.round((end - start) / 1.55);
@@ -251,7 +251,7 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
         for (const [p, q] of [[l, Math.min(r, middle - 0.505)], [Math.max(l, middle + 0.505), r]]) {
           if (q - p < 0.02) continue;
           mass.loft(strip(p, q, 0.197, 0.633), strip(p + 0.006, q - 0.006, 0.202, 0.62),
-            0, 0.01, tone.roofs[3], { cap: true });
+            0, panHeight, tone.roofs[3], { cap: true });
         }
       }
       if (raised) shadows.patch(0, STREET, 0, 0, [[strip(start, end, 0.16, 0.2), 0.48],
@@ -455,6 +455,72 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
     corner.stripe(limit, 0, limit, end);
   }
   granbyCourts();
+
+  // The York drive flares into two parallel spaces. BoushStreet lays
+  // the curbs and dividers on this tapered court over the lot asphalt.
+  function yorkCourt() {
+    const lot = 400685099;
+    const [ne, se, sw, nw] = areas.find(a => a.id === lot).ring;
+    const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
+    const court = (u, v) => mix(mix(nw, sw, v), mix(ne, se, v), u);
+    for (const [u, side] of [[0.025, -1], [0.961, 1]]) {
+      const { point, length } = edgeFrame(court(u, 0.32), court(u, 0.61));
+      // The existing curb projects 160 mm into the court. Seat the
+      // flush pan at its foot, stopping short of the flared entrance.
+      const row = shoulder(lot, (t, d) => point(side * t, side * (0.037 - d)));
+      const start = -3.32, end = length - 0.1;
+      // Keep the low paving visible over the drive at grazing angles.
+      row.gutter(side < 0 ? -end : start, side < 0 ? -start : end, false, 0.022);
+
+      // Leave the sight triangles beside the arrows clear. Turn the
+      // white lines back into the bay at both existing dividers.
+      const stripe = (t, d, a, b) => avenues.white.ribbon([
+        point(t, -side * d), point(a, -side * b),
+      ], 0.095, false);
+      const lip = side < 0 ? 2.54 : 2.06;
+      stripe(start, 0.66, start, lip);
+      stripe(start, lip, side < 0 ? 0.56 : 0, lip);
+      stripe(start, 0.66, 0.56, 0.66);
+      for (let i = 0; i < 4; i++) {
+        const t = start + 0.14 + i * 0.77;
+        stripe(t, 0.66, t + 0.8, lip);
+      }
+      stripe(length - 0.56, 0.66, length, 0.66);
+      if (side < 0) {
+        stripe(length - 0.56, lip, length, lip);
+        const { x, z, yaw, seed } = row.site(-length / 2, 1.45, true);
+        avenues.bays.push({ x, z, yaw, seed });
+      }
+
+      // Past the drive end, nest a rain garden against each curb.
+      // Lift the soil just above the street layer inside the coping.
+      const bed = row.site(side * (length + 2.52), 1.45, true);
+      row.plant(bed);
+      const soil = plantedIsland.rim.map(([x, z]) => bed.at(x * 0.9, z * 0.94));
+      mass.loft(soil, soil, 0, 0.024, tone.bronze, { cap: true });
+
+      // Scribe the outer flags of the landing around the actual
+      // coping. Stop at each inlet so its channel stays exposed.
+      const arc = plantedIsland.rim.filter(([x, z]) => x < 0 && side * z > 0)
+        .map(([x, z]) => bed.at(x, z));
+      if (side > 0) arc.reverse();
+      const joint = side < 0 ? 0.312 : 0.674;
+      const flag = [court(side < 0 ? 0.236 : 0.75, 0.79), ...arc,
+        court(side < 0 ? 0.168 : 0.818, 0.87), court(joint, 0.87), court(joint, 0.79)];
+      mass.block(side < 0 ? flag.reverse() : flag,
+        { top: 0.026, tone: tone.cornice, roof: tone.cornice, edges: false });
+    }
+
+    // Continue the rear walk between the noses. Ease the jointed
+    // slabs down to the asphalt along the edge of the turning area.
+    for (let i = 0; i < 3; i++) {
+      const left = 0.313 + i * 0.12, right = left + 0.12;
+      const slab = gap => [court(left + gap, 0.79 + gap * 8), court(right - gap, 0.79 + gap * 8),
+        court(right - gap, 0.87 - gap), court(left + gap, 0.87 - gap)];
+      mass.loft(slab(0), slab(0.0007), 0, 0.026, tone.cornice, { cap: true });
+    }
+  }
+  yorkCourt();
 
   // Keep the gap opposite the cross drive open. Short planting islands
   // replace full-height trees next to the walls and at the turning ends.
