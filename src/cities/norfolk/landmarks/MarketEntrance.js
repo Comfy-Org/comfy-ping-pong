@@ -111,7 +111,7 @@ function portal(mass, bricks, glass, shadows, f) {
 
   // A freestanding brick frame, tied back through the gap below
   // the cut roof. The dark shoe and belt wrap all four pier faces.
-  const head = 10.32, cap = 14.92;
+  const head = 10.32, cap = 13.76;
   for (const u of [c - 6.6, c + 6.6]) {
     masonry(mass, bricks, rect(u - 0.84, u + 0.84, 0, -1.84), 0, cap, t.masonry[4]);
     band(u - 0.87, u + 0.87, 0, 1.12, 0.06, t.bronze, -1.86);
@@ -122,7 +122,12 @@ function portal(mass, bricks, glass, shadows, f) {
   // Wrap the unlettered terracotta lintel over both brick piers.
   // A folded metal bed and recessed soffit expose the depth of the arch.
   masonry(mass, bricks, rect(c - 5.76, c + 5.76, -0.19, -1.84), head, cap, t.stationBrick);
-  masonry(mass, bricks, rect(c - 7.44, c + 7.44, 0.038, -0.24), head + 0.28, cap - 0.14, t.studioPaint[3]);
+  // Frame the terracotta with brick returns under a folded metal cap.
+  masonry(mass, bricks, rect(c - 6.12, c + 6.12, 0.038, -0.24), head + 0.28, cap - 0.14, t.stationBrick);
+  for (const side of [-1, 1]) {
+    const u = c + side * 6.12;
+    band(u - 0.095, u + 0.095, head + 0.28, cap - 0.14, 0.14, t.cornice, -0.24);
+  }
   band(c - 7.48, c + 7.48, head + 0.14, head + 0.28, 0.12, t.cornice, -0.28);
   band(c - 7.54, c + 7.54, cap - 0.14, cap, 0.09, t.cornice, -1.94);
   band(c - 7.56, c + 7.56, cap, cap + 0.18, 0.14, t.silver, -1.98);
@@ -131,7 +136,16 @@ function portal(mass, bricks, glass, shadows, f) {
   // Suspend the canopy from the gate and run the soffit right back
   // to the doors, with no columns out in the public walk.
   band(c - 5.7, c + 5.7, 4.53, 4.89, 4.19, t.bronze, -gate.doors);
-  band(c - 5.78, c + 5.78, 4.8, 4.97, 4.28, t.slate, -gate.beam);
+  band(c - 5.78, c + 5.78, 4.8, 4.97, 4.28, t.silver, -gate.beam);
+  // The shallow shed falls towards the drive. Return the rear flashing
+  // to the recessed fanlights between the two freestanding piers.
+  mass.loft(rect(c - 5.71, c + 5.71, 4.22, -gate.beam), rect(c - 5.71, c + 5.71, -2.95, -gate.beam),
+    4.97, 5.62, t.roofs[0], { cap: true });
+  for (let i = -7; i <= 7; i++) {
+    const x = c + 0.74 * i;
+    const rib = d => rect(x - 0.035, x + 0.035, d, d - 0.51);
+    mass.loft(rib(4.22), rib(-2.95), 5.01, 5.66, t.slate);
+  }
   band(c - 5.65, c + 5.65, 4.49, 4.54, 4.03, t.theatreBlock, -gate.doors);
   band(c - 5.7, c + 5.7, 4.31, 4.56, 4.19, t.bronze, 4.02);
   for (let i = -5; i <= 5; i++) {

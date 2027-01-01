@@ -48,6 +48,7 @@ function metalRoof(mass, skirt, ridge, eave, peak, color = t.paint[1], { open = 
       mass.loft(cap(0), cap(length), eave, peak, t.silver, { cap: true });
     });
   }
+  const rib = hips ? t.slate : color === t.silver || color === t.paint[1] ? t.windows[3] : t.roofs[1];
   for (let i = 0; i < skirt.length; i++) {
     const j = (i + 1) % skirt.length;
     const { point, length } = edgeFrame(skirt[i], skirt[j]);
@@ -59,14 +60,13 @@ function metalRoof(mass, skirt, ridge, eave, peak, color = t.paint[1], { open = 
     // Sink the back of each fold into its pitch, even on the shallow
     // slopes over the river. Keep the outer edge just above the sheet.
     const depth = Math.min(0.32, 0.06 * run / (peak - eave));
-    const n = Math.ceil(length / 0.86);
+    const n = Math.ceil(length / (hips ? 0.68 : 0.86));
     for (let k = 1; k < n; k++) {
       const u = k * length / n;
       const h = u < l ? u / l : u > r ? (length - u) / (length - r) : 1;
       const fold = d => [point(u - 0.036, -d), point(u + 0.036, -d),
         point(u + 0.036, -d - depth), point(u - 0.036, -d - depth)];
-      mass.loft(fold(0), fold(run * h), eave + 0.04, eave + (peak - eave) * h + 0.04,
-        color === t.silver || color === t.paint[1] ? t.windows[3] : t.roofs[1]);
+      mass.loft(fold(0), fold(run * h), eave + 0.04, eave + (peak - eave) * h + 0.04, rib);
     }
   }
 }
@@ -115,6 +115,46 @@ function hipEaves(mass, skirt, sides) {
   }
 }
 
+// One standing-seam pitch between the two hips on Waterside Drive.
+// Cut back only the eave behind the brick portal. All three runs meet
+// the same ridge, with the outer seams dying into the hip valleys.
+// https://www.buffaloconstruction.com/projects/waterside-district
+function driveRoof(mass, rect) {
+  const front = -6.35, ridge = 5.86, eave = 10.56, peak = 13.84;
+  const slope = (peak - eave) / (ridge - front);
+  const height = z => eave + slope * (z - front);
+  const centre = (24 + 63) / 2, a = centre - gate.half, b = centre + gate.half;
+  const cut = -5 + gate.beam - 0.92;
+  const sheet = (l, r, start, left, right) => {
+    const y = height(start);
+    mass.loft(rect(l, r, start, start + 1.28), rect(left, right, ridge, ridge + 1.28),
+      y, peak, t.roofs[0], { cap: true, soffit: true });
+    slab(mass, rect(l, r, start, start + 1.28), 10.2, y - 0.11, t.slate);
+    slab(mass, rect(l, r, start - 0.08, start + 1.28), y - 0.11, y, t.lintel);
+  };
+  const west = 25.76, east = 60.95, left = 23.68, right = 68.52;
+  sheet(west, a, front, left, a);
+  sheet(a, b, cut, a, b);
+  sheet(b, east, front, b, right);
+  // Close both rakes down to the return masonry inside the opening.
+  for (const x of [a, b]) {
+    const lip = z => rect(x - 0.09, x + 0.09, z, z + 1.36);
+    mass.loft(lip(front), lip(cut), eave + 0.035, height(cut) + 0.035, t.silver);
+  }
+  const pitch = 0.68;
+  for (let i = Math.ceil((left - centre) / pitch); i * pitch < right - centre; i++) {
+    const u = centre + i * pitch;
+    const valley = Math.max(0, (west - u) / (west - left), (u - east) / (right - east));
+    const z = Math.max(u > a && u < b ? cut : front, front + valley * (ridge - front));
+    const seam = d => rect(u - 0.036, u + 0.036, d, d + 0.31);
+    mass.loft(seam(z), seam(ridge), height(z) + 0.073, peak + 0.073, t.slate);
+  }
+  // The back pitch lands on the flat deck short of the glazed monitor.
+  mass.loft(rect(28.9, 63.4, 8.49, 9.68), rect(left, right, ridge, ridge + 1.28),
+    11.56, peak, t.roofs[1]);
+  slab(mass, rect(left, right, ridge - 0.13, ridge + 1.39), peak, peak + 0.12, t.silver);
+}
+
 function hallRoofs(mass, glass, { ring, rect }) {
   // The west pitches stop at the two sides of the glass lantern.
   // Keep a hipped apron at each end instead of running metal up
@@ -126,8 +166,8 @@ function hallRoofs(mass, glass, { ring, rect }) {
   // Pinch the river end down to a short ridge. The lantern stops
   // behind the hips so the standing seams meet above the corner bay.
   const westPeak = 15.64;
-  metalRoof(mass, west, spine, 10.54, westPeak, t.paint[1], { hips: true });
-  hipEaves(mass, west, [0, 4, 5, 6, 7, 8]);
+  metalRoof(mass, west, spine, 10.54, westPeak, t.roofs[0], { hips: true });
+  hipEaves(mass, west, [0, 1, 2, 4, 5, 6, 7, 8]);
   roofLight(mass, glass, ring([[15.22, 6.5], [15.22, 33.1]]), 4.12, westPeak, 16, 17.36);
 
   // Run a single hip from the bridge around the long east wall.
@@ -138,8 +178,8 @@ function hallRoofs(mass, glass, { ring, rect }) {
   const court = ring([[72.5, -5], [76.5, -9], [101, -9], [105, -5],
     [105, 31], [97, 39], [80.5, 39], [72.5, 31]]);
   const shoulder = 15.68;
-  metalRoof(mass, east, court, 10.54, shoulder, t.paint[1], { hips: true, open: true });
-  hipEaves(mass, east, [3, 4, 5, 6]);
+  metalRoof(mass, east, court, 10.54, shoulder, t.roofs[0], { hips: true, open: true });
+  hipEaves(mass, east, [0, 1, 2, 3, 4, 5, 6]);
   slab(mass, court, 10.22, 12.44, t.paint[0]);
   // The service well has a high screened back and a lower river
   // edge. Let the raised monitor show above the pale forward coping.
@@ -226,13 +266,8 @@ function hallRoofs(mass, glass, { ring, rect }) {
     }
   }
 
-  // The flanks project either side of a lower, recessed span.
-  // Stop the inner eave clear of the masonry gate and its ties.
-  const centre = (24 + 63) / 2;
-  const a = centre - gate.half, b = centre + gate.half;
-  metalRoof(mass, rect(22, a, -6, 10.4), rect(22.5, a, 5.1, 5.6), 10.49, 12.91);
-  metalRoof(mass, rect(a, b, -5 + gate.beam - 0.72, 10.4), rect(a, b, 5.1, 5.6), 10.51, 12.34);
-  metalRoof(mass, rect(b, 72, -6, 10.4), rect(b, 71.5, 5.1, 5.6), 10.49, 12.91);
+  driveRoof(mass, rect);
+
   // Break the high screens into stepped banks. A recessed dark
   // plinth and an inset pitched hood separate each from the roof.
   const screen = (a, b, l, r, base, h) => {
@@ -290,14 +325,43 @@ function balcony(mass, glass, plan, lip, i) {
     band(0, length, 5.57, 5.63, 0, t.slate, -0.11);
     return;
   }
-  if (east) return riverFascia(glass, outer, 4.94);
-  for (const y of [5.12, 5.43, 5.74, 6.04]) {
-    band(0, length, y, y + 0.065, 0, t.slate, -0.085);
+  riverFascia(glass, outer, 4.94);
+}
+
+// The clipped drive corner has a projecting window wall under the
+// hip. Tilt the glass back to the brick header and return it at both
+// jambs, with all the depth carried above the clear storefront.
+function cornerBay(mass, glass, f) {
+  const { length, band, rect } = f;
+  const l = 0.54, r = length - l, sill = 5.17, head = 8.96;
+  const bottom = 1.57, top = 0.28;
+  const depth = y => bottom + (top - bottom) * (y - sill) / (head - sill);
+  mass.loft(rect(l, r, 0.41, -0.52), rect(l, r, bottom, -0.52),
+    4.22, 4.76, t.slate, { soffit: true });
+  band(l, r, 4.76, sill, bottom, t.bronze, -0.72);
+  band(l - 0.12, r + 0.12, 4.94, 5.11, bottom + 0.46, t.silver, -0.78);
+  band(l, r, head, 9.26, top + 0.12, t.bronze, -0.73);
+  // Recess the darker transoms under the overhang. The two end panes
+  // return to the masonry, the intermediate ones stop at the mullions.
+  const bays = 5;
+  for (let i = 0; i <= bays; i++) {
+    const x = l + (r - l) * i / bays;
+    if (i < bays) {
+      const pane = y => {
+        const d = depth(y);
+        return rect(x, x + (r - l) / bays, d, i === 0 || i === bays - 1 ? -0.32 : d - 0.07);
+      };
+      glass.loft(pane(sill), pane(8.24), sill, 8.24, i % 2 ? t.lancet : t.windows[2]);
+      glass.loft(pane(8.24), pane(head), 8.24, head, t.paint[2]);
+    }
+    const stile = d => rect(x - 0.08, x + 0.08, d + 0.12, d - 0.09);
+    mass.loft(stile(bottom), stile(top), sill, head, t.slate);
+    if (i % 2 === 0 || i === bays) {
+      tube(mass, f.point(x, bottom + 0.38), 5.09, f.point(x, 0.1), 9.66, 0.044, t.bronze);
+    }
   }
-  const count = Math.ceil(length / 1.64);
-  for (let j = 0; j < count; j++) {
-    const u = length * j / count;
-    band(u - 0.045, u + 0.045, 4.94, 6.09, 0, t.slate, -0.1);
+  for (const y of [sill, 8.18, head - 0.12]) {
+    band(l - 0.08, r + 0.08, y, y + 0.12, depth(y) + 0.11, t.slate, depth(y) - 0.16);
   }
 }
 
@@ -305,7 +369,7 @@ function balcony(mass, glass, plan, lip, i) {
 // deep steel canopy below a continuous brick head. The gallery turns
 // the corner to meet the pedestrian bridge above the recessed shops.
 // https://www.buffaloconstruction.com/projects/waterside-district
-function bridgeShops(mass, bricks, glass, shadows, plan, lip, i) {
+function bridgeShops(mass, bricks, glass, shadows, plan, i) {
   const f = face(mass, plan[i], plan[i + 1]);
   const { point, band, rect, length } = f;
   const along = i === 6;
@@ -346,6 +410,10 @@ function bridgeShops(mass, bricks, glass, shadows, plan, lip, i) {
       shop.band(l, r, 2.86, 3.09, 0.2, frame);
       band(l, r, 4.2, 4.49, -0.31, frame, -1.16);
     }
+    if (!along) {
+      brick(l, r, 9.19, 10.22, 0, -0.76, tone);
+      continue;
+    }
     // Deep timber surrounds below a continuous masonry head. Keep
     // the high transoms visible over the steel gallery rail.
     lights(glass, hall, l, r, 5.08, 8.88, 3, t.bronze, j + 1);
@@ -359,10 +427,13 @@ function bridgeShops(mass, bricks, glass, shadows, plan, lip, i) {
     brick(l, r, 8.88, 10.22, 0, -0.76, tone);
     band(l, r, 8.82, 8.96, 0.09, t.bronze, -0.76);
   }
-  // Mitre the deck at the clipped corner. Terminate it at the bridge
-  // landing, without a support in the walk below.
-  const end = along ? point(width, 3.1) : lip[6];
-  const start = along ? lip[6] : point(0, 1.93);
+  const depth = along ? 2.31 : 1.82;
+  const shade = d => rect(-d, width + d, depth + d, -1.1 - d);
+  shadows.patch(0, STREET, 0, 0, [[shade(0), 0.37], [shade(0.84), 0.15], [shade(1.62), 0]]);
+  if (!along) return cornerBay(mass, glass, f);
+
+  // End the deck at the last pier, clear of the raking window wall.
+  const start = point(0, 3.1), end = point(width, 3.1);
   const deck = [start, end, point(width), point(0)];
   slab(mass, deck, 4.36, 4.75, t.slate);
   slab(mass, deck, 4.75, 4.95, t.lintel);
@@ -374,16 +445,13 @@ function bridgeShops(mass, bricks, glass, shadows, plan, lip, i) {
     const beam = face(mass, point(u, -0.28), edge.point(v, -0.08));
     beam.band(0, beam.length, 4.16, 4.4, 0.11, t.bronze, -0.11);
   }
-  const endRail = along ? face(mass, end, point(width)) : face(mass, point(0), start);
-  for (const rail of [edge, endRail]) {
+  for (const rail of [face(mass, point(0), start), edge, face(mass, end, point(width))]) {
     for (const y of [5.22, 5.52, 5.82, 6.08]) rail.band(0, rail.length, y, y + 0.057, 0, t.slate, -0.09);
   }
   for (let j = 0; j <= bays * 3; j++) {
     const x = edge.length * j / (bays * 3);
     edge.band(x - 0.047, x + 0.047, 4.94, 6.13, 0.014, t.slate, -0.09);
   }
-  const shade = d => rect(-d, width + d, 2.31 + d, -1.1 - d);
-  shadows.patch(0, STREET, 0, 0, [[shade(0), 0.37], [shade(0.84), 0.15], [shade(1.62), 0]]);
 }
 
 export function marketHalls(mass, market, bricks, glass, shadows) {
@@ -415,11 +483,11 @@ export function marketHalls(mass, market, bricks, glass, shadows) {
   slab(mass, ledge, 9.94, 10.22, t.roofs[2]);
   for (let i = 0; i < plan.length; i++) {
     if (i >= 9 && i <= 18) riverGallery(mass, bricks, glass, shadows, plan, lower, upper, lip, i);
-    else if (i === 5 || i === 6) bridgeShops(mass, bricks, glass, shadows, plan, terrace, i);
+    else if (i === 5 || i === 6) bridgeShops(mass, bricks, glass, shadows, plan, i);
     else if (i === 3 || i === 7) driveFront(mass, bricks, glass, shadows, plan, i);
     else marketWing(mass, bricks, glass, shadows, plan, lip, i);
   }
-  for (const i of [1, 9, 11, 15, 16, 17, 18]) balcony(mass, glass, plan, lip, i);
+  for (const i of [9, 11, 15, 16, 17, 18]) balcony(mass, glass, plan, lip, i);
   riverTerrace(mass, bricks, shadows, plan, lip);
   hallRoofs(mass, glass, { ring, rect });
   marketBridge(mass, bricks, glass, market);
@@ -560,12 +628,12 @@ export function marketCourt(mass, { plan, quay: court }, paving, flags, asphalt)
         point(end, -roadHalf - pullIn), (i - mouth) / (straight - mouth));
     }
     const u = i * length / intervals;
-    // Leave a straight shoulder at each lowered landing. Measure
-    // the tapers in metres so the apron can follow without folding.
-    const fromWest = (i - 9) * length / intervals;
-    const toGate = (ramp - half - i) * length / intervals;
-    const flare = Math.max(0, Math.min(1, (fromWest - 2.4) / 10.6, (toGate - 3.5) / 13.2));
-    const bay = 1.72 * flare * flare * (3 - 2 * flare);
+    // Bow the boarding edge towards the market on a single curve.
+    // The tangent returns to the road bearing before either ramp.
+    const bow = 9 * length / intervals + 2.4;
+    const stop = (ramp - half) * length / intervals - 3.5;
+    const phase = Math.max(0, Math.min(1, (u - bow) / (stop - bow)));
+    const bay = 2.16 * Math.sin(Math.PI * phase) ** 2;
     return point(u, -roadHalf - pullIn - bay);
   };
   const station = i => {
@@ -652,12 +720,20 @@ export function marketCourt(mass, { plan, quay: court }, paving, flags, asphalt)
   // Keep the wide concrete pan at the diagonal walk, then narrow
   // the gutter along the bay. Taper to asphalt at each crossing.
   for (const [kerb, width] of [[approach, 1.44], [boarding, 0.48], [departure, 0.42]]) {
-    const gutter = kerb.map((at, i) => {
+    const pan = kerb.map((at, i) => {
       const u = i / (kerb.length - 1);
       const flare = Math.min(1, u * 4, (1 - u) * 4);
-      return at(-width * flare * flare * (3 - 2 * flare));
+      const reach = width * flare * flare * (3 - 2 * flare);
+      return d => at(-reach * d);
     });
-    flags.shape([...kerb.map(at => at(0.04)), ...gutter.reverse()]);
+    flags.shape([...kerb.map(at => at(0.04)), ...pan.map(at => at(1)).reverse()]);
+    // Fold the concrete down to the asphalt. Stop the raised edge
+    // one station before each ramp, leaving the crossing at grade.
+    for (let i = 2; i < pan.length - 1; i++) {
+      const a = pan[i - 1], b = pan[i];
+      const strip = d => [a(0), a(d), b(d), b(0)];
+      mass.loft(strip(1), strip(0.13), 0.004, 0.042, t.cornice, { cap: true });
+    }
   }
   // Keep the edge bands separate across the two ramps. Let the
   // apron widen gradually between the loading edge and the through walk.

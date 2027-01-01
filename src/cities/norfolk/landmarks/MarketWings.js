@@ -1,5 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
+import { shopBank } from './MarketEntrance.js';
 import { tube } from './NauticusSteel.js';
 import { STREET } from './Podium.js';
 
@@ -95,8 +96,47 @@ function wingSash(mass, glass, f, a, b, sill, head, east) {
     sill - 0.19, sill, east ? t.lintel : t.cornice, { cap: true, soffit: true });
 }
 
+// The short western frontage has two timber-framed openings under
+// a deep brick head. The suspended metal canopy spans both door banks
+// and turns up against the sill course, with no posts on the walk.
+function driveBays(mass, bricks, glass, shadows, f) {
+  const { point, band, rect, length } = f;
+  const mid = length / 2, timber = t.masonry[3], tone = t.masonry[1];
+  for (const u of [0, mid, length]) {
+    const a = Math.max(0, u - 0.56), b = Math.min(length, u + 0.56);
+    brick(mass, bricks, rect(a, b, 0, -1.21), 0.62, 8.31, tone);
+    band(a, b, 0, 0.62, 0.04, t.bronze, -1.21);
+    const x = (a + b) / 2;
+    tube(mass, point(x, 2.76), 4.63, point(x, 0), 8.93, 0.051, t.slate);
+  }
+  brick(mass, bricks, rect(0, length, 0, -0.8), 8.31, 10.21, tone);
+  for (const x of [0, mid]) {
+    const a = x + 0.56, b = x + mid - 0.56;
+    shopBank(mass, glass, f, a, b, -1.14, x ? 2 : 1, timber);
+    band(a, b, 4.29, 4.99, 0, t.bronze, -1.15);
+    const wall = face(mass, point(a, -0.56), point(b, -0.56));
+    lights(glass, wall, 0, wall.length, 4.99, 8.31, 3, t.bronze, 1);
+    for (let i = 0; i <= 3; i++) {
+      const u = a + (b - a) * i / 3;
+      band(u - 0.082, u + 0.082, 4.96, 8.35, -0.12, timber, -0.6);
+    }
+    band(a, b, 7.62, 7.76, -0.15, timber, -0.6);
+    band(a - 0.09, b + 0.09, 8.22, 8.39, 0.08, timber, -0.64);
+  }
+  mass.loft(rect(0, length, 2.93, -0.5), rect(0, length, 0.11, -0.5),
+    4.57, 4.95, t.roofs[1], { cap: true, soffit: true });
+  band(0, length, 4.31, 4.58, 2.96, t.silver, 2.78);
+  for (let i = 0; i <= 8; i++) {
+    const x = 0.16 + (length - 0.32) * i / 8;
+    band(x - 0.066, x + 0.066, 4.34, 4.58, 2.81, t.slate, -0.46);
+  }
+  const shade = d => rect(-d, length + d, 2.95 + d, -0.7 - d);
+  shadows.patch(0, STREET, 0, 0, [[shade(0), 0.34], [shade(0.9), 0.16], [shade(1.7), 0]]);
+}
+
 export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
   const f = face(mass, plan[i], plan[(i + 1) % plan.length]);
+  if (i === 1) return driveBays(mass, bricks, glass, shadows, f);
   const { point, band, length: w, rect } = f;
   const east = i === 8, west = i === 19;
   const tone = east ? t.masonry[0] : t.masonry[1];
