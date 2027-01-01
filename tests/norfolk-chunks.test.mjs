@@ -25,7 +25,7 @@ import { stationSeats } from '../src/cities/norfolk/props/MonticelloSeats.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
 import { monticelloPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
-import { asphalt, goLens, kerb, paint, PAVER, stopLens, TONES, WALK_LENS, yellow } from '../src/cities/norfolk/materials.js';
+import { asphalt, goLens, kerb, lawn, paint, park, PAVER, stopLens, TONES, WALK_LENS, yellow } from '../src/cities/norfolk/materials.js';
 import { sidewalkProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
 // These camera tests supply layout data for one chunk. After testing the
@@ -365,7 +365,7 @@ test('mapped water, lawns and parks preserve survey order and cull individual fa
   const street = { group: new Group() };
   const chunks = streetChunks(street, new Shadows(), []);
   const layout = await chunks.prefetchId('green-turf');
-  const ids = ['map-ground', 'map-water', 'map-lawns', 'map-parks'];
+  const ids = ['map-ground', 'map-water', 'map-greens'];
   for (const id of ids) assert.equal(await chunks.prefetchId(id), layout);
   assert.equal(street.group.children.length, 0);
   for (const id of chunks.chunks.keys()) if (!ids.includes(id)) chunks.chunks.delete(id);
@@ -378,28 +378,40 @@ test('mapped water, lawns and parks preserve survey order and cull individual fa
     assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)), id);
     return group;
   });
-  const [land, water, lawns, parks] = layers;
-  assert.deepEqual(layers.map(m => m.name), ['land', 'water', 'lawns', 'parks']);
-  assert.deepEqual(layers.map(m => m.renderOrder), [-89, -88, -87, -86]);
-  const view = (x, z) => new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
-  for (const [id, kind, patch] of [
-    ['map-parks', 'park', view(-467, 134)],
-    ['map-lawns', 'grass', view(-60, 351)],
-    ['map-water', 'water', view(556, 145)],
-  ]) {
+  const [land, water, greens] = layers;
+  assert.deepEqual(layers.map(m => m.renderOrder), [-89, -88, -87]);
+  const survey = kind => {
     const source = new Flat();
     for (const a of plan.areas) {
       if (a.kind === kind && a.id !== layout.GREEN) source.shape(a.ring, a.holes);
     }
+    return source;
+  };
+  const grass = survey('grass'), parks = survey('park');
+  const combined = Flat.join(grass, parks);
+  const colors = greens.geometry.toNonIndexed().attributes.color.array;
+  const baseColor = new Float32Array(lawn().color.toArray());
+  const overlayColor = new Float32Array(park().color.toArray());
+  assert.ok(greens.material.vertexColors);
+  assert.equal(colors.length, combined.at.length);
+  assert.ok(colors.every((v, i) => v === (i < grass.at.length ? baseColor : overlayColor)[i % 3]));
+
+  const view = (x, z) => new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
+  for (const [id, source, patch] of [
+    ['map-greens', combined, view(-467, 134)],
+    ['map-greens', combined, view(-60, 351)],
+    ['map-greens', combined, new Box3(new Vector3(215, -2, -450), new Vector3(340, 0, -320))],
+    ['map-water', survey('water'), view(556, 145)],
+  ]) {
     const mesh = chunks.get(id).group;
     assert.equal(mesh.position.y, STREET);
     const original = checkMappedFaces(chunks, id, source, patch);
-    for (const layer of [water, lawns, parks]) assert.equal(layer.visible, layer === mesh, layer.name);
+    for (const layer of [water, greens]) assert.equal(layer.visible, layer === mesh, layer.name);
     chunks.update({ x: 0, z: 0 });
     assert.deepEqual(mesh.geometry.index.array, original);
   }
   chunks.update({ x: 0, z: 0 }, view(0, 0), chunks.chunks.get('map-ground').box);
-  assert.ok(land.visible && !water.visible && !lawns.visible && !parks.visible);
+  assert.ok(land.visible && !water.visible && !greens.visible);
 });
 
 test('MacArthur Green and Brambleton share one download and cull their flagstones independently', async t => {
@@ -2228,7 +2240,7 @@ test('Monticello seats keep platform layout and cull the two etched bays indepen
   }
 });
 
-test('Monticello paints the full rail corridor in order and tiers both turns independently', async t => {
+test('Monticello tiers both bends and clips rail grooves and verges face by face', async t => {
   stubStreetCanvas(t);
   const street = { group: new Group(), _laid: 12 };
   const mass = new Massing(), chunks = streetChunks(street, new Shadows(), [], mass);
@@ -2260,15 +2272,17 @@ test('Monticello paints the full rail corridor in order and tiers both turns ind
   }
   const turn = new Box3(new Vector3(-90, -2, 115), new Vector3(-82, 0, 123));
   const square = new Box3(new Vector3(40, -2, 697), new Vector3(48, 0, 705));
-  for (const id of ['track-paving', 'rail-grooves']) {
-    const { group } = chunks.get(id);
-    assert.deepEqual(chunks.chunks.get(id).rangeLOD, slabLOD);
-    checkPavingTiers(chunks, group, turn);
-    checkPavingTiers(chunks, group, square);
+  const paving = chunks.get('track-paving').group;
+  assert.deepEqual(chunks.chunks.get('track-paving').rangeLOD, approachLOD);
+  for (const view of [turn, square]) {
+    checkPavingTiers(chunks, paving, view, { lod: approachLOD });
+    chunks.update({ x: 0, z: 0 });
+    checkMappedFaces(chunks, 'rail-grooves', tracks.grooves, view);
   }
   assert.equal(chunks.get('scope-verge').group.visible, false);
   const verge = new Box3(new Vector3(-80, -2, 117), new Vector3(-78, 0, 123));
-  checkPavingTiers(chunks, chunks.get('scope-verge').group, verge);
+  chunks.update({ x: 0, z: 0 });
+  checkMappedFaces(chunks, 'scope-verge', turf, verge, 8);
   assert.equal(chunks.get('scope-verge').group.visible, true);
 });
 
