@@ -2712,26 +2712,33 @@ test('Market court installs once before sidewalk fittings and trims real sites f
   // A view clipping the fan no longer submits the entire inlay.
   const tip = mesh.localToWorld(new Vector3().fromBufferAttribute(mesh.geometry.attributes.position, 0));
   const patch = new Box3(tip.clone(), tip.clone()).expandByScalar(0.01);
-  for (const [camera, sun] of [[patch, gap], [gap, patch]]) {
+  const { index, drawRange, groups } = mesh.geometry;
+  const draw = (camera, sun) => {
     chunks.update(position, camera, sun);
-    const { start, count } = mesh.geometry.drawRange;
-    assert.ok(mesh.visible && start === 0 && count > 0 && count < rangeSizes[0] * 3);
-  }
-  // A camera on the fan and sun on the last bed can skip the middle
-  // of the buffer without losing either end or changing triangle order.
+    assert.ok(mesh.visible && drawRange.start === 0 && drawRange.count > 0);
+    return index.array.slice(0, drawRange.count);
+  };
+  const fan = draw(patch, gap);
+  assert.ok(fan[0] === 0 && fan.length < rangeSizes[0] * 3);
+  assert.ok(new Set(fan).size < fan.length);
+  assert.deepEqual(draw(gap, patch), fan);
+  // Opposite ends of the court share a single draw in source order.
   const positions = mesh.geometry.attributes.position;
   const end = mesh.localToWorld(new Vector3().fromBufferAttribute(positions, positions.count - 1));
-  chunks.update(position, patch, new Box3(end.clone(), end.clone()).expandByScalar(0.01));
-  const pages = mesh.geometry.groups;
-  assert.ok(pages.length >= 2 && pages[0].start === 0);
-  assert.ok(pages[0].count < pages[1].start);
-  assert.equal(pages.at(-1).start + pages.at(-1).count, positions.count);
+  const bed = new Box3(end.clone(), end.clone()).expandByScalar(0.01);
+  const last = draw(gap, bed);
+  assert.ok(last[0] >= positions.count - rangeSizes.at(-1) * 3);
+  const both = draw(patch, bed);
+  assert.equal(groups.length, 0);
+  assert.deepEqual(both.slice(0, fan.length), fan);
+  assert.deepEqual(both.slice(fan.length), last);
+  assert.deepEqual(draw(bed, patch), both);
   // The first trench follows the fan, door landing and two porch beds.
   const start = rangeSizes.slice(0, 4).reduce((sum, size) => sum + size, 0) * 3;
   for (const [camera, sun] of [[drain, gap], [gap, drain]]) {
-    chunks.update(position, camera, sun);
-    assert.equal(mesh.visible, true);
-    assert.deepEqual(mesh.geometry.drawRange, { start, count: rangeSizes[4] * 3 });
+    const trench = draw(camera, sun);
+    assert.equal(trench.length, rangeSizes[4] * 3);
+    assert.ok(trench.every((vertex, i) => vertex === start + i));
   }
 });
 

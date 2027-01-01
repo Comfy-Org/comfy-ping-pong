@@ -3113,7 +3113,32 @@ test('range reuse stays within a clipped draw and leaves collapsed faces and ind
   assert.deepEqual([...index.array], [...indexed.index.array]);
 });
 
-test('range tiers require compact camera draws and ordered finite thresholds', () => {
+test('compact unions keep a shadow-only run at its camera tier when it changes slots', () => {
+  const positions = [];
+  for (const x of [0, 40]) {
+    positions.push(x, 0, 0, x + 1, 0, 0, x, 0, 1, x, 0, 0, x + 1, 0, 0, x + 1, 0, 1);
+  }
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(new Group(), []);
+  mesh.castShadow = true;
+  chunks.addStatic('court', mesh, { cullRanges: 'compactUnion', rangeSize: 2,
+    rangeLOD: { midAt: 10, farAt: 20, hysteresis: 2, returnHysteresis: 3, includeHeight: true } });
+  const { index, drawRange } = mesh.geometry;
+  const view = x => new Box3(new Vector3(x - 1, -1, -1), new Vector3(x + 2, 1, 2));
+  const left = view(0), right = view(40), gap = view(20);
+  const draw = (y, camera, sun) => {
+    chunks.update({ x: 40, y, z: 0 }, camera, sun);
+    return [...index.array.subarray(0, drawRange.count)];
+  };
+  const near = [6, 7, 8, 9, 10, 11], mid = [6, 7, 8, 6, 7, 11];
+  assert.deepEqual(draw(0, gap, right), near);
+  assert.deepEqual(draw(12, right, right), near);
+  assert.deepEqual(draw(13, left, right), [0, 1, 2, 0, 1, 5, ...mid]);
+  assert.deepEqual(draw(8, gap, right), mid);
+  assert.deepEqual(draw(7, right, gap), near);
+});
+
+test('range tiers require compact draws and ordered finite thresholds', () => {
   const make = (lod, cullRanges = 'compact') => new CityChunks(new Group(), [{
     id: 'road', bounds, cameraOnly: true, cullRanges, rangeLOD: { midAt: 10, farAt: 20, ...lod },
   }]);
