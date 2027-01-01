@@ -738,6 +738,55 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
   return verge;
 }
 
+// Bring the curb back to the Monticello crossing alongside the long
+// display windows. The walk and the carriageway have different skews.
+// Leave room for both the scored flags and the brick behind the stones.
+function placeApproach(roads, { brick, borders, downtown, white, trees }, kerbs, roadway, mass) {
+  const { pts, width } = roads.find(r => r.id === 20612267);
+  const path = plan.paths.find(p => p.id === 613609610);
+  const corner = path.pts.at(-1);
+  const crossing = plan.paths.find(p => p.id === 1492977162);
+  const start = pts.findIndex(([x]) => x < corner[0]);
+  const road = edgeFrame(pts[start], pts[start + 1]);
+  const lane = width / 2;
+  const at = (t, d = 0) => road.point(t, lane + d);
+  // Two tangent-ended tapers frame a short loading recess. Drop the
+  // last stones before the crossing and keep the corner flush.
+  const first = 9.6, last = 28.2, depth = 1.46;
+  const shoulder = (t, sign) => Array.from({ length: 9 }, (_, j) => {
+    const k = j / 8;
+    return at(t + sign * 5 * k, depth * k * k * (3 - 2 * k));
+  });
+  // Meet the existing curb and last full flag of the Granby approach.
+  const end = [-127, 445.28], join = [-127, 448.3], ramp = crossing.width / 2 + 0.66;
+  const curb = [at(ramp), ...shoulder(first - 5, 1)];
+  for (let j = 1; j < 12; j++) curb.push(at(first + (last - first) * j / 12, depth));
+  curb.push(...shoulder(last + 5, -1).reverse(), end);
+  roadway.shape([at(ramp, -0.6), ...curb, [end[0], end[1] - 0.6]]);
+  kerbs.ribbon(curb, 0.58, false);
+  banks(mass, borders, curb, 0, [1]);
+  stationGutter(borders.at(-1).stations.slice().reverse(), mass);
+  for (let i = 0; i <= 3; i++) {
+    const t = first + (last - first) * i / 3;
+    white.ribbon([at(t, -0.22), at(t, depth - 0.25)], 0.1, false);
+    white.ribbon([at(Math.max(first, t - 0.66), -0.22), at(Math.min(last, t + 0.66), -0.22)], 0.1, false);
+  }
+  const { ring } = building(408721994);
+  const walk = edgeFrame(corner, join);
+  brick.shape([...curb, [end[0], join[1] + 4.4], ring[2], corner]);
+  panels(downtown, [walk.point(ramp), join], path.width);
+  downtown.at(-1).promenade = true;
+
+  // The generated tree falls in the porch approach. Seat its grate
+  // on the wide brick shoulder between the crossing and the pull-in.
+  const tree = trees.find(({ at: [x, z] }) => x > -94 && x < -91 && z > 449 && z < 455);
+  if (tree) {
+    tree.at = at(4.08, 1.22);
+    tree.granby = { turn: Math.atan2(pts[start][1] - pts[start + 1][1], pts[start + 1][0] - pts[start][0]) };
+    tree.clearance = 4.1;
+  }
+}
+
 // Turn both tracks on concentric arcs into the City Hall median.
 // Take the offset along the normal so the gauge survives the turn.
 function cityHallBend(offset) {
@@ -749,12 +798,12 @@ function cityHallBend(offset) {
   return bend.concat(squareTracks(offset));
 }
 
-// Join the inner bed edges down the last straight and around the turn
-// to the station crossing. The outside lane paint stops before the ladder.
+// Close the gap between the tracks from Freemason to the City Hall
+// turn. The outside lane paint stops before the station crossing.
 function approachTracks(bed, yellow) {
   const [, end, spacing] = tideAlignment.at(-1);
   const inset = spacing - trackBedWidth / 2 + .04;
-  const cuts = [517.4, ...tideAlignment.map(p => p[1]).filter(z => z > 517.4)];
+  const cuts = [crossingEnd, ...tideAlignment.map(p => p[1]).filter(z => z > crossingEnd)];
   // Use identical cuts on both sides, including the skewed station end.
   const stop = cityHallBend(0).findIndex(([x]) => x >= -29);
   const corner = side => cityHallBend(side * inset).slice(1, stop);
@@ -765,7 +814,8 @@ function approachTracks(bed, yellow) {
   }
   for (const side of [-1, 1]) {
     const out = trackBedWidth / 2 + .15;
-    const line = cuts.map(z => [stationAxis(side, z) + side * out, z]);
+    // The avenue already carries edge paint up to the last crossing.
+    const line = [517.4, ...cuts.filter(z => z > 517.4)].map(z => [stationAxis(side, z) + side * out, z]);
     const bend = cityHallBend(side * (spacing + out));
     for (const p of bend.slice(1)) {
       if (p[1] > end + 12.5) break;
@@ -1122,6 +1172,7 @@ export function monticelloMedian(roads, avenues, tracks, kerbs, roadway, mass, s
   const drains = [];
   const verge = shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains);
   campusStreet(roads, avenues, roadway, mass, drains);
+  placeApproach(roads, avenues, kerbs, roadway, mass);
   boardingIsland(mass);
   stationLandings(avenues);
   const west = southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows);
