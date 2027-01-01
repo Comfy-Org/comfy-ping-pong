@@ -4,7 +4,7 @@ import { curvedBands } from './BoulevardShops.js';
 import { edgeFrame } from './Frontage.js';
 import {
   addisonBays, boulevardDisplays, boulevardYard, brickGable, chapelGable, chapelOpenings, granbyBays, granbyRoof,
-  recessedLights, roundedShop, workshopEntry, workshopYard,
+  recessedLights, roundedShop, workshopEntry, workshopYard, yardWindows,
 } from './SouthShops.js';
 import { gardenWalls, longRows, nicholsonPlan, nicholsonWalls, saintPaulRows, salterRows } from './NicholsonRows.js';
 import { stairRoof, stairWalls } from './SouthStairs.js';
@@ -12,6 +12,7 @@ import { attic, boulevardRows, courtGutter, courtOutlet, rowRoof } from './South
 import { interval, shopEntry, shopMonitor, southFronts, storefront, upperLights } from './SouthFronts.js';
 import { salterOpenings, salterShop } from './SalterShop.js';
 import { brickFace, face } from './StreetFront.js';
+import { roofLight } from './Tazewell.js';
 import { brickPanel, roofSheets } from './parts.js';
 
 const { masonry, brick, slate, roofs, cornice, lintel, bronze, stone, precast } = FRONTAGE;
@@ -328,7 +329,7 @@ function shopRoof(mass, bricks, decks, outline, high, tone) {
   for (const [wall, right] of [[face(mass, b, c), true], [face(mass, d, a), false]]) {
     for (let i = 0; i < 3; i++) {
       const j = right ? i : 2 - i;
-      lip(wall, i * depth / 3, (i + 1) * depth / 3, 0.16 + (j + 1) * depth * slope / 3);
+      lip(wall, i * wall.length / 3, (i + 1) * wall.length / 3, 0.16 + (j + 1) * depth * slope / 3);
     }
   }
   const rise = 0.16 + depth * slope;
@@ -467,7 +468,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   // crown still follow the original mapped frontage.
   let entry;
   if (id === 407402789) return slipLaneShop(mass, glass, bricks, decks, b, top, tone);
-  const cornerShop = id === 407401841, laneShop = id === 407403058;
+  const cornerShop = id === 407401841, laneShop = id === 407403058, garage = id === 407403164;
   if (id === 407402639) entry = workshopCorner(mass, glass, bricks, b, tone);
   if (cornerShop) {
     const display = brickDisplays(mass, glass, bricks, shopEntry(b), workshopFoot, tone);
@@ -485,10 +486,11 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     const layouts = [0, 1, 2].map(side => shopEntry(b, side));
     entry = roundedShop(mass, glass, bricks, decks, ring, layouts, top, tone);
   }
-  if (id === 407401767 || id === 407403164) {
+  if (id === 407401767 || garage) {
     const display = id === 407401767 ? workshopEntry(mass, glass, bricks, shopEntry(b), top, tone) : null;
     entry = addisonBays(mass, bricks, b, display, top, tone);
   }
+  if (laneShop || garage) entry = yardWindows(mass, bricks, glass, ring, top, tone, entry, garage);
   if (granby) {
     entry = granbyBays(mass, bricks, glass, ring, top, tone);
     for (const side of [0, 1]) {
@@ -537,7 +539,21 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     granbyRoof(mass, bricks, decks, ring, top, tone, shopEntry(b));
     return { shadowWalls: ring };
   }
-  if (b.area > 180 || laneShop || id === 407403164) roofSheets(decks, b.ring, top + 0.024, 0, 0.94);
+  if (laneShop) {
+    shopRoof(mass, bricks, decks, ring, top, tone);
+    return true;
+  }
+  if (garage) {
+    // The low edge drains to the parking side. Centre the bank of
+    // pitched lights between the two short walls, behind the coping.
+    roofSheets(decks, ring, top + 0.024, 3, 0.94, 0.021);
+    const end = face(mass, ring[0], ring[1]);
+    const offset = 4.37 - edgeFrame(ring[1], ring[2]).length / 2;
+    const axis = face(mass, end.point(0, offset), end.point(end.length, offset));
+    roofLight(mass, axis, axis.length / 2, top);
+    return true;
+  }
+  if (b.area > 180) roofSheets(decks, b.ring, top + 0.024, 0, 0.94);
 
   // Dimensions along a mapped wall and back into its footprint.
   const bay = (i, left, right, near, far) =>
