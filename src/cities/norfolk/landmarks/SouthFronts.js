@@ -5,9 +5,9 @@ import { distantFront, edgeFrame } from './Frontage.js';
 import { brickFace, canopy, face, lights, sash, windowBay } from './StreetFront.js';
 import { boulevardDoors, chapelLight, curvedCourse, display, loadingBay, shopHeight, steelSash, workshopLayout } from './SouthShops.js';
 import {
-  boulevardRows, boulevardSash, courtGable, courtGutter, courtOutlet, courtSash, rainPipe, rowEntry, screenPair,
+  boulevardSash, courtGable, courtGutter, courtOutlet, courtSash, rainPipe, rowEntry, screenPair,
 } from './SouthRows.js';
-import { setback, stairEntry } from './SouthStairs.js';
+import { setback, stairDirection, stairEntry } from './SouthStairs.js';
 import { rowDoors } from './YoungTerrace.js';
 
 const { bronze, slate, stone, cornice, lintel, precast, masonry, recess, patina, windows, sky } = FRONTAGE;
@@ -59,19 +59,79 @@ function pair(mass, glass, f, x, seed) {
   }
 }
 
-function rowWall(mass, glass, detail, i, top, seed, boulevard) {
+// The short boulevard rows have a stair at each end. Keep the
+// original eaves and door axes while cutting both storeys back
+// behind the brick piers, as on the adjacent Nicholson courts.
+export function boulevardWalls(mass, glass, bricks, walls, tone, top, id) {
+  const outline = [];
+  const shell = { bricks, outline, tone };
+  walls.forEach((a, i) => {
+    const wall = face(mass, a, walls[(i + 1) % walls.length]);
+    outline.push(a);
+    rowWall(mass, glass, { wall, start: 0, length: wall.length }, i, top, id, shell);
+  });
+  mass.block(outline, { top, tone, roof: slate, edges: false });
+}
+
+// Keep solid corners between the stair and the first window. The
+// upper lights have different widths and sills from the lower pairs,
+// so fit the brick courses separately above the porch lintel.
+function boulevardBrick({ point, length: w, band }, { bricks, outline, tone }, openings, depth, top) {
+  const corner = depth + 0.02;
+  outline.push(point(corner), point(corner, -depth), point(w - corner, -depth), point(w - corner));
+  const lay = (l, r, base, high) => {
+    band(Math.max(l, corner), Math.min(r, w - corner), base, high, 0, tone, -depth);
+    brickFace(bricks, point(l), point(r), high, tone, base, { offset: w - r, rise: base });
+  };
+  let plinth = 0;
+  for (const { l, r, sill, head } of openings) {
+    if (sill) continue;
+    band(plinth, l, 0, 0.38, 0.047, masonry[2]);
+    for (const [a, b] of [[point(l), point(l, -depth)], [point(r, -depth), point(r)]]) {
+      brickFace(bricks, a, b, head, tone, 0, { offset: 0 });
+    }
+    plinth = r;
+  }
+  band(plinth, w, 0, 0.38, 0.047, masonry[2]);
+  for (const [low, high] of [[0, 2.66], [2.66, top]]) {
+    let last = 0;
+    for (const { l, r, sill, head } of openings) {
+      if (sill < low || head > high) continue;
+      lay(last, l, low, high);
+      if (sill > low) lay(l, r, low, sill);
+      if (head < high) lay(l, r, head, high);
+      last = r;
+    }
+    lay(last, w, low, high);
+  }
+}
+
+function rowWall(mass, glass, detail, i, top, id, shell) {
+  const seed = id + i;
   const { wall: f, start, end, length } = detail;
-  const { length: w, band, panel } = f;
+  const { length: w, band, panel, point } = f;
+  const boulevard = !!shell, depth = boulevard ? 0.34 : 0;
+  const back = boulevard ? face(mass, point(0, -depth), point(w, -depth)) : f;
+  const openings = [];
   const light = (t, y, width, h) => {
     const x = t - start, half = width / 2;
     if (x < half + 0.15 || x > w - half - 0.15) return;
-    sash(glass, f, x, width, y, y + h, seed + Math.floor(t));
-    if (width > 1) courtSash(f, x, y, width, h);
-    if (boulevard) boulevardSash(f, x, y, width, h);
+    sash(glass, back, x, width, y, y + h, seed + Math.floor(t));
+    // Keep the foundation vent on the outer brick and the muntins
+    // against the glass behind it.
+    if (width > 1) {
+      const trim = (l, r, a, b, ...finish) => (b < y ? panel : back.panel)(l, r, a, b, ...finish);
+      courtSash(boulevard ? { panel: trim } : f, x, y, width, h);
+    }
+    if (boulevard) {
+      openings.push({ l: x - half, r: x + half, sill: y, head: y + h });
+      boulevardSash(back, x, y, width, h);
+      band(x - half, x + half, y - 0.074, y, 0.15, lintel, -depth);
+    }
     panel(x - half - 0.1, x + half + 0.1, y + h + 0.07, y + h + 0.24, masonry[2], 0.085);
     band(x - half - 0.12, x + half + 0.12, y - 0.17, y - 0.045, 0.18, cornice);
   };
-  panel(0, w, 0.32, 0.43, stone, 0.045);
+  if (!boulevard) panel(0, w, 0.32, 0.43, stone, 0.045);
   if (i % 2) {
     band(0, w, top - 0.28, top - 0.1, 0.24, lintel);
     band(0, w, top - 0.1, top + (boulevard ? -0.05 : 0.04), 0.33, bronze, -0.15);
@@ -91,8 +151,13 @@ function rowWall(mass, glass, detail, i, top, seed, boulevard) {
     for (const [j, t] of doors.entries()) {
       const x = t - start;
       if (x > 1.7 && x < w - 1.7 && [-1.7, 1.7].every(d => Math.hypot(...f.point(x + d, 1.2)) < 620)) {
-        pair(mass, glass, f, x, seed + j);
-        if (boulevard) screenPair(mass, f, x);
+        pair(mass, glass, back, x, seed + j);
+        if (boulevard) {
+          openings.push({ l: x - 1.49, r: x + 1.49, sill: 0, head: 2.66 });
+          screenPair(mass, back, x);
+          band(x - 1.49, x + 1.49, 0, 0.065, 0.44, cornice, 0.44 - depth);
+          band(x - 1.54, x + 1.54, 2.51, 2.66, 0.12, precast, -depth);
+        }
       }
       for (const side of [-1, 1]) {
         if (boulevard) {
@@ -109,8 +174,13 @@ function rowWall(mass, glass, detail, i, top, seed, boulevard) {
       }
     }
   } else if (boulevard) {
-    const direction = seed % 2 ? 1 : -1;
+    const direction = stairDirection(id);
     stairEntry(mass, glass, f, direction);
+    // Narrow louvres above the landing hood, below the shingle verge.
+    const mid = w / 2;
+    band(mid - 0.48, mid + 0.48, top + 0.17, top + 0.59, 0.092, lintel);
+    panel(mid - 0.4, mid + 0.4, top + 0.23, top + 0.53, recess, 0.105);
+    for (const h of [0.25, 0.37]) band(mid - 0.39, mid + 0.39, top + h, top + h + 0.051, 0.15, precast);
     for (const sign of [-1, 1]) {
       const u = w * (0.5 + sign * 0.307);
       light(u, 4.19, 1.92, 1.08);
@@ -123,6 +193,7 @@ function rowWall(mass, glass, detail, i, top, seed, boulevard) {
     }
     if (!start && end === length) courtGable(mass, f, top);
   }
+  if (boulevard) boulevardBrick(f, shell, openings.sort((a, b) => a.l - b.l), depth, top);
 }
 
 // Entrance wall first, then the shop returns. Service doors face the
@@ -255,7 +326,7 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
   const runs = ring.map((p, i) => span(mass, p, ring[(i + 1) % ring.length]));
   runs.forEach((detail, i) => {
     if (!detail) return;
-    if (row) return rowWall(mass, glass, detail, i, top, id + i, boulevardRows.includes(id));
+    if (row) return rowWall(mass, glass, detail, i, top, id);
     const mitre = id === 407402634 || id === 407403164 || id === 407401734 ||
       id === 407246516 || id === 407403058 || id === 407402639;
     const f = mitre ? { ...detail.wall, band: curvedBands(mass, runs, i) } : detail.wall;
