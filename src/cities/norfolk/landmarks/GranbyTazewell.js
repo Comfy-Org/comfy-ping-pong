@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { adamsShop, paintedShop, displayInset, shopCuts } from './GranbyCollege.js';
 import { roofSheets } from './parts.js';
 import { around, face, brickFace, lights, sash, canopy, windowBay } from './StreetFront.js';
-import { bar, doors, fanlight } from './NorthTrim.js';
+import { bar, doors, fanlight, roundel } from './NorthTrim.js';
 
 const { lintel, precast, bronze, cornice, slate, recess, stone, patina, masonry, roofs, windows } = FRONTAGE;
 const [red, clay, brown, buff] = masonry;
@@ -553,50 +553,119 @@ function tazewell(mass, bricks, decks, ring, glass) {
   mass.block(rear.rect(4, 11.2, -2.2, -7.7), { base: high + 2.18, top: high + 2.39, tone: slate });
 }
 
-// Wide shop windows and grouped factory lights on the lower adjoining
-// block. Recess both upper floors together behind the masonry piers.
-function merchantRow(mass, bricks, decks, ring, glass) {
-  const f = face(mass, ring[0], ring[1]);
-  const span = f.length / 3;
-  const base = [ring[0]], upper = [ring[0]];
-  for (let i = 0; i < 3; i++) {
-    const x = (i + 0.5) * span, l = x - span / 2 + 0.46, r = x + span / 2 - 0.46;
-    base.push(...shop(mass, glass, f, x, span, i === 1 ? bronze : slate, i !== 1));
-    const a = f.point(l, -0.38), b = f.point(r, -0.38);
-    upper.push(f.point(l), a, b, f.point(r));
-    const bay = face(mass, a, b);
-    for (const y of [4.52, 8.15]) {
-      lights(glass, bay, 0, bay.length, y + 0.45, y + 3.08, 5, bronze, i);
-      bay.panel(0, bay.length, y + 2.36, y + 2.47, bronze, 0.096);
-      bay.band(0, bay.length, y + 0.29, y + 0.45, 0.63, precast);
-      bay.band(0, bay.length, y + 3.08, y + 3.26, 0.46, stone);
+// The four entrances share their axes with the flags across the brick walk.
+// Keep the end piers full width where the wall steps out towards Tazewell.
+export function merchantShops(width) {
+  const pitch = (width - 0.48) / 4;
+  return Array.from({ length: 4 }, (_, i) => {
+    const x = 0.24 + pitch * (i + 0.5);
+    return { x, half: 1, depth: 0.39, left: x - pitch / 2 + 0.24, right: x + pitch / 2 - 0.24 };
+  });
+}
+
+function merchantFront(mass, glass, f, shops) {
+  const trim = FRONTAGE.paint[6], terra = FRONTAGE.paint[3];
+  const outline = [f.point(0)];
+  for (const { x, half, depth, left, right } of shops) {
+    // Inset the double doors behind the display cases. The three-part
+    // transom and pale fascia bridge the opening at the shop line.
+    const a = f.point(x - half, -depth), b = f.point(x + half, -depth);
+    outline.push(f.point(x - half), a, b, f.point(x + half));
+    const entry = face(mass, a, b);
+    lights(glass, entry, 0, 2 * half, 0, 2.43, 2, trim);
+    doors(entry, half, half - 0.06, trim);
+    for (const [l, r] of [[left, x - half], [x + half, right]]) {
+      lights(glass, f, l, r, 0.43, 2.43, 1, trim);
+      f.panel(l, r, 0.08, 0.43, precast, 0.06, lintel);
+      f.band(l, r, 0.39, 0.46, 0.12, trim);
     }
-    const top = i === 1 ? 13.68 : 12.86;
-    f.band(l - 0.46, r + 0.46, 11.72, top, 0.065, clay, -0.51);
-    f.band(l - 0.46, r + 0.46, top, top + 0.18, 0.26, precast, -0.56);
-    f.band(l, r, 12.07, top - 0.34, 0.13, brown);
+    f.band(left, right, 2.43, 2.54, 0.19, trim);
+    f.panel(left, right, 2.54, 3.41, lintel, 0.04);
+    lights(glass, f, left, right, 3.41, 4.23, 3, trim);
+    for (let j = 1; j < 9; j++) {
+      const t = left + j * (right - left) / 9, half = j % 3 ? 0.017 : 0.055;
+      f.panel(t - half, t + half, 3.41, 4.23, trim, 0.1);
+    }
+    f.panel(left, right, 3.8, 3.84, trim, 0.104);
   }
-  base.push(...ring.slice(1));
-  const frontEdges = upper.length;
-  upper.push(...ring.slice(1));
-  mass.block(base, { top: 3.12, tone: stone });
-  mass.block(ring, { base: 3.12, top: 4.52, tone: bronze, soffit: true });
-  mass.block(upper, { base: 4.52, top: 11.72, tone: red });
-  mass.block(ring, { base: 11.72, top: 12.47, tone: red, roof: roofs[0], soffit: true });
-  roofSheets(decks, ring, 12.5, 0);
-  f.band(0, f.length, 4.04, 4.34, 0.32, bronze);
-  f.band(0, f.length, 4.34, 4.52, 0.53, lintel);
-  f.band(0, f.length, 11.52, 11.86, 0.54, precast, -0.42);
-  around(mass, upper, (wall, j) => {
-    const a = upper[j], b = upper[(j + 1) % upper.length];
-    if (j < frontEdges) brickFace(bricks, a, b, 11.72, red, 4.52, {});
-    else {
-      brickFace(bricks, a, b, 12.47, red, 0, {});
-      wall.band(0, wall.length, 12.47, 12.72, 0.05, precast, -0.35);
+  for (const l of [0, ...shops.map(shop => shop.right)]) {
+    f.band(l, l + 0.48, 0, 4.23, 0.14, lintel);
+    f.panel(l + 0.066, l + 0.414, 0.16, 3.3, terra, 0.159);
+    roundel(mass, f, l + 0.24, 3.8, 0.145, 0.18, terra, 10);
+  }
+  // A single barrel hood at the Brooke end, clear of the through walk.
+  const centre = shops.at(-1).x;
+  const section = a => {
+    const half = Math.max(0.01, 1.19 * Math.cos(a));
+    return f.rect(centre - half, centre + half, 1.08, 0);
+  };
+  for (let j = 0; j < 8; j++) {
+    const a = j * Math.PI / 16, b = a + Math.PI / 16;
+    mass.loft(section(a), section(b), 2.55 + Math.sin(a), 2.55 + Math.sin(b), trim,
+      { soffit: j === 0, cap: j === 7 });
+  }
+  return outline;
+}
+
+function merchantRow(mass, bricks, decks, ring, glass) {
+  const f = face(mass, ring[0], ring[1]), w = f.length;
+  const shops = merchantShops(w);
+  const front = merchantFront(mass, glass, f, shops);
+  mass.block([...front, ...ring.slice(1)], { top: 2.43, tone: slate });
+  mass.block(ring, { base: 2.43, top: 4.23, tone: slate, soffit: true });
+  mass.block([f.point(0, -0.29), f.point(w, -0.29), ...ring.slice(2)],
+    { base: 4.23, top: 12.34, tone: red, roof: roofs[0] });
+  roofSheets(decks, ring, 12.37, 0);
+
+  // Continuous brick spandrels and outlined piers stand forward of
+  // the glazing. Wide centre lights below, four equal panes above.
+  const brick = (l, r, base, top) => {
+    f.band(l, r, base, top, 0, red, -0.41);
+    brickFace(bricks, f.point(l), f.point(r), top, red, base, { offset: w - r, rise: base });
+  };
+  for (const [base, top] of [[4.23, 5.68], [7.98, 8.86], [11.16, 13.31]]) {
+    brick(0, w, base, top);
+  }
+  for (const [base, top, wideCentre] of [[5.68, 7.98, true], [8.86, 11.16, false]]) {
+    for (const l of [0, ...shops.map(shop => shop.right)]) {
+      brick(l, l + 0.48, base, top);
+      for (const t of [l, l + 0.42]) f.panel(t, t + 0.06, base, top, precast, 0.04);
     }
+    for (const { left, right } of shops) {
+      const bay = face(mass, f.point(left, -0.29), f.point(right, -0.29));
+      if (wideCentre) {
+        const q = bay.length / 4;
+        lights(glass, bay, 0, q, base, top, 1, bronze, 2);
+        lights(glass, bay, q, 3 * q, base, top, 1, bronze, 1);
+        lights(glass, bay, 3 * q, bay.length, base, top, 1, bronze, 2);
+      } else {
+        lights(glass, bay, 0, bay.length, base, top, 4, bronze);
+      }
+      for (const t of [left, right]) f.band(t - 0.035, t + 0.035, base, top, 0.06, precast, -0.29);
+      f.band(left, right, base - 0.09, base, 0.12, precast, -0.29);
+    }
+  }
+
+  // Carry the projecting cornice over the full frontage. Behind it
+  // the brick parapet rises above the lower membrane and side copings.
+  f.band(0, w, 4.23, 4.42, 0.27, lintel);
+  f.band(0, w, 4.42, 4.51, 0.34, bronze);
+  for (const y of [4.66, 8.23, 8.61, 11.46, 12.08]) f.band(0, w, y, y + 0.065, 0.07, precast);
+  for (const y of [5.68, 12.72]) {
+    f.band(0, w, y - 0.47, y - 0.39, 0.19, bronze);
+    mass.loft(f.rect(0, w, 0.2, 0), f.rect(0, w, 0.51, 0), y - 0.39, y - 0.17, cornice);
+    f.band(0, w, y - 0.17, y - 0.08, 0.56, lintel);
+    f.band(0, w, y - 0.08, y, 0.59, bronze);
+  }
+  f.band(0, w, 13.31, 13.45, 0.12, cornice, -0.48);
+  around(mass, ring, (wall, j) => {
+    if (!j) return;
+    brickFace(bricks, ring[j], ring[(j + 1) % ring.length], 12.34, red, 0, {});
+    wall.band(0, wall.length, 12.34, 12.68, 0.032, brown, -0.31);
+    wall.band(0, wall.length, 12.68, 12.79, 0.08, cornice, -0.36);
   });
   const rear = face(mass, ring[3], ring[4]);
-  for (const y of [1, 5.04, 8.67]) for (let i = 0; i < 6; i++) {
+  for (const y of [1, 5.68, 8.86]) for (let i = 0; i < 6; i++) {
     windowBay(rear, (i + 0.5) * rear.length / 6, 1.55, y, 2.18, i);
   }
 }

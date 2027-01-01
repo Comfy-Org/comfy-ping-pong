@@ -19,6 +19,7 @@ import { FRONTAGE } from './materials.js';
 import { olneyGarage } from './landmarks/GranbyApproach.js';
 import { shulmanShops } from './landmarks/GranbyCivic.js';
 import { adamsShop, paintedShop, displayInset, shopCuts } from './landmarks/GranbyCollege.js';
+import { merchantShops } from './landmarks/GranbyTazewell.js';
 import { brookeEntry } from './landmarks/GranbyBrooke.js';
 import { garageBays, hotelDoorAxis } from './landmarks/GranbyMain.js';
 import { studioEntries, studioRecess } from './landmarks/GranbyStudios.js';
@@ -2017,6 +2018,18 @@ function shopLanding(landings, sill, width, files, a, b, halfWalk) {
   } });
 }
 
+// Two tangent arcs from the travel lane to a parallel parking bay.
+// Use the same stations for the asphalt, gutter and curb stones.
+function parkingShoulder(point, lane, depth, run) {
+  const radius = (run * run + depth * depth) / (4 * depth);
+  const angle = 2 * Math.atan2(depth, run);
+  return (t, sign) => Array.from({ length: 13 }, (_, i) => {
+    const a = angle * Math.min(i, 12 - i) / 6;
+    const u = radius * Math.sin(a), v = radius * (1 - Math.cos(a));
+    return point(t + sign * (i <= 6 ? u : run - u), lane + (i <= 6 ? v : depth - v));
+  });
+}
+
 function savoyWalk({ borders, walks, white, trees, downtown, landings }, mass, kerbs, asphalt, buildings, shadows, street) {
   const start = [-167.85, 677.6], end = [-168.65, 728.5];
   const { point, length } = edgeFrame(start, end);
@@ -2042,16 +2055,8 @@ function savoyWalk({ borders, walks, white, trees, downtown, landings }, mass, k
     trees.push({ id: -1000 - trees.length, at: point(t, -4.84), granby: { turn }, clearance: 3.68, size: 0.81 });
   }
 
-  // Two tangent arcs turn the gutter into the parking recess at
-  // each end. Use the same stations for the asphalt and curb stones.
   const lane = 3.75, depth = 2.24, run = 4.8;
-  const radius = (run * run + depth * depth) / (4 * depth);
-  const angle = 2 * Math.atan2(depth, run);
-  const shoulder = (t, sign) => Array.from({ length: 13 }, (_, i) => {
-    const a = angle * Math.min(i, 12 - i) / 6;
-    const u = radius * Math.sin(a), v = radius * (1 - Math.cos(a));
-    return point(t + sign * (i <= 6 ? u : run - u), lane + (i <= 6 ? v : depth - v));
-  });
+  const shoulder = parkingShoulder(point, lane, depth, run);
   const first = 11.5, pitch = 6.4, last = first + 4 * pitch;
   const edge = [point(0, lane), ...shoulder(first - run, 1), ...shoulder(last + run, -1).reverse(), point(length, lane)];
   asphalt.shape([point(0, 3), ...edge, point(length, 3)]);
@@ -2371,8 +2376,8 @@ function schoolWalk({ roads, buildings, paths }, avenues, kerbs, asphalt, mass) 
 
 // The shop walk is narrow, but the opposite side opens into a brick
 // forecourt. Keep the cross aisles on the same grid as the colonnade.
-function civicWalk({ promenade, walks, downtown, borders, yellow, white, crossingBed },
-  kerbs, asphalt, mass, { turf, shrubs, shadows, street }, buildings) {
+function civicWalk({ promenade, walks, downtown, borders, yellow, white, crossingBed, landings, trees },
+  kerbs, asphalt, mass, { turf, shrubs, shadows, street }, buildings, granby) {
   const { ring } = buildings.find(b => b.id === 407402951);
   const { point, length } = edgeFrame(ring[6], ring[7]);
   const bay = length / 9;
@@ -2421,35 +2426,50 @@ function civicWalk({ promenade, walks, downtown, borders, yellow, white, crossin
   const [x, z] = point(length / 2, 1.45);
   shadows.pad(x, street, z, 3.35, 8.1, 0, 1.76, 0.52);
 
-  // Granby runs straight through the stagger at Tazewell. Carry
-  // the centre and edge lines up to the two zebra crossings.
-  const line = (a, b, offset = 0) => [[-167.09 + offset, a], [-167.18 + offset, b]];
-  for (const side of [-1, 1]) {
-    yellow.ribbon(line(532.4, 585.56, 0.135 * side), 0.115, false);
-    white.ribbon(line(532.4, side > 0 ? 592.55 : 585.56, 3.43 * side), 0.14, false);
-  }
-  banks(mass, borders, line(531.81, 592.67), 7.5, [1]);
-
-  // Parallel curbside bay between the two broad crossing heads.
-  // Ease both shoulders back to the through lane with level tangents.
-  const shoulder = (end, sign) => Array.from({ length: 7 }, (_, i) => {
-    const t = i / 6, z = end + sign * 5 * t;
-    return [-170.84 - (z - 532) * 0.0016 - 2.08 * t * t * (3 - 2 * t), z];
-  });
-  const edge = [[-170.84, 531.81], ...shoulder(538, 1), ...shoulder(580, -1).reverse(), [-170.93, 585.93]];
-  asphalt.shape([[-169, 531.81], ...edge, [-169, 585.93]]);
+  // Fit the lane and the parking shoulder to the mapped axis between
+  // Tazewell and Brooke. Leave the full crossing heads at both ends.
+  const north = granby.pts.findIndex(p => p[1] <= 531.81);
+  const [x0, z0] = granby.pts[north], [x1, z1] = granby.pts[north - 1];
+  const at = (z, offset = 0) => [x0 + (z - z0) * (x1 - x0) / (z1 - z0) + offset, z];
+  const lane = granby.width / 2, depth = 2.14, run = 4.8;
+  const first = 543, pitch = 6.4, last = first + 5 * pitch;
+  const shoulder = parkingShoulder((z, d) => at(z, -d), lane, depth, run);
+  const edge = [at(531.81, -lane), ...shoulder(first - run, 1),
+    ...shoulder(last + run, -1).reverse(), at(585.93, -lane)];
+  asphalt.shape([at(531.81, -2), ...edge, at(585.93, -2)]);
   kerbs.ribbon(edge, 0.52, false);
   banks(mass, borders, edge, 0, [-1]);
-  // Short white tees divide the pull-in without painting across the
-  // gutter. Keep both ends open where the footway widens again.
-  for (let i = 0; i <= 5; i++) {
-    const z = 543 + 6.4 * i;
-    white.ribbon([[-171.22, z], [-172.69, z]], 0.095, false);
+  stoneGutter(walks, edge, 1);
+  banks(mass, borders, [at(531.81), at(592.67)], granby.width, [1]);
+  for (const offset of [-0.135, 0.135]) yellow.ribbon([at(532.4, offset), at(585.56, offset)], 0.115, false);
+  white.ribbon([at(532.4, 3.43), at(592.55, 3.43)], 0.14, false);
+  for (const [a, b] of [[532.4, first - run], [last + run, 585.56]]) {
+    white.ribbon([at(a, -3.43), at(b, -3.43)], 0.14, false);
   }
+  for (let j = 0; j <= 5; j++) {
+    const z = first + pitch * j;
+    white.ribbon([at(z, -lane), at(z, -lane - depth + 0.34)], 0.095, false);
+    white.ribbon([at(Math.max(first, z - 0.72), -lane), at(Math.min(last, z + 0.72), -lane)], 0.095, false);
+  }
+
+  // Keep the trees in the wide brick ends, outside the through flags.
+  // Project each recessed threshold onto the nearest stretch of walk.
+  const walk = [[-174.49, 529.23], [-173.92, 533], [-173.92, 536],
+    [-175.04, 541], [-175.04, 575], [-174.36, 581.5], [-175.22, 586.39]];
   const shopWalk = [];
-  panels(shopWalk, [[-174.49, 529.23], [-173.92, 533], [-173.92, 536],
-    [-175.04, 542], [-175.04, 575], [-174.36, 581.5], [-175.22, 586.39]], 2.4);
-  for (const run of shopWalk) downtown.push({ ...run, promenade: true });
+  panels(shopWalk, walk, 2.4);
+  for (const path of shopWalk) downtown.push({ ...path, promenade: true });
+  for (const z of [536.9, 581.4]) {
+    trees.push({ id: -1000 - trees.length, at: at(z, -lane - 1.12),
+      granby: { turn: -Math.PI / 2 }, clearance: 3.68, size: 0.81 });
+  }
+  const [a, b] = buildings.find(building => building.id === 408624576).ring;
+  const row = edgeFrame(a, b);
+  for (const { x, half, depth: inset } of merchantShops(row.length)) {
+    const sill = d => row.point(x - d, -inset);
+    const i = sill(0)[1] < walk[3][1] ? 2 : 3;
+    shopLanding(landings, sill, 2 * half, 3, walk[i], walk[i + 1], 1.2);
+  }
 
   banks(mass, borders, [[-212.9, 591.38], [-196.11, 590.61], [-177.18, 590.87]], 5, [1]);
 
@@ -2568,7 +2588,8 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   cityHallWalk(paths, avenues, mass, kerbs, asphalt, buildings, garden.shadows, garden.street);
   plumeCorners(avenues, kerbs, mass, roads.find(r => r.id === 20608235), paths.find(p => p.id === 613609596),
     buildings.find(b => b.id === 613609601).ring, garden.shadows, garden.street, garden.tables);
-  civicWalk(avenues, kerbs, asphalt, mass, garden, buildings);
+  const granby = roads.find(r => r.id === 1217201552);
+  civicWalk(avenues, kerbs, asphalt, mass, garden, buildings, granby);
   brookeWalk(paths, avenues, kerbs, asphalt, mass, buildings);
   eastCourts({ buildings, roads, paths }, avenues, kerbs, asphalt, mass);
   olneyCourt(roads.find(r => r.id === granbyDrive), avenues, kerbs, asphalt, mass);
@@ -2608,7 +2629,6 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   workshopAprons({ roads, paths, buildings }, avenues, mass);
   westOlney(roads.find(r => r.id === 20598812), avenues, kerbs, mass, buildings.find(b => b.id === 407402879).ring);
   olneyCrossings(paths, roads, avenues);
-  const granby = roads.find(r => r.id === 1217201552);
   // Four service drives interrupt the theatre block. Follow the mapped
   // centre line at each mouth, easing the asphalt into the side lanes.
   diningLane(roads.find(r => r.id === 408624613), paths.find(p => p.id === 1215394586), avenues, kerbs, asphalt, mass);
