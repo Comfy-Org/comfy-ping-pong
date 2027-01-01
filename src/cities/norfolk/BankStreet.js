@@ -6,7 +6,7 @@ import { freemasonCourts } from './props/FreemasonCourts.js';
 import { facingFronts, museumFronts } from './landmarks/FreemasonBend.js';
 import { bankFrontId } from './landmarks/BankFront.js';
 import { bankCourtDoors } from './landmarks/BankCourt.js';
-import { greenShopEntries } from './landmarks/MonticelloApartments.js';
+import { bankShopFront, greenShopEntries } from './landmarks/MonticelloApartments.js';
 import { gutter, inletGrates } from './landmarks/NorfolkAcademy.js';
 import { face } from './landmarks/StreetFront.js';
 import { edgeFrame } from './landmarks/Frontage.js';
@@ -29,7 +29,7 @@ function section(pts, axis) {
 // The Bank footway crosses the deck entrance and service aisle at
 // different angles. Stop the scored stone at the painted ladder and
 // aim each warning plate along its own half of the surveyed crossing.
-function garageWalks(roads, paths, { landings, downtown, brambleton }, station) {
+function garageWalks(roads, paths, { landings, downtown, brambleton, borders }, station) {
   const path = id => paths.find(p => p.id === id);
   for (const [id, drive] of [[1215394584, bankGarageDrive], [1215394585, 20593380]]) {
     const { pts: [a, centre, b], width } = path(id);
@@ -57,6 +57,24 @@ function garageWalks(roads, paths, { landings, downtown, brambleton }, station) 
     const depth = d => near(x + d, -walkWidth / 2)[1] - z;
     const length = depth(0);
     landings.push({ width, length, at: (t, d) => [x + d, z + t * depth(d) / length] });
+  }
+
+  // Run a flush file of stone below each display window. Turn the
+  // brick headers on the pier axes and stop at the skew Bank footway.
+  const shop = bankShopFront(station.ring);
+  const { length, point } = edgeFrame(shop.start, shop.end);
+  const walk = section([end, bend], 1);
+  const pitch = length / shop.count, apron = 1.76;
+  for (let i = 0; i <= shop.count; i++) {
+    const t = i * pitch, start = point(t, apron);
+    borders.push({ width: 0, stations: [
+      d => point(t + 0.11 - d, apron),
+      d => walk(start[1] + 0.11 - d, -walkWidth / 2),
+    ] });
+    if (i === shop.count) break;
+    landings.push({ width: apron - 0.45, length: pitch, files: 1,
+      at: (u, d) => point(t + u, (apron + 0.45) / 2 + d) });
+    borders.push({ width: 0, stations: [t + 0.11, t + pitch - 0.11].map(u => d => point(u, apron + d)) });
   }
 }
 
