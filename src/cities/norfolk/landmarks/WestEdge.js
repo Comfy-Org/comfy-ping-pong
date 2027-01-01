@@ -22,7 +22,7 @@ import {
 } from './WestCivic.js';
 import { studioRoof } from './StudioRoof.js';
 import { studioSpan, studioTerrace } from './StudioTerrace.js';
-import { buteFlats, deckFront, westUpper, westWall, yorkWorkshop } from './WestFront.js';
+import { buteFlats, buteRow, deckFront, westUpper, westWall, yorkWorkshop } from './WestFront.js';
 import { buteHouseBay, terraceCuts, terraceDormer, terraceWalls } from './WestHouses.js';
 
 const { masonry, brick, slate, roofs, precast, lintel, wilsonSage, bronze } = FRONTAGE;
@@ -47,7 +47,6 @@ const blocks = new Map([
   [407401934, [2, 4.1, clay]], [407401693, [2, 7.4, buff, red]],
   [407402823, [0, 8.1, clay]],
   // Bute row and the detached houses around the Freemason bend.
-  [407401913, [0, 7.1, clay]], [407401914, [3, 9.8, red]], [407401917, [4, 9.8, brown]],
   [407401919, [2, 9.5, brick[0]]], [407401920, [2, 7.1, wilsonSage, brown]],
   [407403087, [14, 9.9, red]], [407401926, [10, 7.4, buff]],
   [407402751, [2, 3.1, brown]], [407403066, [0, 7.8, wilsonSage, red]],
@@ -58,13 +57,16 @@ const blocks = new Map([
   [407403262, [5, 3.4, brown]],
 ]);
 
+// Front and rear edges, walk centre, storeys and masonry along West Bute.
+const buteFronts = new Map([
+  [407401913, [0, 4, 1.31, 3, clay]], [407401914, [3, 1, 6.86, 2, red]],
+  [407401917, [4, 2, 1.29, 1, buff]],
+]);
+
 // Main roof rectangles measured along an OSM edge and inwards from
 // it. Keep the rear ells, bows and narrow side bays below the hips.
 const houses = new Map([
   // edge, start, end, near, far, ridge rise
-  [407401913, [5, 5.6, 19.7, 0, 7.5, 2.1]],
-  [407401914, [2, 0.3, 27, 0, 8.1, 2.4]],
-  [407401917, [3, 0.1, 29, 0, 7.6, 2.4]],
   [407401919, [1, 0.1, 28.3, 0, 7.7, 2.2]],
   [407401920, [1, 8.2, 23.9, 0, 7.2, 2.1]],
   [407403087, [14, 0, 16, 1.6, 21.8, 3.7]],
@@ -183,6 +185,11 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
   }
   if (b.id === 407401923) {
     yorkWorkshop(mass, bricks, glass, decks, b.ring);
+    return true;
+  }
+  const row = buteFronts.get(b.id);
+  if (row) {
+    buteRow(mass, bricks, glass, decks, b.ring, ...row);
     return true;
   }
   if (b.id === 407401921) {
