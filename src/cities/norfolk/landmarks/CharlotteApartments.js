@@ -234,21 +234,38 @@ function brickStack(mass, bricks, glass, f, podium, top) {
       start = b;
     }
     brick(start, r, podium, top - 0.52, front, -1.74);
-    band(l, r, podium, cap, front - 0.27, tires, -1.78);
+    const reveal = front - 0.415;
+    band(l, r, podium, cap, reveal, tires, -1.78);
     for (let k = 0; k < 4; k++) {
       const y = podium + k * rise, sill = y + 0.43, head = y + rise - 0.72;
       for (const [a, b] of openings) {
-        brick(a, b, y, sill, front - 0.072, front - 0.3);
-        brick(a, b, head, y + rise, front - 0.072, front - 0.3);
-        const inset = face(mass, point(a, front - 0.26), point(b, front - 0.26));
-        lights(glass, inset, 0, b - a, sill, head, b - a > 2.22 ? 3 : 2, tires, seed + k);
-        band(a, b, head - 0.56, head - 0.48, front - 0.1, tires, front - 0.26);
-        band(a, b, sill - 0.096, sill - 0.042, front + 0.036, bronze, front - 0.25);
-        mass.loft(f.rect(a, b, front + 0.058, front - 0.25), f.rect(a, b, front - 0.163, front - 0.25),
+        brick(a, b, y, sill, front - 0.072, reveal);
+        brick(a, b, head, y + rise, front - 0.072, reveal);
+        // Turn the bond into the reveal. Finish the returns behind
+        // the metal jambs so the glazing cannot show through a joint.
+        const inset = face(mass, point(a, reveal), point(b, reveal));
+        const panes = b - a > 2.22 ? 3 : 2;
+        for (const x of [a, b]) {
+          const outer = point(x, front), inner = point(x, reveal + 0.04);
+          brickFace(bricks, x === a ? outer : inner, x === a ? inner : outer,
+            head, masonry[0], sill, { rise: sill, offset: x });
+        }
+        lights(glass, inset, 0, b - a, sill, head, panes, tires, seed + k);
+        for (let j = 0; j <= panes; j++) {
+          const x = a + (b - a) * j / panes;
+          band(Math.max(a, x - 0.037), Math.min(b, x + 0.037), sill, head, reveal + 0.126, tires, reveal);
+        }
+        band(a, b, head - 0.56, head - 0.48, reveal + 0.143, tires, reveal);
+        band(a, b, head - 0.068, head, front - 0.09, bronze, reveal);
+        band(a, b, sill - 0.096, sill - 0.042, front + 0.036, bronze, reveal);
+        mass.loft(f.rect(a, b, front + 0.058, reveal), f.rect(a, b, reveal + 0.116, reveal),
           sill - 0.042, sill + 0.018, silver, { cap: true });
         if (!k || k === 3) {
-          band(a, b, head, head + 0.56, front - 0.022, precast, front - 0.14);
-          band(a, b, head + 0.56, head + 0.602, front + 0.013, lintel, front - 0.11);
+          for (let j = 0; j < panes; j++) {
+            const x = a + (b - a) * j / panes;
+            band(x + 0.006, x + (b - a) / panes - 0.006, head, head + 0.56, front + 0.017, precast, front - 0.14);
+          }
+          band(a, b, head + 0.56, head + 0.602, front + 0.064, lintel, front - 0.11);
         }
       }
     }
@@ -257,12 +274,69 @@ function brickStack(mass, bricks, glass, f, podium, top) {
   return { brick, windows };
 }
 
+// The aerial shows a pale service strip just behind the Charlotte
+// parapets. Run it parallel to the long wall across the shallow bend,
+// stopping short of the court at the back and the stair at the west.
+function charlotteRoof(mass, { rect, band, point }, roof) {
+  const start = -16.2, count = 24, pitch = 1.72, end = start + count * pitch;
+  const strip = d => rect(start - d, end + d, -6.2 + d, -11.42 - d);
+  mass.loft(strip(0.21), strip(0.1), roof, roof + 0.112, slate, { cap: true });
+  for (let i = 0; i < count; i++) {
+    const a = start + i * pitch;
+    band(a, a + pitch - 0.014, roof + 0.112, roof + 0.132, -6.2, lintel, -11.42);
+  }
+  // Leave transverse access between banks. Pair each fan with its
+  // smaller neighbour and carry the services behind the raised feet.
+  for (const first of [0, 8, 16]) {
+    const l = start + first * pitch + 0.46, r = l + 8 * pitch - 0.92;
+    band(l, r, roof + 0.13, roof + 0.29, -10.45, silver, -10.76);
+    for (let j = 0; j < 8; j++) {
+      const x = l + (j + 0.5) * (r - l) / 8;
+      for (const [d, size] of [[-8.05, 1], [-9.64, 0.79]]) {
+        const foot = 0.58 * size, head = roof + 0.28 + 0.74 * size;
+        band(x - foot, x + foot, roof + 0.13, roof + 0.28, d + foot, tires, d - foot);
+        const side = foot - 0.05;
+        band(x - side, x + side, roof + 0.28, head, d + side, FRONTAGE.paint[1], d - side);
+        band(x - side + 0.06, x + side - 0.06, roof + 0.34, head - 0.06, d + side + 0.017, slate, d + side);
+        const grille = Array.from({ length: 12 }, (_, k) => {
+          const a = k * Math.PI / 6;
+          return point(x + 0.41 * size * Math.cos(a), d - 0.41 * size * Math.sin(a));
+        });
+        mass.block(grille, { base: head, top: head + 0.036, tone: slate, roof: tires, edges: false });
+      }
+    }
+  }
+}
+
+// Tall pale surrounds project beyond the dark metal window bays.
+// Set the outer leaves back from the opening door and tuck the
+// horizontal spandrels behind the two-storey frame.
+function charlotteSash(mass, glass, pane, sill, head, seed) {
+  const { point, length: w, band } = pane;
+  const l = 0.55, r = w - l, mid = w / 2, rail = head - 0.56;
+  const half = Math.min(0.51, (r - l) * 0.215);
+  const cuts = [l, mid - half, mid + half, r];
+  const tint = FRONTAGE.officeGlass[seed % 4];
+  for (let i = 1; i < cuts.length; i++) {
+    const a = point(cuts[i - 1] + 0.036), b = point(cuts[i] - 0.036);
+    glass.panel(a, b, sill + 0.075, rail - 0.046, FRONTAGE.windows[2], i === 2 ? 0.118 : 0.061, tint);
+    glass.panel(a, b, rail + 0.046, head - 0.06, tint, 0.061, FRONTAGE.sky);
+  }
+  for (const x of cuts) band(x - 0.036, x + 0.036, sill, head, 0.166, tires);
+  band(l, r, rail - 0.046, rail + 0.046, 0.168, tires);
+  band(l, r, sill, sill + 0.075, 0.184, tires);
+  band(l - 0.038, r + 0.038, head - 0.06, head, 0.202, tires);
+  const shade = pane.rect(l - 0.038, r + 0.038, 0.22, 0);
+  mass.loft(shade, pane.rect(l, r, 0.11, 0), head, head + 0.053, bronze, { cap: true });
+}
+
 // The two OSM edges turn at the fork. Carry the projecting brick
 // stacks down past the parking deck, with dark wings between them.
 // The door axes pick up the two landings on the Charlotte walk.
 export function charlotteApartments(mass, bricks, glass, f, side, podium, top) {
   const { length: w, band, point } = f;
   const bend = side === 4;
+  if (!bend) charlotteRoof(mass, f, top - 0.52);
   const { left, right, files } = charlotteDoors.find(door => door.edge === side);
   const bays = bend ? [0, 4.12, left, right, w] : [0, 7.3, left, right, 29.42, w];
   const rise = (top - podium - 0.52) / 4;
@@ -377,30 +451,40 @@ export function charlotteApartments(mass, bricks, glass, f, side, podium, top) {
       windows(l, r, openings, cap, front, j);
     } else {
       // Deep loggias above the entrances interrupt the pale outer frame.
-      const d = entry ? -1.31 : -0.41;
+      const d = entry ? -1.42 : -0.61;
+      const lip = entry ? 0.75 : 0.62;
       band(l, r, podium, cap, d, slate, -1.8);
-      for (const a of [l, r - 0.44]) band(a, a + 0.44, podium, cap, 0.43, lintel, -1.74);
+      for (const a of [l, r - 0.44]) {
+        band(a, a + 0.44, podium, cap, lip, precast, -1.74);
+        for (let k = 0; k < 4; k++) {
+          const y = podium + k * rise;
+          band(a, a + 0.44, y + 0.012, y + rise - 0.012, lip + 0.032, lintel, lip);
+        }
+      }
       for (let k = 0; k < 4; k++) {
         const y = podium + k * rise;
         for (let i = 0; i < count; i++) {
           const a = l + pitch * i, pane = wall(a, a + pitch, d);
           const sill = y + (entry ? 0.19 : 0.34);
-          lights(glass, pane, 0.55, pitch - 0.55, sill, y + rise - 0.61, 3, tires, j + k);
-          pane.band(0.55, pitch - 0.55, y + 2.29, y + 2.39, 0.135, tires);
+          charlotteSash(mass, glass, pane, sill, y + rise - 0.61, j + k);
           guard(mass, pane, sill, entry);
+          if (k % 2 === 0) {
+            pane.band(0.46, pitch - 0.46, y + rise - 0.51, y + rise - 0.055, 0.026, FRONTAGE.paint[6]);
+          }
         }
         if (k === 2) {
-          const lip = entry ? 0.58 : 0.45;
-          band(l, r, y - 0.28, y, lip, lintel, d);
+          band(l + 0.44, r - 0.44, y - 0.33, y - 0.28, lip - 0.05, bronze, d);
+          band(l + 0.44, r - 0.44, y - 0.28, y, lip, lintel, d);
           band(l, r, y, y + 0.048, lip + 0.04, roofs[1], entry ? 0.28 : d);
         }
         if (count === 2) band(mid - 0.13, mid + 0.13, y, y + rise, d + 0.17, tires, d);
       }
-      band(l, r, top - 0.87, cap, 0.45, lintel, -2.92);
+      band(l + 0.44, r - 0.44, top - 1.06, cap, lip, lintel, -2.92);
+      soffit(f, l + 0.44, r - 0.44, lip - 0.05, d + 0.08, top - 1.06, count * 3);
     }
     // A narrow folded cap finishes the brick stacks. The wider
     // overhangs are confined to the recessed steel and glass bays.
-    const lip = entry ? 1.35 : stack ? front + 0.089 : front + 0.53;
+    const lip = entry ? 1.35 : stack ? front + 0.089 : front + 0.91;
     if (stack) {
       band(l, r, cap - 0.102, cap, front + 0.04, masonry[2], front - 0.08);
       band(l, r, cap, cap + 0.082, lip, bronze, -3.04);
