@@ -681,6 +681,32 @@ function tide(avenues, mass) {
   return { bed, grooves };
 }
 
+// Keep the same width through the dropped sills and the shoulders.
+// Only the sides of the channel flatten on the approach to a landing.
+// Joint the channel on the curb cuts, including along the long tangent.
+function terracePan(mass, stations, flush = false) {
+  const first = stations[0](0)[0], last = stations.at(-1)(0)[0];
+  const rise = x => flush ? 0 : Math.min(1, (x - first) / 1.8, (last - x) / 1.8);
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
+    const [x, z] = a(0), [u, v] = b(0);
+    const length = Math.hypot(u - x, v - z);
+    if (length < .04) continue;
+    const count = Math.max(1, Math.round(length / 1.55));
+    const point = (t, depth) => [x + t * (u - x), z + t * (v - z) + depth];
+    for (let j = 0; j < count; j++) {
+      const l = j / count + .005 / length, r = (j + 1) / count - .005 / length;
+      const strip = (inner, outer) => [point(l, inner), point(r, inner), point(r, outer), point(l, outer)];
+      const bed = strip(0, .26);
+      mass.loft(bed, bed, 0, .007, FRONTAGE.roofs[1], { cap: true });
+      const h = rise((bed[0][0] + bed[1][0]) / 2);
+      if (!h) continue;
+      mass.loft(strip(0, .15), strip(0, .036), .007, .007 + .019 * h, FRONTAGE.cornice, { cap: true });
+      mass.loft(strip(.16, .26), strip(.235, .26), .007, .007 + .01 * h, FRONTAGE.roofs[0], { cap: true });
+    }
+  }
+}
+
 // The two broad stair approaches on Charlotte meet the same through
 // sidewalk. Flare a flush strip of granite from each stair axis to the
 // gutter, leaving the full width of the scored walk behind the ramp.
@@ -695,7 +721,7 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
     kerbs.ribbon(bank, 0.72, false);
     const stations = bank.map(([x, z]) => d => [x, z + 0.15 - d]);
     sidewalkCurb(mass, stations, 0.3, lowerStart, true);
-    stairGutter(mass, stations);
+    terracePan(mass, stations);
     avenues.borders.push({ stations, width: 0.3 });
     // Continue the flush pan below the profile where it runs out
     // at each apron. Fit the asphalt to its outer edge on both bends.
@@ -709,14 +735,17 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
   // Fit the three aisles to the stair cheeks and bronze dividers.
   // Keep the central approach broad and take most of the splay in
   // the two side bays. All three end on the same flush gutter line.
-  const half = 5.25, flare = 7.5 + 0.44, divider = 5.18, middle = 3.85;
+  const flare = 7.5 + 0.44, divider = 5.18;
+  // Carry the paired side aisles further down the apron. Ease the two
+  // curb returns back to the lane before the next planted stretch.
+  const half = 6.7, middle = 4.62, shoulderRun = 5.8;
   for (const index of [25, 24]) {
     const [head, z] = PLAZA.ring[index];
     const axis = head + (99.72 - z) * 0.006;
-    const setback = 0.46;
+    const setback = 0.32;
     const lip = x => curbLine(x) + 0.15 - setback;
     const shoulder = sign => Array.from({ length: 11 }, (_, i) => {
-      const t = i / 10, x = axis + sign * (half + 6.4 * t);
+      const t = i / 10, x = axis + sign * (half + shoulderRun * t);
       return [x, curbLine(x) - setback * (1 - t * t * (3 - 2 * t))];
     });
     const west = shoulder(-1).reverse();
@@ -733,6 +762,8 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
 
     const length = lip(axis) - back(axis), fan = length - 0.3;
     const cuts = [[-flare, -half], [-divider, -middle], [divider, middle], [flare, half]];
+    const sillCuts = [axis - half, ...Array.from({ length: 7 }, (_, i) => axis - middle + i * middle / 3), axis + half];
+    terracePan(mass, sillCuts.map(x => d => [x, lip(x) - d]), true);
     for (let i = 1; i < cuts.length; i++) {
       const [a, l] = cuts[i - 1], [b, r] = cuts[i], width = r - l;
       const at = (t, d) => {
