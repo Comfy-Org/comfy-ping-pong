@@ -1,5 +1,5 @@
 import { roundBayHouse } from './RoundBayHouse.js';
-import { freemasonPair, mansardHouse, yarmouthHouse } from './FreemasonStone.js';
+import { freemasonBay, freemasonPair, mansardHouse, yarmouthHouse } from './FreemasonStone.js';
 import { hunterHouse } from './HunterHouse.js';
 import { brambletonCourt } from './BrambletonCourt.js';
 import { dukeOutline, dukeWing } from './WestApartments.js';
@@ -52,7 +52,7 @@ const blocks = new Map([
   [407402751, [2, 3.1, brown]],
   [407401947, [16, 7.6, buff]],
   // Yarmouth to the Mews.
-  [407403176, [3, 10.3, red]], [407401937, [12, 9.6, brown]], [407401941, [8, 7.6, buff]],
+  [407403176, [3, 10.3, red]], [407401941, [8, 7.6, buff]],
   [407401953, [6, 9.8, red]], [407402941, [3, 7.6, clay]], [407401933, [14, 10.3, brick[0], brown]],
   [407403262, [5, 3.4, brown]],
 ]);
@@ -73,7 +73,6 @@ const houses = new Map([
   [407401926, [10, 0, 7.9, 0, 17.7, 2.5]],
   [407401947, [14, 0.3, 14.4, 0, 22.2, 3.6]],
   [407403176, [3, 0.2, 44.4, 0, 14.1, 3.5]],
-  [407401937, [4, -9.3, 11.9, 0.7, 8, 2.5]],
   [407401941, [7, 0.1, 12.6, 0, 9, 2.6]],
   [407401953, [3, 0.1, 20.7, 0, 9.2, 2.6]],
   [407402941, [0, 0, 11.9, 0, 17, 3.2]],
@@ -163,6 +162,10 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
   }
   if (b.id === 407402597 || b.id === 407402844) {
     boushStation(mass, bricks, glass, decks, b.ring, b.id === 407402844);
+    return true;
+  }
+  if (b.id === 407401937) {
+    freemasonBay(mass, bricks, glass, decks, b.ring);
     return true;
   }
   if (b.id === 407403066) {
