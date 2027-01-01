@@ -131,8 +131,9 @@ function groundFootprint(xyz) {
  * For either compact mode, rangeLOD: { midAt: 80, farAt: 220 } reuses exact
  * corners within each visible run of unindexed, opaque triangles. Camera
  * distance selects the tier even for runs visible only to the light. Omit
- * farAt to search just the adjacent face at every distance past mid. It uses
- * the chunk hysteresis defaults, with optional overrides and includeHeight.
+ * farAt for adjacent faces only, or set it equal to midAt to go straight
+ * to the wider search. Both use one cache and inherit chunk hysteresis
+ * defaults, with optional overrides and includeHeight.
  * As for staticMeshTiers, use only when shaders do not depend on vertex IDs.
  * Keep picking independent of face indices, which can change with the view.
  * rangeSize sets the number of triangles or segments per box (default 512).

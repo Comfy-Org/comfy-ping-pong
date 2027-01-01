@@ -730,8 +730,10 @@ function rangeTiers(geometry, boxes, ArrayType, lod) {
   const match = rangeMatcher(geometry, ArrayType);
   if (!match) return;
   const previous = new Array(boxes.length);
-  // An adjacent-only search needs just one cache, including its misses.
-  const mid = new Array(boxes.length), far = lod.farAt === undefined ? mid : new Array(boxes.length);
+  // With equal thresholds both boundaries cross together in either
+  // direction. Only the wide search runs, so one cache suffices here too.
+  const outer = lod.farAt === undefined ? 1 : 2;
+  const mid = new Array(boxes.length), far = lod.farAt > lod.midAt ? new Array(boxes.length) : mid;
   const radius = (lod.farAt ?? lod.midAt) + lod.hysteresis;
   return {
     slots: new Array(boxes.length).fill(null),
@@ -744,7 +746,7 @@ function rangeTiers(geometry, boxes, ArrayType, lod) {
       // A lone face has no previous corners. A miss in the widest
       // search also rules out any reuse in the adjacent-face tier.
       if (length === 3 || far[i] === null) return null;
-      const level = beyond ? (far === mid ? 1 : 2)
+      const level = beyond ? outer
         : levelAt(distanceToBox(boxes[i], position, y, radius), previous[i], lod);
       previous[i] = level;
       if (!level) return null;
