@@ -8,6 +8,7 @@ import { inletApron } from './BoulevardFrontage.js';
 import { olneyCorners, olneyGutter, tulipDrive } from './LincolnCorners.js';
 import { eastPlanting } from './EastPlanting.js';
 import { banks, panels } from './WalkRuns.js';
+import { FRONTAGE } from '../materials.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
 import { inletSeat } from './SaintPaulsCrossings.js';
 import { buteApproaches } from '../landmarks/ButeCourts.js';
@@ -643,6 +644,26 @@ function skew(run, [a, b]) {
   return Math.tan(run.turn - Math.atan2(a[1] - b[1], b[0] - a[0]) + Math.PI / 2);
 }
 
+// Carry the loading pads to the shutters. Keep a single pour per bay
+// in the distant sidewalk layer and score it into paired flags up close.
+function worksApron({ walks, landings }, paving, wall, count, depth) {
+  const pitch = wall.length / (count + 1); // Last bay is the pedestrian entrance.
+  for (let i = 0; i < count; i++) {
+    const x = (i + 0.5) * pitch, width = pitch - 0.16;
+    const at = (s, d) => wall.point(x - d, s);
+    const half = width / 2;
+    walks.shape([at(0, half), at(depth, half), at(depth, -half), at(0, -half)]);
+    landings.push({ at, length: depth, width });
+    // A narrow iron channel just inside the outer row of granite.
+    const grate = (a, b, base, top, tone) => {
+      const l = half - 0.32;
+      paving.block([at(b, l), at(b, -l), at(a, -l), at(a, l)], { base, top, tone, edges: false });
+    };
+    grate(depth - 0.55, depth - 0.34, 0, 0.012, FRONTAGE.tires);
+    for (const d of [0.39, 0.46, 0.53]) grate(depth - d, depth - d + 0.028, 0.012, 0.016, FRONTAGE.slate);
+  }
+}
+
 // Keep Lincoln's through walk level across the drive. Both end flags
 // finish square to the apron, even though the two walks change bearing.
 function worksCourt(avenues, { mass, paving, shadows, drains }, works, drive, north, south, left, right) {
@@ -652,12 +673,13 @@ function worksCourt(avenues, { mass, paving, shadows, drains }, works, drive, no
   const edge = [apron.point(0, -1.2), apron.point(0, 1.2)];
   north.endCut = skew(north, edge);
   south.startCut = skew(south, edge);
-  const mouth = serviceApron(avenues, drive, start, end);
+  const lane = edgeFrame(drive.pts[0], drive.pts.at(-1));
+  const throat = d => lane.point(lane.length - 4.8, -d);
+  const mouth = serviceApron(avenues, drive, start, end, throat(0));
   driveSill(avenues, paving, start, end, left(0), right(0));
   forkPans(paving, left, right, 1, []);
 
   const front = edgeFrame(works[10], works[11]), back = edgeFrame(works[12], works[13]);
-  const lane = edgeFrame(drive.pts[0], drive.pts.at(-1));
   const half = drive.width / 2;
   // Trim each branch to the back of the through walk. Leave space
   // for a curb and a brick course between the flags and the lane.
@@ -674,11 +696,26 @@ function worksCourt(avenues, { mass, paving, shadows, drains }, works, drive, no
   branch(1, south, [back.point(back.length * 0.875, 3.2),
     back.point(back.length * 0.875, 0.14)]);
 
+  // Fan the end of the drive into the three-bay pad. Both cuts fall
+  // inside the fork in the walks, well short of the two door landings.
+  const depth = 6.48, pitch = back.length / 4;
+  worksApron(avenues, paving, front, 1, 5.72);
+  worksApron(avenues, paving, back, 3, depth);
+  const leftCut = pitch * 1.36, rightCut = 3 * pitch - 0.08;
+  const head = d => back.point(leftCut + (rightCut - leftCut) * (0.5 - d / drive.width), depth);
+  const length = edgeFrame(throat(0), head(0)).length;
+  const at = (t, d) => {
+    const a = throat(d), b = head(d);
+    return a.map((v, i) => v + (b[i] - v) * t / length);
+  };
+  avenues.walks.shape([throat(half), head(half), head(-half), throat(-half)]);
+  avenues.landings.push({ at, length, width: drive.width, files: 4 });
+
   // Drop the stones at the apron and again before the loading court.
   // The inlet frames share their end joints with the gutter pours.
   for (const side of [-1, 1]) {
     const toe = d => mouth(side * (half + d));
-    const tail = d => lane.point(lane.length - 4.8, side * (half + d));
+    const tail = d => throat(-side * (half + d));
     const stations = [toe, tail];
     sidewalkCurb(mass, stations, 0.31);
     borders.push({ stations, width: 0.31 });
