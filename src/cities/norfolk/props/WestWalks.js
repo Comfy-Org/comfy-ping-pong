@@ -10,7 +10,7 @@ import { mewsWall } from './MewsWall.js';
 import { yarmouthAisle } from './YarmouthAisle.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
 import { belmontReturn, yorkWalk } from './YorkWalk.js';
-import { dukeBute, dukeWalk, dukeYork, farragutWalk, hallApproach, warning } from './DukeWalk.js';
+import { dukeBute, dukeDrives, dukeWalk, dukeYork, farragutWalk, hallApproach, warning } from './DukeWalk.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Cut the ladders at the actual service lane, including drives
@@ -19,6 +19,7 @@ export const westDrives = new Map([
   [1215394594, 400685122], [1215394595, 400685131], [1215394596, 400685128],
   [1215394597, 400602399], [1215394598, 553772607], [1215394600, 400602389],
   [1492961058, 400602389],
+  [1215394613, 400685132],
 ]);
 // The garage walk paints one ladder across both legs of the skew path.
 export const westCrossings = [
@@ -27,8 +28,10 @@ export const westCrossings = [
   400602400, 400602401, 400602406, 1492961069,
   // Stop the Bute and Duke ladders at their respective ramp lips.
   1324742538, 1492961068,
-  // Cut the College Place loop at the Duke sidewalk.
-  392769220,
+  // DukeWalk paints a single ladder across the skew house drive.
+  1215394615,
+  // Cut both closed crossing loops at the Duke sidewalk.
+  392769220, 392769140,
 ];
 
 export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, bars, trees, landings }, mass, shrubs, shadows) {
@@ -262,6 +265,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
     court: courtWall, corner: footprint(407401989), block: footprint(407401977), end: footprint(407401901),
   });
   collegeLandings({ mass, borders, landings, clay, paving }, paths.get(392769220));
+  freemasonLandings({ mass, borders, landings, clay, paving }, paths.get(392769140), duke);
   terracePaths({ clay, gardens, paving, trees }, terraceWalk, front, edgeFrame(...terrace), freemason.width / 2);
 
   mewsWall(mass, shadows, clay, south[5], laneWalk, courtWall);
@@ -418,8 +422,10 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   // The last section faces the link. Fit the channel to the actual
   // mitre and stop at the dropped curb beside the Yarmouth crossing.
   const { linkBank, rowStart } = buteAprons({ mass, borders, clay, paving, crossingBed, landings }, street, shopWalk);
-  dukeBute({ mass, borders, downtown, landings, clay, grass, trees, paving, crossingBed },
+  const dukeBend = dukeBute({ mass, borders, downtown, landings, clay, grass, trees, paving, crossingBed },
     paths, road(1492961061), { yorkEnd, parkStart, rowStart });
+  dukeDrives({ mass, borders, landings, clay, paving, gardens, trees, crossingBed, bars },
+    duke, dukeBend, paths, road(400685132), road(400685134), footprint(407402065), footprint(407402093));
   deckPassage({ mass, borders, paving, clay, gardens, crossingBed, landings },
     road(400602395), footprint(407401924), footprint(407401923));
   farragutWalk({ mass, borders, clay, gardens, trees, paving, landings }, shopRing,
@@ -443,31 +449,60 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   return { clay, setts, tables, trim, drains, plates, gutter: paving.gutter };
 }
 
-// The Duke and College Place ramps meet in pairs at each corner.
-// Mitre the flags on the angle bisector, leaving the last granite
-// course and the warning plates square to each set of bars.
-function collegeLandings({ mass, borders, landings, clay, paving }, { id, pts, width }) {
+// Cut the two sets of flags along the angle bisector, keeping the
+// last granite course and warning plates square to the painted bars.
+function pairedRamps(paving, incoming, outgoing) {
+  const [x, z] = incoming.at(0, 0);
+  const [a, b] = incoming.at(1, 0), [c, d] = outgoing.at(1, 0);
+  const angle = Math.atan2(b - z, a - x) - Math.atan2(d - z, c - x);
+  const skew = 1 / Math.tan(angle / 2);
+  // The short southern ramp runs out of stone before the full
+  // inside corner. Clip the joint at the same point on both ramps.
+  const reach = Math.min(incoming.length, outgoing.length) - 0.46;
+  for (const [ramp, slope] of [[incoming, skew], [outgoing, -skew]]) {
+    warning(paving, ramp);
+    const { at, length } = ramp;
+    ramp.at = (t, offset = 0) => {
+      const weight = Math.max(0, 1 - t / (length - 0.3));
+      const cut = Math.min(slope * offset, reach);
+      return at(t + weight * cut, offset + weight * (cut / slope - offset));
+    };
+  }
+  return angle;
+}
+
+// The north crossing has an extra OSM node in the east sidewalk.
+// The two pieces are too short to produce a single landing in the
+// road splitter. Bridge the node with one run from the corner to Duke.
+function freemasonLandings({ mass, borders, landings, clay, paving }, { id, pts, width }, duke) {
   const ramps = landings.filter(r => r.crossing === id);
-  // Each segment of the closed loop supplies one landing, in path
-  // order. The first corner joins the last segment back to the first.
+  const approach = edgeFrame(pts[7], pts[5]);
+  const east = { at: approach.point, length: approach.length - duke.width / 2, width, crossing: id };
+  landings.push(east);
+  ramps.splice(5, 0, east);
+  // Close the brick approach between the garden and the skewed lip.
+  const north = ramps[3];
+  clay.shape([[-416.15, 265.92], [-414.71, 264.1], [-410.62, 264.1],
+    north.at(north.length, -width / 2), north.at(north.length, width / 2), [-415, 269.03]]);
   for (let i = 0; i < ramps.length; i += 2) {
     const incoming = ramps.at(i - 1), outgoing = ramps[i];
-    const [x, z] = pts[i];
-    const [a, b] = incoming.at(1, 0), [c, d] = outgoing.at(1, 0);
-    const angle = Math.atan2(b - z, a - x) - Math.atan2(d - z, c - x);
-    const skew = 1 / Math.tan(angle / 2);
-    // The short southern ramp runs out of stone before the full
-    // inside corner. Clip the joint at the same point on both ramps.
-    const reach = Math.min(incoming.length, outgoing.length) - 0.46;
-    for (const [ramp, slope] of [[incoming, skew], [outgoing, -skew]]) {
-      warning(paving, ramp);
-      const { at, length } = ramp;
-      ramp.at = (t, offset = 0) => {
-        const weight = Math.max(0, 1 - t / (length - 0.3));
-        const cut = Math.min(slope * offset, reach);
-        return at(t + weight * cut, offset + weight * (cut / slope - offset));
-      };
-    }
+    // Intersect the sill lines before sweeping the two stone courses
+    // around the corner. The western zebra leans towards the houses.
+    const angle = pairedRamps(paving, incoming, outgoing);
+    const reach = (outgoing.length - incoming.length * Math.cos(angle)) / Math.sin(angle);
+    const tip = incoming.at(incoming.length, reach);
+    const front = incoming.at(incoming.length, width / 2);
+    const back = outgoing.at(outgoing.length, -width / 2);
+    const arc = paving.returnGutter(front, tip, back);
+    banks(mass, borders, arc, 0, [-1], false);
+    clay.shape([incoming.at(0, 0), ...arc]);
+  }
+}
+
+function collegeLandings({ mass, borders, landings, clay, paving }, { id, width }) {
+  const ramps = landings.filter(r => r.crossing === id);
+  for (let i = 0; i < ramps.length; i += 2) {
+    pairedRamps(paving, ramps.at(i - 1), ramps[i]);
   }
   // Turn the Duke brickwork between the two lips at the Mews walk.
   const [, south, east] = ramps;
