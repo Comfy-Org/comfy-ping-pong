@@ -1,6 +1,6 @@
 import { IcosahedronGeometry } from 'three';
 import { edgeFrame } from '../landmarks/Frontage.js';
-import { centerEntry, schoolBays, schoolEntry, wingOpening } from '../landmarks/YoungSchool.js';
+import { centerEntry, centerGrid, schoolBays, schoolEntry, wingOpening } from '../landmarks/YoungSchool.js';
 import { avenueRows, bendRows, courtRows, rowDoors, rowLayout } from '../landmarks/YoungTerrace.js';
 import { FRONTAGE } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
@@ -586,7 +586,8 @@ function walkDepth(point, start, end, width) {
 // to the hall. Splay the joints from the sill to that shared cut.
 function centerApron(ring, i, start, end, width, { landings, walks }, mass, shrubs, shadows) {
   const f = edgeFrame(ring[i], ring[i + 1]);
-  const { x, half, span, main } = centerEntry(i, f.length);
+  const entry = centerEntry(i, f.length);
+  const { x, span, main } = entry;
   const depth = walkDepth(f.point, start, end, width);
   const length = depth(x) - 0.12;
   const at = (t, d) => {
@@ -596,21 +597,35 @@ function centerApron(ring, i, start, end, width, { landings, walks }, mass, shru
   landings.push({ at, width: span, length, files: main ? 4 : 2 });
   walks.shape([at(0, span / 2), at(length, span / 2), at(length, -span / 2), at(0, -span / 2)]);
 
-  // Keep the low beds under the window sills and behind both paths.
-  for (const side of [-1, 1]) {
-    const l = side < 0 ? 0.55 : x + half + 0.55;
-    const r = side < 0 ? x - half - 0.55 : f.length - 0.55;
-    if (r - l < 1) continue;
-    const bed = d => [f.point(l + d, 1.22 - d), f.point(r - d, 1.22 - d),
-      f.point(r - d, 0.1 + d), f.point(l + d, 0.1 + d)];
-    mass.block(bed(0), { top: 0.055, tone: FRONTAGE.cornice, edges: false });
-    mass.block(bed(0.09), { base: 0.055, top: 0.062, tone: FRONTAGE.bronze, roof: FRONTAGE.bronze, edges: false });
+  // End each bed at its own stone sill. The clipped corners leave
+  // room for a flush pair of flags beneath each brick pier.
+  const { band } = face(mass, ring[i], ring[i + 1]);
+  const yaw = Math.atan2(ring[i][1] - ring[i + 1][1], ring[i + 1][0] - ring[i][0]);
+  let previous;
+  for (const { l, r, door, j } of centerGrid(f.length, entry)) {
+    if (door) {
+      previous = undefined;
+      continue;
+    }
+    if (previous !== undefined) {
+      for (const d of [0.19, 0.71]) {
+        band(previous + 0.012, l - 0.012, 0, 0.021, d + 0.51, FRONTAGE.precast, d);
+      }
+    }
+    previous = r;
+    const bed = d => [[l + d, 1.01 - d], [l + 0.21 + d, 1.22 - d],
+      [r - 0.21 - d, 1.22 - d], [r - d, 1.01 - d], [r - d, 0.1 + d], [l + d, 0.1 + d]]
+      .map(([u, v]) => f.point(u, v));
+    mass.loft(bed(0), bed(0.027), 0, 0.084, FRONTAGE.cornice, { cap: true });
+    mass.block(bed(0.108), { base: 0.084, top: 0.088, tone: FRONTAGE.bronze, roof: FRONTAGE.bronze, edges: false });
+    shadows.patch(0, STREET, 0, 0, [[bed(0.02), 0.54], [bed(-0.08), 0.25], [bed(-0.24), 0]]);
     const n = Math.round((r - l) / 0.78);
-    for (let j = 0; j < n; j++) {
-      const [u, v] = f.point(l + (j + 0.5) * (r - l) / n, 0.67 + 0.06 * Math.sin(j * 3.7));
-      const h = 0.32 + 0.076 * Math.sin(j * 1.73);
-      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.54, h, 0.48), u, STREET + h * 0.8, v, j);
-      shadows.disc(u, STREET + 0.062, v, 0.45, 0.54, 0.56);
+    for (let k = 0; k < n; k++) {
+      const phase = k * 1.73 + j + i;
+      const [u, v] = f.point(l + (k + 0.5) * (r - l) / n, 0.67 + 0.092 * Math.sin(phase));
+      const h = 0.255 + 0.074 * Math.cos(phase);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.51, h, 0.39), u, STREET + 0.088 + h * 0.66, v, yaw);
+      shadows.disc(u, STREET + 0.088, v, 0.34, 0.29, 0.54);
     }
   }
 }

@@ -1,5 +1,5 @@
 import { FRONTAGE } from '../materials.js';
-import { around, brickBlock, brickFace, face, lights } from './StreetFront.js';
+import { around, brickFace, face, lights } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
 const { masonry, lintel, cornice, slate, roofs, windows, silver, bronze, precast, patina } = FRONTAGE;
@@ -23,11 +23,16 @@ export function centerBays(w) {
 
 // Two higher halls anchor opposite ends of the one-storey classroom wings.
 // Measure their setbacks from the long walls so they follow the campus grid.
-function hall(mass, bricks, glass, decks, loop, height, base = parapet, entryHall = false) {
-  mass.block(loop, { base, top: height, tone: masonry[0], roof: roofs[0] });
+function hall(mass, bricks, glass, decks, loop, height, base = parapet, kind) {
+  const shell = [], entryHall = kind === 'entry';
   roofSheets(decks, loop, height + 0.026, 0);
   around(mass, loop, (f, i) => {
     const { band, point, length: w } = f;
+    shell.push(loop[i]);
+    if (kind === 'gym' && i === 3) {
+      gymEnd(mass, bricks, glass, f, shell, base, height);
+      return;
+    }
     // The main entrance supplies the brick below its lintel.
     const streetWall = entryHall && i === 0;
     if (streetWall) brickFace(bricks, point(0), point(w), height, masonry[0], doorHead, { rise: doorHead });
@@ -49,6 +54,7 @@ function hall(mass, bricks, glass, decks, loop, height, base = parapet, entryHal
       band(-0.26, w + 0.26, height - 0.21, height + 0.08, 0.29, lintel, -0.39);
     }
   });
+  mass.block(shell, { base, top: height, tone: masonry[0], roof: roofs[0] });
 }
 
 // The wing exits have a single sidelight on each side of the same
@@ -181,13 +187,13 @@ function classroom(glass, f, x, width, seed) {
 // Cut the long window banks into the shell. Return the wall to the
 // survey line below the sill and above the sunshade, so only the glass
 // and its dark metal frame sit back from the brickwork.
-function wingWindow(mass, glass, wall, shell, left, right, seed) {
+function wingWindow(mass, glass, wall, shell, left, right, seed, roof = parapet) {
   const { point, rect, band } = wall;
   const back = -0.32;
   const a = point(left, back), b = point(right, back);
   shell.push(point(left), a, b, point(right));
   band(left, right, 0, 0.78, 0, masonry[2], back);
-  band(left, right, 3.76, parapet, 0, masonry[2], back);
+  band(left, right, 3.76, roof, 0, masonry[2], back);
   for (const x of [left, right]) {
     band(x - 0.068, x + 0.068, 0.91, 3.76, 0.065, cornice, back);
   }
@@ -220,12 +226,12 @@ function wingWindow(mass, glass, wall, shell, left, right, seed) {
 
 // Wrap three exposed sides in one run of brick, keeping the courses
 // on the same datum as the wall behind both doors and windows.
-function wingPier(bricks, f, l, r, head, depth) {
-  f.band(l, r, 0.42, head, depth, masonry[0]);
+function wingPier(bricks, f, l, r, head, depth, base = 0.42) {
+  f.band(l, r, base, head, depth, masonry[0]);
   const pier = f.rect(l, r, depth, 0);
   let offset = 0;
   for (const k of [3, 0, 1]) {
-    brickFace(bricks, pier[k], pier[(k + 1) % 4], head, masonry[0], 0.42, { rise: 0.42, offset });
+    brickFace(bricks, pier[k], pier[(k + 1) % 4], head, masonry[0], base, { rise: base, offset });
     offset += k === 0 ? r - l : depth;
   }
 }
@@ -294,7 +300,7 @@ export function youngSchool(mass, bricks, glass, decks, { ring }) {
   const wing = i => face(mass, ring[i], ring[(i + 1) % ring.length]);
   const north = wing(8), entry = wing(30);
   hall(mass, bricks, glass, decks, north.rect(0.7, north.length - 0.7, -0.6, -21), 9.46);
-  hall(mass, bricks, glass, decks, entry.rect(0, entry.length, 0, -16), 7.04, parapet, true);
+  hall(mass, bricks, glass, decks, entry.rect(0, entry.length, 0, -16), 7.04, parapet, 'entry');
 
   // Low banks of roof lights parallel the classroom runs. Keep the
   // equipment screens on the deeper portion of each wing.
@@ -324,6 +330,19 @@ export function centerEntry(i, width) {
   if (i === 14) return { x: 1.5 * width / centerBays(width), inset: 0.83, reach: 1.92, half: 2.98, span: 3.86, main: false };
 }
 const opening = 2.08, centerRoof = 4.76;
+
+// The wide entrance takes the first two modules. The side entrance
+// takes just the second. Use the masonry openings to set out the beds.
+export function centerGrid(length, entry) {
+  const count = entry?.main ? 5 : centerBays(length), pitch = length / count;
+  const bays = [];
+  for (let j = entry?.main ? 1 : 0; j < count; j++) {
+    const a = j * pitch, b = (j + 1) * pitch;
+    if (entry && j === 1) bays.push({ door: true, l: entry.x - opening, r: entry.x + opening });
+    else bays.push({ j, a, b, l: a + 0.555, r: b - 0.555 });
+  }
+  return bays;
+}
 
 // Tuck paired bronze doors behind the brick line. Turn the stone
 // base into the jambs and return the transom over both sidelights.
@@ -428,21 +447,85 @@ function centerCanopy(mass, { band, rect }, { x, half, reach, main }) {
   }
 }
 
+// The high end of the gym looks over the main approach. Seat each
+// bank of three lights behind its brick piers, with the same transom
+// line through all five bays and a folded metal cap above the lintel.
+function gymEnd(mass, bricks, glass, f, shell, base, top) {
+  const { length, band, point, rect } = f;
+  const count = Math.floor(length / 4), pitch = length / count;
+  const sill = top - 2.21, head = top - 0.71, back = -0.38;
+  const brick = (l, r, y, h) => brickFace(bricks, point(l), point(r), h,
+    masonry[0], y, { offset: -r, rise: y });
+  brick(0, length, base, sill);
+  brick(0, length, head, top);
+  let start = 0;
+  for (let i = 0; i < count; i++) {
+    const l = i * pitch + 0.38, r = (i + 1) * pitch - 0.38;
+    const a = point(l, back), b = point(r, back);
+    shell.push(point(l), a, b, point(r));
+    brick(start, l, sill, head);
+    start = r;
+    band(l, r, base, sill, 0, masonry[0], back);
+    band(l, r, head, top, 0, masonry[0], back);
+    brickFace(bricks, point(l), a, head, masonry[0], sill, { offset: -l + back, rise: sill });
+    brickFace(bricks, b, point(r), head, masonry[0], sill, { offset: -r, rise: sill });
+    const frame = face(mass, a, b);
+    lights(glass, frame, 0, frame.length, sill, head, 3, slate, i);
+    for (let j = 0; j <= 3; j++) {
+      const x = frame.length * j / 3;
+      frame.band(x - 0.039, x + 0.039, sill, head, 0.145, bronze);
+    }
+    frame.band(0, frame.length, head - 0.46, head - 0.38, 0.159, slate);
+    const cap = d => rect(l - 0.12, r + 0.12, d, back);
+    band(l - 0.12, r + 0.12, sill - 0.13, sill - 0.04, 0.17, cornice, back);
+    mass.loft(cap(0.21), cap(back + 0.15), sill - 0.04, sill + 0.047, lintel, { cap: true, soffit: true });
+    band(l - 0.07, r + 0.07, head - 0.07, head + 0.06, 0.106, bronze, back);
+    if (i) wingPier(bricks, f, l - 0.54, l - 0.22, top - 0.39, 0.17, base);
+  }
+  brick(start, length, sill, head);
+  band(0, length, top - 0.38, top - 0.21, 0.23, slate);
+  band(-0.26, length + 0.26, top - 0.21, top + 0.014, 0.29, lintel, -0.39);
+  band(-0.26, length + 0.26, top + 0.014, top + 0.08, 0.312, patina, -0.41);
+}
+
+// Continue the campus window profile around the two entrance wings.
+// The canopy already contains the door and sidelights. Leave a full
+// pier beside each canopy, and keep the bond in phase across the cuts.
+function centerFront(mass, bricks, glass, f, shell, i, entry) {
+  const { length, point, band } = f;
+  const brick = (l, r, y, h) => brickFace(bricks, point(l), point(r), h,
+    FRONTAGE.brick[2], y, { offset: -r, rise: y });
+  let start = 0, afterWindow = false;
+  for (const { j, a, b, l, r, door } of centerGrid(length, entry)) {
+    brick(start, l, 0, centerRoof);
+    if (door) {
+      shell.push(point(l), point(l, -entry.inset), point(r, -entry.inset), point(r));
+      brick(l, r, 3.65, centerRoof);
+    } else {
+      brick(l, r, 0, 0.78);
+      brick(l, r, 3.76, centerRoof);
+      wingWindow(mass, glass, f, shell, l, r, i + j, centerRoof);
+      band(a, b, 3.76, 3.95, 0.34, precast, -0.04);
+      band(l - 0.12, r + 0.12, 3.72, 3.77, 0.36, bronze, 0.04);
+      if (afterWindow) wingPier(bricks, f, a - 0.19, a + 0.19, 3.76, 0.18);
+    }
+    afterWindow = !door;
+    start = r;
+  }
+  brick(start, length, 0, centerRoof);
+}
+
 // Fold the two entrances into the low wing. Keep the two high halls
 // and roof membrane on the original campus grid.
 export function communityCenter(mass, bricks, glass, decks, { ring }) {
   const base = centerRoof;
-  const shell = ring.flatMap((p, i) => {
-    if (i !== 14 && i !== 16) return [p];
-    const f = face(mass, p, ring[i + 1]);
-    const { x, inset } = centerEntry(i, f.length);
-    return [p, f.point(x - opening), f.point(x - opening, -inset),
-      f.point(x + opening, -inset), f.point(x + opening)];
-  });
-  brickBlock(mass, bricks, shell, base, FRONTAGE.brick[2]);
+  const shell = [];
   roofSheets(decks, ring, base + 0.025, 16);
   around(mass, ring, (f, i) => {
     const { band, length: w } = f;
+    shell.push(ring[i]);
+    const front = [13, 14, 16, 18, 19, 21].includes(i);
+    if (!front) brickFace(bricks, ring[i], ring[(i + 1) % ring.length], base, FRONTAGE.brick[2]);
     if (w < 0.5) return;
     const entry = centerEntry(i, w);
     if (entry) {
@@ -453,14 +536,15 @@ export function communityCenter(mass, bricks, glass, decks, { ring }) {
     band(0, w, base - 0.33, base, 0.17, lintel, -0.29);
     band(0, w, base, base + 0.13, 0.2, patina, -0.34);
     if (w < 5) return;
-    const n = i === 16 ? 5 : centerBays(w), pitch = w / n;
-    for (let j = i === 16 ? 2 : 0; j < n; j++) {
-      if (i === 14 && j === 1) continue;
+    if (front) return centerFront(mass, bricks, glass, f, shell, i, entry);
+    const n = centerBays(w), pitch = w / n;
+    for (let j = 0; j < n; j++) {
       classroom(glass, f, (j + 0.5) * pitch, pitch - 1.11, i + j);
       band(j * pitch, (j + 1) * pitch, 3.72, 3.95, 0.27, precast);
     }
   });
+  mass.block(shell, { top: base, tone: FRONTAGE.brick[2], roof: roofs[1] });
   const { rect } = face(mass, ring[17], ring[18]);
-  hall(mass, bricks, glass, decks, rect(1.6, 55.4, -0.5, -22.35), 10.16, base);
+  hall(mass, bricks, glass, decks, rect(1.6, 55.4, -0.5, -22.35), 10.16, base, 'gym');
   hall(mass, bricks, glass, decks, rect(10.1, 41.3, -41.8, -59.6), 7.26, base);
 }
