@@ -161,15 +161,16 @@ export async function installBuildings(ground, mass, shadows, parkingBays, distr
     ['downtown-masonry', streetBrick],
     ['monticello-limestone', limestone],
     ['warehouse-masonry', washedBrick],
+    ['tower-glass', towerPanes],
+    ['granby-fronts', granby],
+    ['brambleton-fronts', brambleton],
+    // The parked bodies must join the massing before either final layer.
+    ['parking-wheels', parkingBays],
+    ['buildings'],
+    ['outlines'],
   ]);
-  const towers = await chunks.preloadId('tower-glass', towerPanes);
-  ground._towerGlass = towers.glass;
-  const shops = await chunks.preloadId('granby-fronts', granby);
-  ground._shopGlass = shops.glass;
-  await chunks.preloadId('brambleton-fronts', brambleton);
-  // Finish the parked bodies in the shared massing before sealing it.
-  await chunks.preloadId('parking-wheels', parkingBays);
-  await chunks.preloadIds(['buildings', 'outlines']);
+  ground._towerGlass = chunks.get('tower-glass').glass;
+  ground._shopGlass = chunks.get('granby-fronts').glass;
   ground.massing = chunks.get('buildings').group;
   return n;
 }
