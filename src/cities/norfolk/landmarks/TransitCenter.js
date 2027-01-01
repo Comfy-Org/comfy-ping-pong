@@ -6,7 +6,7 @@ import { carriagewayEdges } from '../Median.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
 import { panels } from '../props/WalkRuns.js';
 import { edgeFrame } from './Frontage.js';
-import { FRONTAGE, garageConcrete } from '../materials.js';
+import { FRONTAGE, garageConcrete, leafTints } from '../materials.js';
 import { platformCrossings, streetShelterId, transitIslandId } from '../TransitLayout.js';
 
 // Intersect the two inset lines at each sawtooth so the curb, paint
@@ -307,6 +307,25 @@ function northWalk({ downtown, borders, white }, paths, mass, kerbs) {
   }
 }
 
+// Mitre the white concrete wall over the curb and rake the two
+// exposed ends back into the bed below the continuous bevel.
+function gardenReturn(mass, shadows, stations) {
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
+    const { length } = edgeFrame(a(0), b(0));
+    const at = between(a, b, length);
+    const section = (joint, inset, rake) => {
+      const l = joint + (i === 1 ? rake : 0), r = length - joint - (i === stations.length - 1 ? rake : 0);
+      return [at(l, inset), at(r, inset), at(r, .21 - inset), at(l, .21 - inset)];
+    };
+    const top = section(.004, .012, .14);
+    mass.loft(section(.004, .012, 0), top, .052, .465, FRONTAGE.paint[0]);
+    mass.loft(top, section(.009, .03, .15), .465, .486, FRONTAGE.lintel, { cap: true });
+    const [x, z] = a(0), [u, v] = b(0);
+    shadows.pad((x + u) / 2, STREET, (z + v) / 2, length, .06, Math.atan2(z - v, u - x), .16, .32);
+  }
+}
+
 // A low curving border follows the outside of the arrival walk. Keep
 // the planting on the lawn side of both branches of the diagonal path.
 function arrivalGarden(mass, shrubs, shadows, grass) {
@@ -325,6 +344,7 @@ function arrivalGarden(mass, shrubs, shadows, grass) {
   mass.block(rim, { top: .052, tone: FRONTAGE.bronze, roof: FRONTAGE.bronze, edges: false });
   const edge = rim.map((p, i) => mitre(edgeFrame(rim.at(i - 1), p), edgeFrame(p, rim[(i + 1) % rim.length]), p));
   sidewalkCurb(mass, [...edge, edge[0]], .17, false, false);
+  gardenReturn(mass, shadows, edge.slice(4, 27));
   for (const [a, b, count] of [
     [[275.88, 152.23], [284.31, 151.68], 11],
     [[279.04, 152.58], [284.23, 152.59], 7],
@@ -340,6 +360,61 @@ function arrivalGarden(mass, shrubs, shadows, grass) {
       shadows.disc(x, STREET, z, .3, .46, .52, 10, .057);
     }
   }
+}
+
+// The approach view shows a ribbon of wine-red foliage between
+// green shrubs and fine straw-coloured grasses. Fold each spray from
+// its shaded root to a lighter tip in the existing street batch.
+const red = new THREE.Color(FRONTAGE.stationBrick).multiplyScalar(.64);
+const russet = red.clone().lerp(new THREE.Color(FRONTAGE.studioPaint[3]), .6);
+const straw = new THREE.Color(leafTints[3]).lerp(new THREE.Color(FRONTAGE.churchGold), .62);
+const sage = new THREE.Color(leafTints[0]);
+function sprays(mass, x, z, h, grass = false) {
+  const seed = x * 3 + z;
+  const root = grass ? sage : red, light = grass ? straw : russet;
+  const n = grass ? 13 : 29;
+  const normal = new THREE.Vector3(), edge = new THREE.Vector3();
+  const facet = (a, b, c, tip) => {
+    normal.subVectors(b, a).cross(edge.subVectors(c, a)).normalize();
+    for (const p of [a, b, c]) mass._corner(p.x, p.y, p.z, normal.x, normal.y, normal.z, p === tip ? light : root);
+  };
+  for (let j = 0; j < n; j++) {
+    const angle = seed + 2.4 * j, u = Math.cos(angle), v = Math.sin(angle);
+    const spread = Math.sqrt((j + 1) / n);
+    const reach = (grass ? .21 : .57) * spread;
+    const rise = h * (1.17 - .54 * spread * spread + .13 * Math.sin(3 * angle));
+    const width = grass ? .018 : .061;
+    const at = (r, y, w) => new THREE.Vector3(x + u * reach * r - v * w, .052 + rise * y, z + v * reach * r + u * w);
+    const base = grass ? at(.09, 0, 0) : at(.36, .48, 0);
+    const tip = at(1, 1 + .12 * Math.cos(5 * angle), 0), fold = at(.69, .98, 0);
+    const left = at(.77, .79, -width), right = at(.77, .79, width);
+    facet(base, fold, left, fold);
+    facet(base, right, fold, fold);
+    facet(tip, left, fold, tip);
+    facet(tip, fold, right, tip);
+    if (!grass) {
+      facet(base, left, at(.86, .95, -width * 1.9), left);
+      facet(right, base, at(.86, .95, width * 1.9), right);
+    }
+  }
+}
+
+// Slim blade lights face the diagonal walk. The bowed diffuser and
+// overhanging cap stay on the mulch side of the narrow border.
+function pathLight(mass, shadows, { point }, s) {
+  const section = (r, back, front) => [point(s - r, front), point(s + r, front),
+    point(s + r, back), point(s - r, back)];
+  const foot = section(.129, -.51, -.25), stem = section(.093, -.454, -.306);
+  const lip = section(.093, -.424, -.258);
+  mass.loft(foot, foot, .05, .086, FRONTAGE.slate, { cap: true });
+  mass.loft(stem, stem, .086, .58, FRONTAGE.windows[3]);
+  mass.loft(stem, lip, .58, 1.04, FRONTAGE.silver);
+  const lens = section(.078, -.469, -.252);
+  mass.loft(section(.071, -.456, -.304), lens, .56, .76, FRONTAGE.lintel);
+  mass.loft(lens, section(.071, -.441, -.255), .76, 1.003, FRONTAGE.lintel, { cap: true });
+  mass.loft(lip, section(.093, -.424, -.246), 1.04, 1.071, FRONTAGE.windows[3], { cap: true });
+  const [x, z] = point(s, -.38);
+  shadows.disc(x, STREET, z, .12, .26, .66, 10, .057);
 }
 
 // Three walks fan out around the low planting at the southern
@@ -373,10 +448,28 @@ function transferGarden(paths, mass, shrubs, shadows, landings) {
         return ((u - a) * (z - b) - (v - b) * (x - a)) / length < 2.69;
       })) continue;
       const h = .27 + .052 * row + .067 * Math.cos(3.2 * x);
-      shrubs.add(new THREE.IcosahedronGeometry(1, 1).scale(.58, h, .54), x, STREET + .05 + h * .66, z, z);
+      // Keep the rear hedge green. A lower leaf skirt under the red
+      // sprays fills the gaps between their arching outer branches.
+      const rise = row ? h * .49 : h;
+      shrubs.add(new THREE.IcosahedronGeometry(1, 1).scale(.58, rise, .54), x, STREET + .05 + rise * .66, z, z);
+      if (row) sprays(mass, x, z, h * 1.23);
       shadows.disc(x, STREET, z, .31, .55, .52, 10, .057);
     }
   }
+  const walk = edgeFrame(border[2], border[3]);
+  const lights = [.17, .5, .83].map(t => t * walk.length);
+  for (const s of lights) pathLight(mass, shadows, walk, s);
+  // Turn the grass fringe around the broad end of the bed.
+  const fringe = (run, gap) => {
+    for (let s = .96; s < run.length - .96; s += .34) {
+      if (gap.some(l => Math.abs(s - l) < .34)) continue;
+      const [x, z] = run.point(s, -.51 + .08 * Math.cos(s * 8));
+      sprays(mass, x, z, .32 + .071 * Math.sin(4 * s), true);
+      shadows.disc(x, STREET, z, .12, .22, .48, 8, .057);
+    }
+  };
+  fringe(walk, lights);
+  fringe(edgeFrame(border[1], border[2]), []);
   // Complete the scored link to the outer crossing. The join with the
   // diagonal walk lands on a full slab joint at the mapped bend.
   const first = edgeFrame(pts[0], pts[1]), last = edgeFrame(pts[1], pts[2]);
