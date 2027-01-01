@@ -218,6 +218,8 @@ export function trafficFinishes(envMap) {
 /** The bars of a crossing. */
 const marking = '#efeee8';
 export const paint = () => ground(marking);
+// Lane dividers and white lines share a draw with the paint color at each corner.
+export const lanePaint = () => ground('#ffffff', { vertexColors: true });
 export const lawn = () => ground('#93a777');
 export const park = () => ground('#85a06b');
 export const water = () => ground('#6c9cc0', { roughness: 0.35 });
