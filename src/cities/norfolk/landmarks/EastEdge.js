@@ -87,7 +87,7 @@ function postalHall(shops, { glass, decks }, r) {
   lobby.band(a, b, 2.74, 6.51, 0, slate, -1);
   lobby.band(a, b, 6.51, 6.62, -0.45, lintel, -1.02);
   postalFront(shops.mass, glass, lobby, bays);
-  const insets = {};
+  const insets = { 3: serviceCourt(shops, glass, ring, top, tone) };
   for (const [i, sheltered] of [[1, false], [ring.length - 1, true]]) {
     const wall = face(shops.mass, ring[i], ring[(i + 1) % ring.length]);
     insets[i] = postalDocks(shops.mass, shops.brick, glass, wall, top, tone, sheltered);
@@ -96,7 +96,6 @@ function postalHall(shops, { glass, decks }, r) {
     if (i <= 6) {
       postalReturn(shops.mass, f);
       if (i === 6) postalPlinth(shops.mass, f);
-      if (i === 0 || i === 3) serviceCourt(shops.mass, f, i === 3);
     }
   }, { insets, finished: wing });
   const front = face(shops.mass, r[16], r[17]);

@@ -271,11 +271,13 @@ function dockApron(mass, { length, band, rect }, count, pitch) {
   }
 }
 
+const dockCount = length => Math.round(length / 6.4);
+
 // Recess both rows of sectional doors and bumpers, leaving the lamps
 // and individual drip edges on the brick face.
 export function postalDocks(mass, brick, glass, wall, top, tone, sheltered) {
   const { length, point, band } = wall;
-  const count = Math.round(length / 6.4), pitch = length / count;
+  const count = dockCount(length), pitch = length / count;
   if (sheltered) dockApron(mass, wall, count, pitch);
   const half = 1.88, jamb = half + 0.16, head = 3.97, depth = 0.92;
   const back = face(mass, point(0, -depth), point(length, -depth));
@@ -403,33 +405,124 @@ function intake(mass, { panel, band, rect }, x, y, half) {
   band(l - 0.11, r + 0.11, y + 1.07, y + 1.17, 0.247, t.lintel);
 }
 
-// A staff entrance faces the apron beside the loading bays. Hang the
-// hood from the wall so that there are no posts or steps on the paving.
-export function serviceCourt(mass, f, entry) {
-  const { band, panel, rect, length: w } = f;
-  if (!entry) {
-    intake(mass, f, w / 2, 4.06, 1.65);
-    return;
+// The three open docks face the end of a parking rank. Keep the
+// outer joint parallel to the shutters and inside the wheel stops.
+// Turn the paving into the recess on the actual two wall bearings.
+function courtPaving(mass, dock, wall, count) {
+  const pitch = dock.length / count;
+  const slab = (near, far, l, r, tone) => {
+    const cut = d => [far(l + d), far(r - d), near(r - d), near(l + d)];
+    mass.loft(cut(0.004), cut(0.014), 0, 0.019, tone, { cap: true });
+  };
+  const edge = d => u => dock.point(u, d);
+  for (let i = 0; i < count; i++) {
+    const x = i * pitch, mid = x + pitch / 2;
+    for (const [l, r] of [[x, mid], [mid, x + pitch]]) {
+      slab(edge(0.22), edge(1.85), l, r, t.roofs[2]);
+      slab(edge(2.06), edge(2.29), l, r, t.cornice);
+    }
+    // A flush channel crosses the loading pad, in removable sections.
+    dock.band(x, x + pitch, 0, 0.014, 2.06, t.tires, 1.85);
+    for (let k = 0; k < 6; k++) {
+      const a = x + k * pitch / 6, b = a + pitch / 6;
+      for (const d of [1.87, 1.955, 2.04]) {
+        dock.band(a + 0.013, b - 0.013, 0.014, 0.019, d + 0.017, t.silver, d - 0.017);
+      }
+    }
   }
-  const x = w * 0.75;
-  for (const u of [w / 4, x]) intake(mass, f, u, 4.06, 1.4);
-  panel(x - 1.12, x + 1.12, 0.032, 2.62, t.recess, 0.07);
+  // One continuous clear landing under the door hood. The intermediate
+  // joint lines up with the dock corner, where the court narrows.
+  const atWall = u => wall.point(u, 0.02);
+  const landing = u => wall.point(u, 1.83);
+  const corner = u => dock.point(dock.length + u);
+  const shoulder = u => dock.point(dock.length + u, 2.06);
+  const outside = u => dock.point(dock.length + u, 2.29);
+  for (let i = 0; i < 8; i++) {
+    const l = wall.length * i / 8, r = wall.length * (i + 1) / 8;
+    slab(atWall, landing, l, r, t.precast);
+    slab(landing, corner, l, r, t.roofs[2]);
+    slab(corner, shoulder, l, r, t.roofs[2]);
+    slab(shoulder, outside, l, r, t.cornice);
+  }
+}
+
+// Both high intakes and the paired service doors sit in the brickwork.
+// Keep the existing axes, with the rainwater head between the vents.
+export function serviceCourt({ mass, brick }, glass, ring, top, tone) {
+  const end = face(mass, ring[0], ring[1]), dock = face(mass, ring[1], ring[2]);
+  const wall = face(mass, ring[3], ring[4]);
+  const { length: w, point, band } = wall;
+  intake(mass, end, end.length / 2, 4.06, 1.65);
+  courtPaving(mass, dock, wall, dockCount(dock.length));
+  postalReturn(mass, wall);
+
+  const cuts = [], x = w * 0.75, half = 1.56, recess = 0.84, vent = 0.34;
+  const skin = (l, r, y, h) => brickFace(brick, point(l), point(r), h, tone, y, { offset: w - r, rise: y });
+  let start = 0;
+  for (const u of [w / 4, x]) {
+    const l = u - half, r = u + half, entry = u === x, depth = entry ? recess : vent;
+    const a = point(l), b = point(l, -depth), c = point(r, -depth), d = point(r);
+    cuts.push(a, b, c, d);
+    skin(start, l, 0, top);
+    const pier = (y, h) => {
+      band(l, r, y, h, 0, tone, -depth);
+      skin(l, r, y, h);
+    };
+    if (entry) {
+      for (const [p, q] of [[a, b], [c, d]]) brickFace(brick, p, q, 2.81, tone, 0, { offset: 0 });
+      pier(2.81, 3.97);
+      band(l, r, 3.97, 5.23, -vent, tone, -depth);
+    } else pier(0, 3.97);
+    pier(5.23, top);
+    const back = face(mass, point(l, -vent), point(r, -vent));
+    intake(mass, back, half, 4.06, 1.4);
+    band(l - 0.09, r + 0.09, 3.89, 3.97, 0.17, t.precast, -vent);
+    band(l, r, 5.23, 5.32, 0.094, t.bronze);
+    start = r;
+  }
+  skin(start, w, 0, top);
+  band(0, x - half, 0, 0.38, 0.055, t.cornice);
+  band(x + half, w, 0, 0.38, 0.055, t.cornice);
+  serviceDoors(mass, glass, wall, x, half, recess);
+  return cuts;
+}
+
+// Suspend the hood from the lintel. Return its soffit and the flush
+// threshold all the way to the doors without posts in the approach.
+function serviceDoors(mass, glass, wall, x, half, depth) {
+  const { band, rect, point } = wall;
+  const back = face(mass, point(0, -depth), point(wall.length, -depth));
+  back.panel(x - half, x + half, 0.018, 2.81, t.recess, 0.07);
+  band(x - half, x + half, 0, 0.02, 0.02, t.precast, -depth);
+  back.band(x - 1.14, x + 1.14, 0.02, 0.034, 0.23, t.silver);
+  back.band(x - 1.14, x + 1.14, 0.02, 0.023, depth, t.slate, 0.23);
+  for (let i = 0; i < 7; i++) {
+    const d = 0.26 + 0.088 * i;
+    back.band(x - 1.11, x + 1.11, 0.023, 0.026, d + 0.039, t.roofs[1], d);
+  }
   for (const s of [-1, 1]) {
     const leaf = x + s * 0.51, jamb = x + s * 1.08, pull = x + s * 0.128;
-    band(jamb - 0.061, jamb + 0.061, 0.034, 2.62, 0.19, t.silver);
-    panel(leaf - 0.49, leaf + 0.49, 0.068, 2.49, t.slate, 0.104, t.awnings[2]);
-    panel(leaf - 0.446, leaf + 0.446, 0.11, 0.41, t.silver, 0.12);
-    panel(leaf - 0.27, leaf + 0.27, 1.29, 2.18, t.tires, 0.125);
-    panel(leaf - 0.22, leaf + 0.22, 1.34, 2.13, t.windows[2], 0.14, t.sky);
-    band(pull - 0.029, pull + 0.029, 0.93, 1.39, 0.189, t.silver, 0.1);
-    const stay = d => rect(jamb - 0.029, jamb + 0.029, d, d - 0.06);
-    mass.loft(stay(1.16), stay(0.071), 2.97, 3.76, t.slate);
-    band(jamb - 0.08, jamb + 0.08, 3.66, 3.84, 0.106, t.silver);
+    const strip = x + s * 1.35;
+    back.band(strip - 0.19, strip + 0.19, 0.02, 2.76, 0.125, t.awnings[2]);
+    back.band(strip - 0.19, strip + 0.19, 0.02, 0.39, 0.143, t.cornice);
+    back.band(jamb - 0.061, jamb + 0.061, 0.034, 2.62, 0.19, t.silver);
+    back.panel(leaf - 0.49, leaf + 0.49, 0.034, 2.49, t.slate, 0.104, t.awnings[2]);
+    back.panel(leaf - 0.446, leaf + 0.446, 0.11, 0.41, t.silver, 0.12);
+    back.band(leaf - 0.27, leaf + 0.27, 1.29, 2.18, 0.145, t.tires);
+    glass.panel(back.point(leaf - 0.22), back.point(leaf + 0.22), 1.34, 2.13, t.windows[2], 0.16, t.sky);
+    back.band(pull - 0.027, pull + 0.027, 0.93, 1.39, 0.23, t.silver, 0.19);
+    for (const h of [0.96, 1.34]) back.band(pull - 0.034, pull + 0.034, h, h + 0.047, 0.2, t.silver, 0.1);
+    const u = x + s * (half - 0.08);
+    const stay = d => rect(u - 0.029, u + 0.029, d, d - 0.06);
+    mass.loft(stay(1.36), stay(0.071), 3.03, 3.76, t.slate);
+    band(u - 0.08, u + 0.08, 3.66, 3.84, 0.106, t.silver);
   }
-  band(x - 1.14, x + 1.14, 2.51, 2.64, 0.194, t.silver);
-  band(x - 1.44, x + 1.44, 2.81, 2.96, 1.32, t.awnings[2]);
-  band(x - 1.49, x + 1.49, 2.96, 3.04, 1.37, t.lintel);
-  band(x - 0.52, x + 0.52, 2.76, 2.81, 0.79, t.shop, 0.56);
+  back.band(x - 1.14, x + 1.14, 2.51, 2.64, 0.194, t.silver);
+  band(x - 1.72, x + 1.72, 2.81, 2.96, 1.52, t.awnings[2]);
+  band(x - half, x + half, 2.76, 2.81, 1.46, t.slate, -depth);
+  band(x - 1.76, x + 1.76, 2.96, 3.04, 1.57, t.lintel);
+  band(x - 1.72, x + 1.72, 2.76, 2.81, 1.54, t.slate, 1.46);
+  band(x - 0.52, x + 0.52, 2.727, 2.76, 0.49, t.shop, 0.26);
 }
 
 // The clerestory sits behind the street parapet. Shallow folded hoods
