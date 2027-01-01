@@ -265,6 +265,20 @@ function loopEnd(mass, bricks, shingles, f, tone, outline, seed) {
   const { band, panel, length: w } = f;
   const x = w / 2;
   entrance(x, 1, bay);
+  if (courtRows.has(seed)) {
+    // Wrap the porch in brick below the upper pair. A pale fascia
+    // turns back to the soffit behind the dark hipped shingles.
+    for (const sign of [-1, 1]) {
+      const u = x + sign * (bay + 0.107);
+      band(u - 0.107, u + 0.107, 0.19, 2.61, 0.052, masonry[2]);
+      brickFace(bricks, f.point(u - 0.107, 0.052), f.point(u + 0.107, 0.052),
+        2.61, brick[2], 0.19, { offset: u - 0.107, rise: 0.19 });
+      const edge = x + sign * 1.18;
+      band(edge - 0.027, edge + 0.027, 2.61, 2.68, 1.38, lintel);
+    }
+    band(x - 1.206, x + 1.206, 2.61, 2.68, 1.404, lintel, 1.38);
+    band(x - 0.495, x + 0.495, 1.58, 1.642, 0.141 - inset, lintel, 0.098 - inset);
+  }
   const centre = (x + bay) / 2;
   terracePanel(bricks, f, x, centre - 1.91 / 2);
   band(x - bay, x + bay, 2.51, 2.61, 0.074, FRONTAGE.precast, -inset);
@@ -481,9 +495,9 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
   const outline = [];
   // The clipped eastern rows keep their taller stair gables. The
   // courtyard photo shows a much shallower pitch around the green.
-  const boulevard = boulevardRows.has(id), terrace = avenueRows.includes(id) || schoolRows.has(id);
-  const bend = bendRows.has(id), court = courtRows.has(id) || bend;
-  const pairedLights = id === 407247076 || bend;
+  const boulevard = boulevardRows.has(id), inner = courtRows.has(id);
+  const terrace = avenueRows.includes(id) || schoolRows.has(id) || inner;
+  const pairedLights = id === 407247076 || bendRows.has(id) || inner;
   const stairs = [];
   for (const [i, f] of sides.entries()) {
     outline.push(loop[i]);
@@ -497,9 +511,9 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
       const x = f.length / 2;
       outline.push(f.point(x - bay), f.point(x - bay, -inset), f.point(x + bay, -inset), f.point(x + bay));
       endWall(mass, bricks, f, tone);
-    } else if (court || pairedLights || boulevard) {
-      // The staggered rows and the last avenue row have an extra
-      // single sash and dark running bond between the upper doubles.
+    } else if (pairedLights || boulevard) {
+      // In the inner courts a single sash flanks each upstairs pair.
+      // The darker running bond spans the space above the two hoods.
       const pairs = rowDoors(f.length);
       const panelHalf = pairedLights ? f.length / pairs.length / 2 * 0.39 : 0;
       if (panelHalf) for (const x of pairs) terracePanel(bricks, f, x, panelHalf);
@@ -509,13 +523,13 @@ export function youngTerrace(mass, bricks, shingles, building, layout = rowLayou
         const half = f.length / pairs.length * 0.18 - 0.89;
         for (const x of pairs) terracePanel(bricks, f, x, half);
       }
-      // The cross-court row straddles the western edge of the block.
-      // Keep its solid corners intact up to the first window sills.
-      const corner = id === 407246942 ? 0.76 : 0.22;
+      // Leave a solid return between the deep gable porch and the
+      // first single sash, including the skew end beside Lincoln.
+      const corner = inner ? 0.62 : 0.22;
       courtTrim(mass, f, pairs, id + i, { bricks, tone, outline, eaves, panelHalf, corner });
     } else if (lincoln) lincolnWall(mass, bricks, f, tone, id + i, outline, lincoln);
     else courtWall(mass, bricks, shingles, f, tone, outline, id + i);
   }
   mass.block(outline, { top: eaves, tone, edges: false });
-  roof(mass, bricks, shingles, sides, tone, stairs, terrace || boulevard || court);
+  roof(mass, bricks, shingles, sides, tone, stairs, terrace || boulevard || bendRows.has(id));
 }
