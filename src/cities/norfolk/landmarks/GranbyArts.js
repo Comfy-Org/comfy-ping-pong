@@ -1,7 +1,8 @@
 import { FRONTAGE } from '../materials.js';
-import { brickFace, face, lights, sash, windowBay } from './StreetFront.js';
+import { brickFace, face, lights, windowBay } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 import { blade, displayJamb, displays, paintedFront, showroomFront } from './GranbyDisplays.js';
+import { doors } from './NorthTrim.js';
 import { display } from './GranbyRow.js';
 import { edgeFrame } from './Frontage.js';
 
@@ -14,8 +15,7 @@ const lots = [
   [0.13, 2, 8.85, masonry[2], 4, 0.71, 6.48],
   [0.21, 1, 5.63, masonry[3], 2, 1, 5.63],
   [0.34, 2, 9.18, masonry[0], 4, 0.54, 5.96],
-  [0.43, 2, 8.3, masonry[2], 3, 0.75, 5.25],
-  [0.5, 2, 8.61, masonry[3], 2, 0.42, 5.17],
+  [0.5, 2, 8.3, masonry[3], 3, 0.54, 5.25, 'arches'],
   [0.575, 1, 5.34, lintel, 2, 1, 5.34],
   // Individual shop houses between Starke and Olney.
   [0.631, 1, 5.17, lintel, 1, 0.49, 5.03, 'frame'],
@@ -26,6 +26,17 @@ const lots = [
   [0.89, 1, 5.66, lintel, 3, 0.62, 4.81, 'showroom'],
   [1, 3, 12.21, masonry[2], 3, 0.33, 5.13],
 ];
+
+// The two outer arches have splayed entrances. The middle bay
+// has an uninterrupted display and the same upper window line.
+function starkeBays(width) {
+  const pitch = (width - 1.6) / 3;
+  return [0, 1, 2].map(i => ({
+    x: 0.8 + (i + 0.5) * pitch, radius: pitch / 2 - 0.7,
+    start: i === 0 ? 0 : 0.8 + i * pitch, end: i === 2 ? width : 0.8 + (i + 1) * pitch,
+    mouth: i === 1 ? 0 : 1.58, door: 1.04, depth: 1.48,
+  }));
+}
 
 // The concrete shop aprons stop at the two brick borders of the
 // through walk. Project the mapped bend and the straight curb onto
@@ -47,8 +58,24 @@ export function artsAprons({ roads, paths, buildings }, { landings }, mass) {
   for (const [i, lot] of lots.entries()) {
     const end = lot[0], style = lot[7];
     // The inner margin disappears south of the workshops.
-    if (end < 0.43) continue;
+    if (end <= 0.34) continue;
     const width = (end - lots[i - 1][0]) * length, centre = (1 - end) * length + width / 2;
+    if (style === 'arches') {
+      for (const { x, mouth, door, depth } of starkeBays(width)) {
+        if (!mouth) continue;
+        const axis = centre - width / 2 + x;
+        // Fan the first course between the jambs. The second course
+        // ends at the inside brick header of the continuous walk.
+        landings.push({ width: 2 * door, length: depth, files: 2, at(t, d) {
+          return point(axis - d * (1 + (mouth / door - 1) * t / depth), t - depth);
+        } });
+        const run = inner(axis);
+        landings.push({ width: 2 * mouth, length: run, files: 2, at(t, d) {
+          return point(axis - d, inner(axis - d) * t / run);
+        } });
+      }
+      continue;
+    }
     const showroom = style === 'showroom';
     function apron(outer, from, to) {
       const mid = centre + (from + to) / 2, width = to - from;
@@ -150,15 +177,6 @@ function workshop(site, glass, ring, bays, top, tone) {
     const pitch = (f.length - 0.58) / bays;
     for (let j = 0; j < bays; j++) {
       const x = 0.29 + (j + 0.5) * pitch;
-      // Narrow punched openings on the buff shop beside the showroom.
-      if (bays === 2) {
-        for (const u of [x - 1.06, x + 1.06]) {
-          const inset = reveal(u - 0.74, u + 0.74, 0.29);
-          sash(glass, inset, 0.74, 1.33, sill + 0.02, head - 0.04, j);
-          f.band(u - 0.86, u + 0.86, sill - 0.16, sill, 0.18, lintel, -0.31);
-        }
-        continue;
-      }
       const l = x - pitch / 2 + 0.47, r = x + pitch / 2 - 0.47;
       const inset = reveal(l, r, 0.32);
       const panes = Math.ceil((r - l) / 0.96);
@@ -310,6 +328,119 @@ function endWall(f, top, tone, setback) {
   band(0, w, top - 0.28, top, 0.25, lintel);
   band(0, w * 0.59, top, top + 0.74, 0.08, tone, -0.52);
   band(0, w * 0.59, top + 0.74, top + 0.87, 0.23, cornice, -0.58);
+}
+
+function starkeDisplay(mass, glass, { point, band }, { x, radius, mouth, door, depth }, i) {
+  const l = x - radius, r = x + radius, back = -depth;
+  const displayCase = (a, b) => {
+    const frame = face(mass, point(a, -0.32), point(b, -0.32));
+    band(a, b, 0, 0.46, -0.08, bronze, back);
+    band(a, b, 0.46, 0.56, -0.03, precast, back);
+    band(a, b, 0.56, 3.4, -0.32, recess, back);
+    const panes = Math.round((b - a) / 1.22);
+    lights(glass, frame, 0, b - a, 0.56, 2.69, panes, bronze, i);
+    lights(glass, frame, 0, b - a, 2.69, 3.4, panes, bronze, i + 1);
+  };
+  if (mouth) {
+    displayCase(l, x - mouth);
+    displayCase(x + mouth, r);
+    for (const sign of [-1, 1]) {
+      const a = point(x + sign * mouth, -0.32), b = point(x + sign * door, back);
+      const side = sign < 0 ? face(mass, a, b) : face(mass, b, a);
+      lights(glass, side, 0, side.length, 0.06, 2.69, 1, bronze);
+      lights(glass, side, 0, side.length, 2.69, 3.4, 1, bronze, 1);
+    }
+    const entry = face(mass, point(x - door, back), point(x + door, back));
+    lights(glass, entry, 0, door * 2, 0.04, 2.69, 2, bronze, 2);
+    lights(glass, entry, 0, door * 2, 2.69, 3.4, 2, bronze);
+    doors(entry, door, door, bronze, 2.63);
+  } else displayCase(l, r);
+}
+
+// The Auto Row survey groups the shops opposite Starke as one
+// two-storey building. The leasing photos show three broad arches in
+// buff render, with an ochre inner return. Keep the display glass
+// forward of the upper lights and cut both doors back into the lot.
+function starkeShops({ mass, brick, formwork }, glass, decks, ring, f, top, rear, tone) {
+  const { point, rect, band, length: w } = f;
+  const bays = starkeBays(w), back = -bays[0].depth;
+  const trim = FRONTAGE.awnings[3], spring = 4.83, rise = 2.17, trimWidth = 0.22;
+  // The party walls run obliquely into the block. Intersect them
+  // with each setback so the backing stays behind the exposed brick.
+  const [x0, z0] = point(0), [x1, z1] = point(0, 1);
+  const corner = ([x, z], [u, v], d) => {
+    const t = d / ((u - x) * (x1 - x0) + (v - z) * (z1 - z0));
+    return [x + t * (u - x), z + t * (v - z)];
+  };
+  const shell = d => [ring[0], ring[1], corner(ring[2], ring[1], d), corner(ring[3], ring[0], d)];
+  mass.block(shell(back), { top: 3.4, tone: recess, edges: false });
+  mass.block(shell(-0.71), { base: 3.4, top, tone: recess, roof: roofs[1], soffit: true });
+  roofSheets(decks, ring, top + 0.027, 2);
+  const wall = (a, b, low, high, out) => {
+    band(a, b, low, high, out, tone, back);
+    brickFace(formwork, point(a, out), point(b, out), high, tone, low,
+      { scale: 1.8, offset: a, rise: low });
+  };
+  for (let i = 0; i <= bays.length; i++) {
+    const a = i ? bays[i - 1].x + bays[i - 1].radius : 0;
+    const b = i < bays.length ? bays[i].x - bays[i].radius : w;
+    band(a, b, 0, 0.53, 0.14, bronze, back);
+    wall(a, b, 0.53, spring, 0.05);
+    band(a - 0.08, b + 0.08, spring - 0.22, spring, 0.23, precast, -0.67);
+  }
+  const upper = face(mass, point(0, -0.71), point(w, -0.71));
+  for (const [i, { x, radius, start, end }] of bays.entries()) {
+    const l = x - radius, r = x + radius;
+    starkeDisplay(mass, glass, f, bays[i], i);
+    band(l, r, 3.4, 3.62, 0.11, trim, back);
+    band(l, r, 3.62, 4.19, -0.12, precast, -0.74);
+    band(l, r, 4.19, 4.31, 0.02, lintel, -0.74);
+    lights(glass, upper, l, r, 4.31, spring + rise, 6, bronze, i);
+    upper.band(l, r, spring - 0.06, spring + 0.04, 0.13, bronze);
+
+    // Cut both ellipses at the same heights. The outer curve
+    // continues above the glass, keeping the lining deep at the crown.
+    const key = 0.10;
+    for (const sign of [-1, 1]) {
+      const limit = sign < 0 ? start : end;
+      const strip = (a, b, d) => rect(Math.min(a, b), Math.max(a, b), d, -0.74);
+      const section = h => {
+        const reach = r => Math.sqrt(Math.max(0, 1 - (h / r) ** 2));
+        const cut = x + sign * (key + (radius - key) * reach(rise));
+        const rim = x + sign * (key + trimWidth + (radius - key) * reach(rise + trimWidth));
+        return { y: spring + h, lining: strip(cut, rim, 0.16), field: strip(rim, limit, 0.05) };
+      };
+      let prev = section(0);
+      for (let k = 1; k <= 16; k++) {
+        const h = k <= 12 ? rise * Math.sin(k * Math.PI / 24) : rise + trimWidth * (1 - ((16 - k) / 4) ** 2);
+        const next = section(h);
+        mass.loft(prev.lining, next.lining, prev.y, next.y, trim);
+        mass.loft(prev.field, next.field, prev.y, next.y, tone);
+        prev = next;
+      }
+    }
+    band(x - key, x + key, spring + rise, spring + rise + trimWidth, 0.16, trim, -0.74);
+  }
+  wall(0, w, spring + rise + trimWidth, top, 0.05);
+  // A continuous low cornice, with the centre parapet standing above
+  // the adjoining roofs. Step both exposed cheeks down to the workshop.
+  band(0, w, top - 0.42, top - 0.27, 0.28, trim, -0.44);
+  mass.loft(rect(0, w, 0.27, -0.44), rect(0, w, 0.46, -0.44),
+    top - 0.27, top, precast, { cap: true });
+  const third = bays[0].end;
+  for (const [a, b, h] of [[0, third, 0.39], [third, w - third, 0.86], [w - third, w, 0.39]]) {
+    band(a, b, top, top + h, 0.04, tone, -0.42);
+    band(a, b, top + h, top + h + 0.12, 0.17, lintel, -0.51);
+  }
+  for (const i of [1, 3]) {
+    const side = face(mass, ring[i], ring[(i + 1) % 4]);
+    brickFace(brick, side.point(0), side.point(side.length), top, tone, rear, { rise: rear });
+    for (const [a, b, h] of [[0.5, 4.6, 0.39], [4.6, side.length, 0.16]]) {
+      const [l, r] = i === 1 ? [side.length - b, side.length - a] : [a, b];
+      side.band(l, r, top, top + h, 0, tone, -0.32);
+      side.band(l, r, top + h, top + h + 0.12, 0.06, lintel, -0.4);
+    }
+  }
 }
 
 // The short storefronts north of Starke have independent street roofs
@@ -477,6 +608,10 @@ export function artsBlock(granby, [sw, nw, ne, se], glass, decks) {
       roofSheets(decks, wing, height + 0.023, 0, 0.92);
       if (floors !== 3) brickFace(brick, ring[0], ring[1], top, tone, height);
     }
+    if (style === 'arches') {
+      starkeShops(granby, glass, decks, ring, f, top, height, tone);
+      return;
+    }
     if (style) {
       shopHouse(granby, glass, decks, ring, f, style, top, tone, bays);
       return;
@@ -541,7 +676,7 @@ export function artsBlock(granby, [sw, nw, ne, se], glass, decks) {
     }
     band(0, w, top - 0.38, top + parapet, 0.14, tone, -0.42);
     const corner = i === 0;
-    const step = gallery ? 0.09 : corner ? 0.19 : bays === 2 ? 0.12 : 0;
+    const step = gallery ? 0.09 : corner ? 0.19 : 0;
     const cap = (a, b, h) => band(a, b, h, h + 0.16, 0.23, cornice, -0.52);
     if (step) {
       const l = step * w, r = w - l;
