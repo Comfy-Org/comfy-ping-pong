@@ -319,7 +319,7 @@ function apronNose(mass, curbLine, centre, width) {
 
 // Charlotte ends of the two service courts. Keep the entire sidewalk
 // at grade across each apron and raise the kerbs only beyond the walk.
-function serviceCourts({ brick, walks, grass, landings }, kerbs, asphalt, mass) {
+function serviceCourts({ brick, walks, grass, landings }, kerbs, asphalt, mass, shadows) {
   // Follow the carriageway to the loading bays, then turn with the
   // mapped walk. Keep a full granite course outside the brick header.
   const bend = [10.1, 122.4];
@@ -377,8 +377,15 @@ function serviceCourts({ brick, walks, grass, landings }, kerbs, asphalt, mass) 
   // Span the strip between the back of the through walk and the
   // recessed doors. One continuous landing spans the central portal.
   const back = x => 123.38 - 0.003 * (x + 21.37);
-  for (const [[l, z], [r, v], files] of charlotteEntries(building(833942976).ring)) {
+  for (const [[l, z], [r, v], files, foot] of charlotteEntries(building(833942976).ring)) {
     const width = r - l, length = z - back(l);
+    // The two feet of each portal shade the brick beside the apron.
+    // Keep the centre of the granite landing clear between them.
+    const opening = face(mass, [l, z], [r, v]);
+    for (const u of [-foot / 2, opening.length + foot / 2]) {
+      const pad = d => opening.rect(u - foot / 2 - d, u + foot / 2 + d, 0.18 + d, -0.36 - d);
+      shadows.patch(0, STREET, 0, 0, [[pad(0), 0.54], [pad(0.15), 0.26], [pad(0.58), 0]], 0.029);
+    }
     // Put the two brick borders outside the clear opening. The flags
     // then follow the mullions all the way out to the through walk.
     landings.push({ width: width + 2 * 0.24, length, files, at(t, d) {
@@ -771,7 +778,7 @@ function charlotteGreen({ trees }, mass, shadows) {
 export function charlottePaving(avenues, roads, kerbs, asphalt, mass, shadows, shrubs) {
   const { brick, walks, grass } = avenues;
   stationGround(avenues, kerbs, asphalt, mass, shadows);
-  serviceCourts(avenues, kerbs, asphalt, mass);
+  serviceCourts(avenues, kerbs, asphalt, mass, shadows);
   const corner = bankJunction(roads, avenues, kerbs, asphalt, mass, shrubs, shadows);
   academyGround(avenues, kerbs, asphalt, mass, corner);
   festivalDrive(roads, avenues, mass, kerbs, asphalt);
