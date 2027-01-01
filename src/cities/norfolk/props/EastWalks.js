@@ -464,7 +464,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
     [508.52, -71.3], [507.97, -86.3], [508.49, -99.6], [509.77, -108.8]], 2);
   for (const d of [-0.1, 0.1]) yellow.ribbon([[429.7, -4.06 + d], [492, 1.05 + d]], 0.11, false);
   brick.shape([[433, 2], [497, 7], [506, 78], [483, 79], [491, 14], [433, 10]]);
-  grass.shape([[435, 22], [468, 23], [471, 55], [439, 60]]);
+  const garden = originWalk(avenues, mass, paving, block.ring, roads.get(1458772989), pave);
   plant(690831572, [[442, 29], [460, 32], [461, 50], [480, -75], [485, -55], [478, -44],
     [417, -14], [400, -13], [517, -86], [514, -75]]);
 
@@ -668,7 +668,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   eastLadders(avenues);
   eastCorners(avenues, mass, shrubs, shadows);
   eastPlanting(plan, mass, shrubs, shadows, lobby, chapelRing, gable, churchWall, frontage,
-    { reunion, postalWall, trees, landings: avenues.landings });
+    { reunion, garden, postalWall, trees, landings: avenues.landings });
   return crossingDetails(avenues, mass, plates);
 }
 
@@ -688,6 +688,63 @@ function meetWalk(run, a, b, start = false) {
     run.length = t;
     run.endCut = cut;
   }
+}
+
+// The service aisle enters through the west arcade. Use the same
+// clipped corner and straight pier line as the surrounding wings.
+// The garden paths are inferred between the arcade and existing trees.
+function originWalk({ borders, brick, grass, downtown, landings, crossingBed }, mass, paving, ring, drive, pave) {
+  const court = [...ring.slice(14, 17), [430, 25.8], ring[18], ...ring.slice(20)];
+  const offsets = [];
+  // Include the adjacent face at either end so the closing joint is
+  // mitred too. Leave a narrow brick margin at the foot of the walls.
+  banks(mass, offsets, [court.at(-1), ...court, court[0]], 0, [1], false);
+  const inset = d => offsets[0].stations.slice(1, -1).map(at => at(d));
+  const width = 2.04, margin = 0.53;
+  const loop = inset(margin + width / 2), lawn = inset(margin + width);
+  brick.shape(court);
+  grass.shape(lawn);
+  pave([...loop, loop[0]], width);
+
+  // Extend the arcade floor between the two brick piers to the walk.
+  // Cover the round asphalt cap under the beam with full-width flags.
+  const west = edgeFrame(court[4], court[5]);
+  const left = 1.85 + 0.62, right = 10.8 - 0.62;
+  landings.push({ width: right - left, length: 3.8 + margin, files: 5,
+    at: (t, d) => west.point((left + right) / 2 - d, t - 3.8) });
+
+  // Cut the garden walk on the two different bearings of the loop.
+  pave([[453, 25], [456, 61]], width);
+  const link = downtown.at(-1);
+  meetWalk(link, lawn[1], lawn[2], true);
+  meetWalk(link, lawn[6], lawn[7]);
+
+  // Keep the concrete continuous through the arcade and across the
+  // end of the drive. Drop the two banks at the actual flag edges,
+  // including the skew across the gutters and the brick headers.
+  const { pts } = drive;
+  const cut = (a, b, i, start) => {
+    const { point, length } = edgeFrame(a, b);
+    const run = { at: point, length };
+    meetWalk(run, lawn[i], lawn[i + 1], start);
+    return d => run.at(start ? run.startCut * d : run.length + run.endCut * d, d);
+  };
+  const mouth = cut(pts[0], pts[1], 4, true);
+  const end = cut(pts.at(-2), pts.at(-1), 6, false);
+  const edges = [];
+  const sides = [1, -1];
+  banks(mass, edges, pts, drive.width, sides, false);
+  for (const [i, side] of sides.entries()) {
+    const { stations } = edges[i];
+    stations[0] = d => mouth(side * (drive.width / 2 + d));
+    stations[stations.length - 1] = d => end(side * (drive.width / 2 + d));
+    sidewalkCurb(mass, stations, 0.31);
+    borders.push({ stations, width: 0.31 });
+    for (let j = 1; j < stations.length; j++) forkPans(paving, stations[j - 1], stations[j], side, []);
+  }
+  const [outer, inner] = edges.map(edge => edge.stations.map(at => at(0)));
+  crossingBed.shape([...outer, ...inner.reverse()]);
+  return { link, west };
 }
 
 // Cut the end flag of a branch parallel to the walk it meets.

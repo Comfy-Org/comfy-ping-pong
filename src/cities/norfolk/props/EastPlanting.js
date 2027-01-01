@@ -3,12 +3,13 @@ import { FRONTAGE as t } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { sideDoorStation } from '../landmarks/ChurchPanels.js';
 import { postalBays } from '../landmarks/PostalHall.js';
+import { seat } from './DukeWalk.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 
 // Short hedges separated by the doors, tree wells and drive cuts. Offsets
 // are to the centre of the bed, measured from the same faces as the walks.
 export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, church, [worksWall, worksWing],
-  { reunion, postalWall, trees, landings }) {
+  { reunion, garden, postalWall, trees, landings }) {
   const row = (frame, start, end, offset, edging = true) => {
     const { point } = frame;
     const rim = (l, r, d) => [point(l, offset + d), point(r, offset + d),
@@ -76,6 +77,20 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, 
     for (const [l, r] of intervals) row(wall, l, r, 1.32, false);
   }
   trees.push({ id: 13907530820, at: inner.point(15.4, 8.06), size: 0.81, clearance: 3.7 });
+
+  // Recess the seats under the two eastern trees at Origin Circle.
+  // Keep both files of the garden walk clear in front of the pads.
+  const { link, west } = garden;
+  for (const x of [6.4, link.length - 9.4]) {
+    landings.push({ width: 3.8, length: 2.32, files: 3, at: (s, d) => link.at(x - d, link.half + s) });
+    seat(mass, link.at, x, link.half + 1.61);
+    const [u, v] = link.at(x, link.half + 1.61);
+    shadows.pad(u, STREET, v, 1.88, 0.64, link.turn, 0.28, 0.55);
+    row({ point: link.at }, x - 2.42, x + 2.42, link.half + 3.17, false);
+  }
+  // Follow the straight arcade past the bend in the access lane.
+  row(west, 15.82, 19.67, 3.58, false);
+  row(west, 20.98, 26.12, 3.58, false);
 
   // Two low, unedged hedges on the Lincoln lawn, clear of both
   // the court turns and the full width of the end walk.
