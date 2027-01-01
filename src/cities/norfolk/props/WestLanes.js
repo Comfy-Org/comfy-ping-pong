@@ -93,6 +93,28 @@ export function garageLane({ mass, borders, gardens, grass, clay, paving, crossi
   return { south, north };
 }
 
+// The mapped footway runs straight through the long parking aisle.
+// Pick it out in brick between flush headers, leaving the full drive
+// open. Follow the workshop wall back to the change in paving.
+export function workshopWalk({ setts, tables, paving }, { pts, width }, workshop, bank) {
+  const { point: at } = edgeFrame(pts[3], pts[4]);
+  const [x, z] = pts[3], [u, v] = at(1);
+  const along = ([a, b]) => (a - x) * (u - x) + (b - z) * (v - z);
+  const half = width / 2, start = -1.82, end = along(workshop[6]);
+  // The stone margins vary with the skew of the shared bank. Clip
+  // the first one back at the corner of the planted forecourt.
+  const [near, far] = bank.stations;
+  setts.shape([workshop[7], at(start, half), at(start, -half), near(0), far(0), workshop[6]]);
+  tables.shape([at(start, half), at(end, half), at(end, -half), at(start, -half)]);
+  for (const side of [-1, 1]) {
+    const stations = [start, end].map(t => d => at(t, side * (half - d)));
+    paving.trim.curbBorder({ stations, width: 0 });
+  }
+  paving.sill(at(start, -half), at(start, half));
+  paving.sill(at(end, half), at(end, -half));
+  paving.sill(workshop[6], workshop[7]);
+}
+
 // Yarmouth's shared aisle leaves a gap between the two shop walls
 // and the parking court. Fit a stone apron in that gap, keeping the
 // end of the zebra and the route beside the short shop front flush.
