@@ -87,12 +87,14 @@ function gothicDoors(mass, f, x, r, sill, spring) {
   band(x - r, x + r, spring - 0.071, spring + 0.056, 0.225, precast, 0.13);
 }
 
+const lancetSpan = (r, t) => Math.max(0.008, r * (Math.sqrt(4 - 3 * t * t) - 1));
+
 // Two circular arcs meet at the head. Follow the glass with a
 // projecting moulding, leaving the middle of the arch in shade.
 function opening(mass, f, x, r, sill, spring, door = false) {
   const { band, panel, rect } = f;
   const rise = 1.54 * r, trim = Math.min(0.18, r * 0.18);
-  const span = t => Math.max(0.008, r * (Math.sqrt(4 - 3 * t * t) - 1));
+  const span = t => lancetSpan(r, t);
   const light = t => rect(x - span(t), x + span(t), 0.103, 0);
   band(x - r, x + r, sill, spring, 0.088, recess);
   panel(x - r + 0.07, x + r - 0.07, sill + 0.03, spring, door ? bronze : lancet, 0.108, door ? bronze : windows[2]);
@@ -193,6 +195,48 @@ function pinnacle(mass, x, z, base, r) {
   }
 }
 
+// Two stepped orders fill the deep recess between the tower piers.
+// Keep the outer moulding behind their noses, with a low stone seat
+// where each shaft meets the pavement.
+function towerEntrance(mass, bricks, ring) {
+  const f = face(mass, ring[78], ring[79]);
+  const x = f.length / 2, r = 1.93, spring = 5.36;
+  opening(mass, f, x, r, 0.04, spring, true);
+  for (const i of [74, 75, 76, 77, 79, 80, 81, 82]) {
+    const pier = face(mass, ring[i], ring[i + 1]);
+    const { length, band } = pier;
+    brickFace(bricks, ring[i], ring[i + 1], hall, stone, 0, courses);
+    band(0, length, 0, 0.44, 0.065, cornice);
+    mass.loft(pier.rect(0, length, 0.086, 0), pier.rect(0, length, 0.019, 0),
+      0.44, 0.59, precast, { cap: true });
+  }
+  for (const side of [-1, 1]) {
+    for (const [inner, outer, depth, tone] of [
+      [0.14, 0.25, 0.418, cornice], [0.25, 0.435, 0.612, precast],
+    ]) {
+      const section = t => {
+        const a = x + side * (lancetSpan(r, t) + inner);
+        const b = a + side * (outer - inner);
+        return f.rect(Math.min(a, b), Math.max(a, b), depth, 0.065);
+      };
+      const jamb = section(0);
+      mass.loft(jamb, jamb, 0.04, spring, tone);
+      const height = t => spring + t * r * 1.54;
+      for (let j = 0; j < 10; j++) {
+        mass.loft(section(j / 10), section((j + 1) / 10), height(j / 10), height((j + 1) / 10),
+          tone, { cap: j === 9 });
+      }
+    }
+    const u = x + side * (r + 0.277);
+    for (const y of [0.04, spring - 0.195]) {
+      f.band(u - 0.204, u + 0.204, y, y + 0.195, 0.686, lintel, 0.214);
+    }
+  }
+  // Close the crown above the last pair of voussoirs.
+  mass.loft(f.rect(x - 0.24, x + 0.24, 0.451, 0), f.rect(x - 0.48, x + 0.48, 0.65, 0),
+    spring + r * 1.54 - 0.045, spring + r * 1.54 + 0.212, lintel, { cap: true, soffit: true });
+}
+
 // Freemason Street entrance. Carry the tall corner piers up past
 // the bell openings, then change from a square tower to eight facets.
 function steeple(mass, bricks, ring) {
@@ -220,8 +264,7 @@ function steeple(mass, bricks, ring) {
     for (const u of [0.63, w - 0.63]) band(u - 0.51, u + 0.51, eaves, crown + 0.73, 0.41, stone, -0.62);
     if (side !== 2) return;
     const mid = w / 2;
-    const door = face(mass, ring[78], ring[79]);
-    opening(mass, door, door.length / 2, 1.93, 0.04, 5.36, true);
+    towerEntrance(mass, bricks, ring);
     // Narrow recessed lights under the diamond continue the arch
     // upwards between the two stepped piers.
     for (const dx of [-0.76, 0, 0.76]) {
@@ -519,16 +562,76 @@ function parish(mass, ring, shingles) {
   });
 }
 
+// Cut the Bank Street lights into both storeys of the nave. The same
+// surveyed bays meet the lower wall and the roof, including the dogleg
+// beside the north entrance. Leave the buttress footprints untouched.
+const naveBays = new Set([7, 11, 15, 19, 23, 27, 31, 35]);
+const reveal = 0.37;
+function recessedNave(mass, ring) {
+  return ring.flatMap((a, i) => {
+    if (!naveBays.has(i)) return [a];
+    const { point, length } = face(mass, a, ring[i + 1]);
+    return [a, point(0, -reveal), point(length, -reveal)];
+  });
+}
+
+function naveLight(mass, bricks, f) {
+  const { band, rect, point, length: w } = f;
+  const x = w / 2, r = Math.min(1.05, w * 0.34);
+  const sill = 3.48, spring = 10.65, peak = spring + 1.54 * r;
+  const back = face(mass, point(0, -reveal), point(w, -reveal));
+  opening(mass, back, x, r, sill, spring);
+  const ashlar = (l, u, lo, hi) => {
+    band(l, u, lo, hi, 0, stone, -reveal);
+    brickFace(bricks, point(l), point(u), hi, stone, lo, { ...courses, offset: l, rise: lo });
+  };
+  ashlar(0, w, 0, sill);
+  ashlar(0, w, peak, eaves);
+  const foot = r + 0.105;
+  mass.loft(rect(x - foot, x + foot, 0.16, -reveal), rect(x - foot, x + foot, -0.24, -reveal),
+    sill - 0.18, sill + 0.018, precast, { cap: true });
+  for (const side of [-1, 1]) {
+    // The stone returns continue around the pointed head. Ten cuts
+    // follow the same two arcs as the glass, with a projecting hood.
+    const jamb = x + side * foot;
+    if (side < 0) ashlar(0, jamb, sill, spring);
+    else ashlar(jamb, w, sill, spring);
+    const section = (t, a, b, front, rear) => {
+      const clear = lancetSpan(r, t);
+      const near = x + side * (clear + a);
+      const far = b === null ? x + side * x : x + side * (clear + b);
+      return rect(Math.min(near, far), Math.max(near, far), front, rear);
+    };
+    const lining = t => section(t, 0.008, 0.145, 0.052, -0.26);
+    const hood = t => section(t, 0.064, 0.213, 0.185, 0.022);
+    const wall = t => section(t, 0.105, null, 0, -reveal);
+    const block = lining(0), course = (spring - sill) / 10;
+    for (let j = 0; j < 10; j++) {
+      const y = sill + j * course;
+      mass.loft(block, block, y, y + course - 0.012, precast, { cap: true });
+      const a = j / 10, b = (j + 1) / 10;
+      const lo = spring + (peak - spring) * a, hi = spring + (peak - spring) * b;
+      mass.loft(wall(a), wall(b), lo, hi, stone);
+      mass.loft(lining(a), lining(b), lo, hi, precast);
+      mass.loft(hood(a), hood(b), lo, hi, lintel, { cap: j === 9 });
+    }
+    band(jamb - 0.148, jamb + 0.148, spring - 0.17, spring, 0.213, cornice, -0.14);
+  }
+  band(x - 0.12, x + 0.12, peak - 0.05, peak + 0.14, 0.192, lintel);
+}
+
 // Follow the mapped buttresses along Bank. The rear hall shares the
 // base of the sanctuary, but stops well short of the nave roof.
 export function addFreemason(mass, bricks, { ring }, shingles) {
-  mass.block(ring, { top: hall, tone: stone, roof: slate, edges: false });
+  mass.block(recessedNave(mass, ring), { top: hall, tone: stone, roof: slate, edges: false });
   const nave = [...ring.slice(0, 42), [116.8, 223.22], ring[70]];
-  mass.block(nave, { base: hall, top: eaves, tone: stone, roof: slate, edges: false });
+  mass.block(recessedNave(mass, nave), { base: hall, top: eaves, tone: stone, roof: slate, edges: false });
   around(mass, ring, (f, i) => {
-    if (f.length < 1.55 || i === 49 || i === 50) return;
+    const west = i >= 4 && i < 40;
+    if ((!west && f.length < 1.55) || i === 49 || i === 50) return;
     const h = i < 41 ? eaves : hall;
-    if (i < 46 || i > 48) brickFace(bricks, f.point(0), f.point(f.length), h, stone, 0, courses);
+    if (naveBays.has(i)) naveLight(mass, bricks, f);
+    else if (i < 46 || i > 48) brickFace(bricks, f.point(0), f.point(f.length), h, stone, 0, courses);
     f.band(0, f.length, 0, 0.42, 0.12, cornice);
     f.band(0, f.length, h - 0.31, h, 0.2, precast);
   });
@@ -561,13 +664,19 @@ export function addFreemason(mass, bricks, { ring }, shingles) {
   const aisle = face(mass, ring[68], ring[69]);
   gable(mass, shingles, aisle, aisle.length / 2, aisle.length / 2 + 0.17, hall, 13.33, 16.89);
   diamond(mass, aisle, aisle.length / 2, hall + 1.22, [[1.03, 0.17, precast], [0.74, 0.21, lancet]]);
-  for (const i of [7, 11, 15, 19, 23, 27, 31, 35]) {
-    const f = face(mass, ring[i], ring[i + 1]);
-    opening(mass, f, f.length / 2, Math.min(1.05, f.length * 0.34), 3.48, 10.65);
-    const [x, z] = ring[i - 1];
-    const cx = x + 0.43, cz = z + 0.46;
-    mass.loft(rect(cx, cz, 0.55, 0.43), rect(cx + 0.27, cz, 0.32, 0.32), 11.8, 12.87, precast, { cap: true });
-    pinnacle(mass, cx + 0.19, cz, eaves, 0.61);
+  // A continuous boxed eave closes the underside of the slate roof.
+  // The buttresses project varying distances beyond it at the turn.
+  const west = face(mass, [98.14, 258.74], [98.14, 222.94]);
+  west.band(0, west.length, eaves - 0.34, eaves - 0.09, 0.045, cornice, -2.18);
+  west.band(0, west.length, eaves - 0.16, eaves + 0.03, 0.125, precast, -0.19);
+  for (const i of naveBays) {
+    const pier = face(mass, ring[i - 2], ring[i - 1]);
+    const w = pier.length;
+    const cap = d => pier.rect(-d, w + d, d, -0.85);
+    for (const y of [0.6, 11.8, eaves - 0.36]) {
+      mass.loft(cap(0.1), cap(0.014), y, y + 0.19, precast, { cap: true, soffit: true });
+    }
+    pinnacle(mass, ...pier.point(w / 2, -0.39), eaves, 0.61);
   }
   for (const [u, v] of [[100.31, 258.53], [116.28, 258.07], [98.69, 223.38]]) {
     pinnacle(mass, u, v, eaves, 0.78);
