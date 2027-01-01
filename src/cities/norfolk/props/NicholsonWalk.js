@@ -23,6 +23,97 @@ function bank(surfaces, mass, line, width = 0, raised = true) {
   }
 }
 
+// Addison meets Granby on a skew. Fit the two warning strips to
+// the actual gutter lines, leaving the whole ladder between them.
+export function addisonWalk(surfaces, mass, roads, path, { last, lane }) {
+  const { landings, grass, brick, walks, trees, shadows, courtSeat } = surfaces;
+  const { pts: [, a, b], width } = roads.get(20612268);
+  const { point: p } = edgeFrame(a, b), half = width / 2;
+  const [start, mid, stop] = path(1294871617);
+  const plates = [];
+  const ramp = (side, to, length) => {
+    const angle = Math.atan2(to[1] - mid[1], to[0] - mid[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]);
+    // The outer corner of the last bar overhangs the road by 5 cm.
+    const lip = half + 0.08;
+    const centre = -side * lip / Math.tan(angle);
+    const at = (t, d) => p(centre + side * d, side * (lip + length - t));
+    landings.push({ at, length, width: 3.2 });
+    const [u, v] = at(length, 0), [i, j] = at(0, 0);
+    plates.push([...at(length - 0.83, 0), Math.atan2(u - i, v - j)]);
+    return d => at(length, d);
+  };
+  const lot = ramp(1, start, 3.32), shop = ramp(-1, stop, 1.7);
+  surfaces.crossingBed.shape([lot(-1.91), lot(1.91), shop(-1.91), shop(1.91)]);
+
+  // The studio wall converges on the carriageway. Let the inner
+  // joints follow it while keeping the granite channel at grade.
+  const end = last.point(29.85, 10.02);
+  bank(surfaces, mass, [end, p(0.4, -half)], 0, false);
+  const studio = (t, d) => p(0.24 + t, -half - 0.22 - (0.78 - d) * (1 - 0.21 * t / 40.78));
+  landings.push({ at: studio, length: 40.78, width: 1.56, files: 1 });
+  const turn = [studio(40.78, 0), p(42.62, -4.59), p(42.62, -28.96)];
+  walks.shape([studio(40.78, 0.78), end, last.point(29.88, 7.16), last.point(27.68, 8.47),
+    p(43.5, -6.24), p(41.64, -6.24)]);
+  panels(surfaces.downtown, turn, 1.54);
+
+  // The studio ends at a diagonal cut. Keep this triangle flat,
+  // leaving a narrow concrete margin along the exposed wall.
+  const verge = [p(23.67, -5.81), p(40.65, -5.64), p(41.62, -6.61),
+    p(41.62, -22.75), p(40.87, -22.98), p(23.55, -6.68)];
+  grass.shape(verge);
+  brick.ribbon([...verge, verge[0]], 0.21, false);
+
+  // Drop the curb through the parking entrance. The two ranks
+  // of paving carry on across it, with a flared concrete sill.
+  const lead = p(3, 5.91), left = p(19.42, 5.91), right = p(26.06, 5.91);
+  const sill = edgeFrame(left, right);
+  landings.push({ at: sill.point, length: sill.length, width: 2.18 });
+  panels(surfaces.downtown, [lead, left], 2.18);
+  panels(surfaces.downtown, [right, p(42.12, 5.91)], 2.18);
+  brick.shape([p(2.96, half), p(44.4, half), p(44.4, 7.22), p(2.96, 7.22)]);
+  bank(surfaces, mass, [p(3.24, half), p(19.29, half)]);
+  bank(surfaces, mass, [p(26.18, half), p(42.22, half)]);
+  walks.shape([p(19.29, half), p(26.18, half), p(26.06, 4.82), p(19.42, 4.82)]);
+
+  garageLink({ landings, walks }, lane, p);
+
+  // Set the benches into the back of the lawn. Keep both ends
+  // of the parking cut open to drivers and pedestrians.
+  for (const [l, r] of [[4.94, 18.87], [26.61, 43.97]]) {
+    const lawn = [p(l, 8.09), p(l + 0.91, 7.18), p(r - 0.91, 7.18), p(r, 8.09),
+      p(r, 9.65), p(r - 0.91, 10.56), p(l + 1.5, 10.56)];
+    grass.shape(lawn);
+    brick.ribbon([...lawn, lawn[0]], 0.24, false);
+    courtSeat(mass, p(l, 6.41), p(r, 6.41), (r - l) / 2);
+  }
+  for (const [i, t] of [8.22, 16.05, 29.62, 40.57].entries()) {
+    const at = p(t, 8.95);
+    turfWell(mass, shadows, at, 0.93);
+    trees.push({ id: 206122680 + i, at, size: 0.79, clearance: 3.5, spreading: true });
+  }
+  return plates;
+}
+
+// Join the garage paving to the workshop across the lane. The
+// two existing apron ends are staggered by just over half a metre.
+function garageLink({ landings, walks }, lane, p) {
+  const garage = lane.point(23.62, -4.61);
+  const workshop = lane.point(24.17, 5);
+  const { length } = edgeFrame(garage, workshop);
+  const at = (t, d) => {
+    const a = lane.point(23.62 + 0.98 - d, -4.61), b = lane.point(24.17 + 0.98 - d, 5);
+    return a.map((x, i) => x + (b[i] - x) * t / length);
+  };
+  landings.push({ at, length, width: 1.96 });
+  const cheek = (t, d) => {
+    const u = p(42.12, 5.91 + d), v = at(0, d * 0.98 / 1.09);
+    return u.map((x, i) => x + (v[i] - x) * t / 2.28);
+  };
+  landings.push({ at: cheek, length: 2.28, width: 2.18 });
+  walks.shape([garage, lane.point(23.62, -2.5), lane.point(24.17, 2.51), workshop,
+    at(length, -0.98), at(0, -0.98)]);
+}
+
 // The Wilson crossing is skew to Moseley. Pick up the two surveyed
 // ramp ends independently and leave the loading court open opposite
 // the displays. Only a flush channel fits past the narrow workshop.
@@ -47,13 +138,15 @@ export function moseleyLane(surfaces, mass, { first, last, corner: bend, half, c
   const arc = corner(surfaces, q(26.65, half), q(29.93, half), q(29.88, 7.16));
   bank(surfaces, mass, [p(37.12, half), bend(-half), ...arc, q(29.85, 10.02)]);
   const lawn = [p(38.1, 4.31), bend(-4.31), q(26.68, 4.31), q(27.68, 5.31),
-    q(27.68, 9.46), q(3.84, 9.14), p(38.1, 6.49)];
+    q(27.68, 8.47), q(3.84, 8.24), p(38.1, 6.49)];
   grass.shape(lawn);
   brick.ribbon([...lawn, lawn[0]], 0.21, false);
 
-  // Meet the lip of the workshop drive around the outside of the
-  // same turn. Stop the channel against its existing dropped stone.
-  bank(surfaces, mass, [curbEnd, q(36.87, 0.64), q(30.3, -half), bend(half), east.at(east.length, -1.92)]);
+  // Drop the outer curb before the walk across the workshop
+  // drive. Carry only flush concrete through the apron.
+  const drop = q(35.65, -0.16);
+  surfaces.walks.shape([curbEnd, q(36.87, 0.64), drop, q(35.65, 0.31)]);
+  bank(surfaces, mass, [drop, q(30.3, -half), bend(half), east.at(east.length, -1.92)]);
 
   // The two seats look over the street. Leave the full width of
   // the through flags and the splayed approaches clear in front.
