@@ -136,23 +136,56 @@ export function hotelEntrance(mass, glass, f, top) {
   }
 }
 
+// The front steps back twice. Finish the narrow projecting end with
+// solid stone and leave its depth out of the long wing's bay spacing.
+const returnDepth = 1.49;
+const setback = returnDepth - 0.52; // The footprint already turns back by 0.52 m.
+
+function endPier({ band }, left, right, base, spring) {
+  band(left, right, base, spring, 0.55, t.paint[0]);
+  for (const y of [base + 0.27, spring - 0.19]) {
+    band(left - 0.11, right + 0.11, y, y + 0.19, 0.61, t.precast);
+  }
+}
+
+// A single profile all the way round the head of the tower. The
+// transverse courses run through the corners, the side courses butt
+// against them so the metal caps never overlap on the roof.
+function parapet({ length: w, band }, side, top) {
+  for (const [bottom, high, front, back, tone] of [
+    [-1.46, 0.33, 0.24, 0.33, t.lintel],
+    [0.33, 0.48, 0.49, 0.45, t.precast],
+    [0.48, 0.56, 0.51, 0.49, t.slate],
+  ]) {
+    const course = (l, r) => band(l, r, top + bottom, top + high, front, tone, -back);
+    if (side === 0) {
+      course(-front, w + front);
+      // Cap the short solid return behind the first jamb.
+      band(-front, 2 + back, top + bottom, top + high, -back, tone, -returnDepth);
+    } else if (side === 1) course(back, w - front);
+    else if (side === 2) course(-back, w + front);
+    else course(0, w - setback);
+  }
+}
+
 // Three close pairs above the entrance and one beyond the pier.
-// The buff skin stops at each opening, leaving both sashes in shadow
-// behind the stone sill. Only the top floor breaks into the frieze.
-export function hotelUpper(mass, glass, f, base, top, floors) {
+// Continue their recessed sashes on both wings. Only the short
+// transverse wall needs narrower pairs between the two corners.
+export function hotelUpper(mass, glass, f, base, top, floors, side) {
   const { length: w, band, panel } = f;
   const axis = hotelAxis(w), pitch = (top - base) / floors;
-  const bays = [endBay(axis), axis - 3.72, axis, axis + 3.72];
+  const front = side === 0, end = side === 7 ? w - setback : w;
+  const half = Math.min(1.06, end * 0.145);
+  const bays = front ? [endBay(axis), axis - 3.72, axis, axis + 3.72] : [end / 4, end * 3 / 4];
   const buff = t.masonry[3], spring = top - 1.46;
-  // Return the short corner into the side wall, stopping before its
-  // first window. Keep the long wing on its existing survey line.
-  band(0.012, 2.02, base, top, -0.51, buff, -1.49);
-  band(0, 2.03, spring, top + 0.33, -0.33, t.lintel, -1.52);
-  band(-0.04, 2.07, top + 0.33, top + 0.48, -0.45, t.precast, -1.56);
-  band(-0.06, 2.09, top + 0.48, top + 0.56, -0.49, t.slate, -1.58);
+  if (front) {
+    band(-0.21, 2, base, spring, -0.52, buff, -returnDepth);
+    band(-0.21, 0, base, spring, 0.21, buff, -0.52);
+    band(w, w + 0.21, base, spring, 0.21, buff);
+  }
   let start = 0;
   for (const [j, x] of bays.entries()) {
-    const a = x - 1.06, b = x + 1.06;
+    const a = x - half, b = x + half;
     band(start, a, base, spring, 0.21, buff);
     band(x - 0.076, x + 0.076, base, spring, 0.184, buff);
     start = b;
@@ -169,6 +202,7 @@ export function hotelUpper(mass, glass, f, base, top, floors) {
       }
       foot = head;
     }
+    if (!front) continue;
     // Shallow rectangular relief and a plain boss between the first
     // two pairs. Keep the large fascia above the arches blank.
     const y = base + pitch - 0.14;
@@ -177,22 +211,29 @@ export function hotelUpper(mass, glass, f, base, top, floors) {
     roundel(mass, f, x, y, 0.229, 0.255, t.precast, 12);
     roundel(mass, f, x, y, 0.164, 0.296, t.lintel, 12);
   }
-  band(start, w, base, spring, 0.21, buff);
-  for (const x of [axis - pierOffset, axis + pierOffset]) {
-    band(x - 0.53, x + 0.53, base, spring, 0.55, t.paint[0]);
-    for (const y of [base + 0.27, spring - 0.19]) {
-      band(x - 0.64, x + 0.64, y, y + 0.19, 0.61, t.precast);
-    }
+  band(start, end, base, spring, 0.21, buff);
+  if (front) {
+    for (const x of [axis - pierOffset, axis + pierOffset]) endPier(f, x - 0.53, x + 0.53, base, spring);
+    endPier(f, -0.21, 0.55, base, spring);
+  } else if (side === 2) {
+    endPier(f, end - 0.44, end + 0.21, base, spring);
+  } else {
+    endPier(f, 0, 0.55, base, spring);
+    endPier(f, end - 0.55, end, base, spring);
   }
-  band(0, w, base, base + 0.28, 0.68, t.lintel);
-  band(0, w, top - 2 * pitch, top - 2 * pitch + 0.1, 0.33, t.precast);
-  band(0, w, spring, top + 0.33, 0.24, t.lintel, -0.33);
-  band(0, w, top + 0.33, top + 0.48, 0.49, t.precast, -0.45);
-  band(0, w, top + 0.48, top + 0.56, 0.51, t.slate, -0.49);
+  for (const [y, rise, out, tone] of [
+    [base, 0.28, 0.68, t.lintel], [top - 2 * pitch, 0.1, 0.33, t.precast],
+  ]) {
+    if (front) {
+      band(-out, w + out, y, y + rise, out, tone);
+      band(-out, 0, y, y + rise, 0, tone, -returnDepth);
+    } else band(0, side === 1 ? w - out : end, y, y + rise, out, tone);
+  }
+  parapet(f, side, top);
   for (const x of bays) {
     archLayers(mass, f.rect, x, spring, [
-      [1.19, 0.285, t.precast], [1.06, 0.304, t.bronze], [0.987, 0.319, t.glass],
+      [half + 0.13, 0.285, t.precast], [half, 0.304, t.bronze], [half - 0.073, 0.319, t.glass],
     ], 0.22);
-    fanlight(mass, f, x, spring, 1.06, t.bronze, 0.344);
+    fanlight(mass, f, x, spring, half, t.bronze, 0.344);
   }
 }

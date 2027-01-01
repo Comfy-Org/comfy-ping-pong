@@ -178,6 +178,9 @@ export function northEdge(mass, bricks, decks, b, glass) {
       const tower = [[0, 0.48], [w, 0.48], [w, 9.6], [25.8, 9.6], [25.8, 56.6],
         [50, 56.6], [50, 76.4], [2, 76.4], [2, 1], [0, 1]].map(([s, d]) => point(s, -d));
       step(tower, b.top, buff, 6, 6.6);
+      // The complete L extends past the survey. Sheet just the front
+      // wing, from the return parapet to the inside corner.
+      roofSheets(decks, [tower[0], tower[1], tower[2], point(2, -9.6), tower[8], tower[9]], b.top + 0.035, 0);
       hotelRoof(mass, wall(3), b.top);
       around(mass, tower, ({ length, panel }) => {
         panel(0, length, b.top - 0.72, b.top, cornice, 0.06, lintel);

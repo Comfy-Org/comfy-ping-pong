@@ -1,45 +1,4 @@
 import { FRONTAGE as t } from '../materials.js';
-import { fanlight } from './NorthTrim.js';
-
-// Smooth buff bays between broad limestone piers. The uppermost
-// arches interrupt the bottom moulding of the pale parapet.
-export function hotelTrim(mass, f, base, top, floors, n, half) {
-  const { length: w, panel, band } = f;
-  const dy = (top - base) / floors, pitch = w / n;
-  panel(0, w, top - 1.48, top - 0.46, t.lintel, 0.088);
-  band(0, w, top - 1.57, top - 1.48, 0.114, t.cornice);
-  for (let j = 0; j < n; j++) {
-    const x = (j + 0.5) * pitch;
-    for (let k = 0; k < floors; k++) {
-      const y = base + dy * k, last = k === floors - 1;
-      const head = y + dy - (last ? 1.48 : 0.98);
-      for (const side of [-1, 1]) {
-        const u = x + side * (half + 0.052);
-        panel(u - 0.049, u + 0.049, y + 0.9, head, t.precast, 0.082);
-      }
-      band(x - half - 0.09, x + half + 0.09, y + 0.8, y + 0.91, 0.155, t.lintel);
-      if (last) {
-        fanlight(mass, f, x, head, half, t.bronze);
-        band(x - 0.132, x + 0.132, head + half - 0.094, top - 0.21, 0.205, t.lintel);
-      } else {
-        panel(x - half - 0.07, x + half + 0.07, head, head + 0.089, t.precast, 0.081);
-      }
-    }
-  }
-  // Return the end piers on both faces of a corner. Leave the
-  // narrowest clipped bays free of projections beside the sashes.
-  for (let j = 0; j <= n; j++) {
-    if (j && j < n && j % 3) continue;
-    const r = Math.min(0.55, pitch / 2 - half - 0.19);
-    if (r < 0.16) continue;
-    const a = Math.max(0, j * pitch - r), b = Math.min(w, j * pitch + r);
-    band(a, b, base, top - 1.55, 0.211, t.paint[0]);
-    band(a, b, base + 0.12, base + 0.59, 0.268, t.precast);
-    band(a, b, top - 1.83, top - 1.56, 0.295, t.precast);
-    band(a, b, top - 1.56, top - 1.43, 0.368, t.lintel);
-  }
-  band(0, w, base - 0.09, base + 0.048, 0.41, t.cornice);
-}
 
 // A stone frame around the short City Hall projection. The upper
 // triplets have fixed sun blades and a dark sill course. Align the

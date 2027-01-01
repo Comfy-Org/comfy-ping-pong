@@ -2,6 +2,7 @@ import { FRONTAGE as t } from '../materials.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
 import { visitorHalf, visitorPost } from './VisitorEntry.js';
 import { doors } from './NorthTrim.js';
+import { circle } from './MemorialDome.js';
 
 // The short City Hall frontage has one entrance bay. Use the same
 // four corners for the brick opening, the glazing and the threshold.
@@ -326,7 +327,12 @@ export function visitorFront(glass, f, front, top) {
 
 // Keep the hotel plant back from the street parapet, on the short
 // return of the L. The far wing continues beyond the modelled area.
-export function hotelRoof(mass, { rect }, top) {
+export function hotelRoof(mass, { rect, point, band }, top) {
+  // A run of removable pavers along the access side of the screen.
+  for (let i = 0; i < 14; i++) {
+    const x = 5.42 + i * 0.7;
+    band(x, x + 0.68, top + 0.038, top + 0.101, -7.58, t.cornice, -8.45);
+  }
   const rim = d => rect(5.7 - d, 14.9 + d, -3.4 + d, -7.16 - d);
   mass.block(rim(0.18), { base: top, top: top + 0.19, tone: t.slate, edges: false });
   mass.block(rim(0), { base: top + 0.19, top: top + 1.79, tone: t.recess, roof: t.roofs[1], edges: false });
@@ -342,4 +348,18 @@ export function hotelRoof(mass, { rect }, top) {
     }
     band(-0.12, w + 0.12, top + 1.71, top + 1.84, 0.13, t.precast, -0.13);
   });
+
+  // Three round exhaust guards sit just above the louvred housing.
+  for (const x of [7.4, 10.3, 13.2]) {
+    const centre = point(x, -5.28);
+    const disk = (r, base, high, tone) => mass.block(circle(centre, r, 20),
+      { base: top + base, top: top + high, tone, edges: false });
+    disk(1.09, 1.79, 1.94, t.silver);
+    disk(0.99, 1.94, 1.96, t.tires);
+    for (let i = -4; i <= 4; i++) {
+      const d = i * 0.21, half = Math.sqrt(1 - d * d);
+      band(x - half, x + half, top + 1.96, top + 2.01, d - 5.25, t.slate, d - 5.31);
+    }
+    disk(0.22, 2.01, 2.07, t.silver);
+  }
 }
