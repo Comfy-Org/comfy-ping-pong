@@ -9,6 +9,7 @@ export const southDrives = new Map([
 ]);
 export const southCrossings = [
   906700920, 1304299661, 1304299662, // Grace and Duke
+  1304313776, // Moseley at Wilson
   1304305175, 1304305177, 1304305178, 1304305179, // Llewellyn fork
   1272226387, 1294871611, 1294871612, 1294871613, // staggered shop corners
   1303746793, 1303746794, 1303746796, 1303748458, 1303748460, // divided boulevard
@@ -27,16 +28,17 @@ export function shopApron(plan, brick, id) {
 // Both shop walks ended in the open court. Run a continuous walk
 // from the Wilson crossing round the bend in Moseley to the small
 // shop, keeping the strip beside the loading doors open for service.
-function moseleyWalk(plan, roads, brick, grass, pave) {
-  const [, a, b, c] = roads.get(20602640).pts;
+export function moseleyWalk(plan, { roads, brick, grass, pave, landings }) {
+  const { pts: [, a, b, c], width } = roads.get(20602640);
   const first = edgeFrame(a, b), last = edgeFrame(b, c);
   const workshop = shopApron(plan, brick, 407403049), shop = shopApron(plan, brick, 407403058);
   const door = (f, d) => f.point(f.x, d);
 
   // The last flag at Wilson starts on the inside edge of the
   // crossing walk. Both street runs share the offset corner mitre.
-  const corner = d => first.point(first.length + d * 0.11, -d);
-  const street = [first.point(1.95, -6.43), corner(6.43), last.point(28.26, -6.43), door(shop, 0.08)];
+  const turn = Math.atan2(c[1] - b[1], c[0] - b[0]) - Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const corner = d => first.point(first.length - d * Math.tan(turn / 2), -d);
+  const street = [first.point(2.35, -6.43), corner(6.43), last.point(28.26, -6.43), door(shop, 0.08)];
   grass.shape([first.point(2.08, -3.79), corner(3.79), last.point(27.95, -3.79),
     last.point(27.95, -5.54), corner(5.54), first.point(2.08, -5.54)]);
   brick.ribbon(street, 2.54, false);
@@ -49,16 +51,59 @@ function moseleyWalk(plan, roads, brick, grass, pave) {
   brick.ribbon(branch, 2.54, false);
   pave(branch, 2.18);
 
+  // Meet the straight side of the workshop walk before its dogleg.
+  // The last joint follows the same skew as the workshop wall.
+  const p = first.point, q = last.point;
+  const display = (t, d) => p(2 + t - d * 0.215 * t / 32, -16.61 + d);
+  landings.push({ at: display, length: 32, width: 2.18 });
+  brick.shape([p(1.92, -15.4), p(1.92, -18.1), p(26.25, -18.12), p(28.45, -17.88),
+    display(32, -1.27), display(32, 1.27)]);
+  const garden = [p(3.02, -7.59), p(30.93, -7.59), p(31.88, -8.54), p(31.88, -10.17),
+    p(32.79, -11.91), p(33.3, -14.48), p(32.55, -15.4),
+    p(3.02, -15.4), p(2.13, -14.5), p(2.13, -8.48)];
+  grass.shape(garden);
+  brick.ribbon([...garden, garden[0]], 0.21, false);
+
+  // The apron of the small shop runs at a different angle from
+  // Addison. Cut the planting back to its actual brick margin.
+  const green = [q(6.16, -7.61), q(25.99, -7.61), q(26.75, -8.44),
+    shop.point(shop.x - 1.31, 3.05), shop.point(shop.start + 0.29, 1.94),
+    q(6.94, -17.36), q(6.16, -16.58)];
+  grass.shape(green);
+  brick.ribbon([...green, green[0]], 0.21, false);
+
+  // Fit the last pour to the apron in workshopDrive on Addison.
+  // Its curb and the shop walk meet the connecting path on two
+  // different skews. Interpolate each joint between those faces.
+  const lane = edgeFrame(...roads.get(1456900071).pts.slice(-2));
+  const heel = d => shop.point(shop.x + 1.09, 12.62 + d * 1.21);
+  const toe = d => lane.point(24.17, 4.04 - 0.88 * d);
+  const span = edgeFrame(heel(0), toe(0)).length;
+  const at = (t, d) => {
+    const a = heel(d), b = toe(d);
+    return a.map((v, i) => v + (b[i] - v) * t / span);
+  };
+  landings.push({ at, length: span, width: 2.18 });
+  const curbEnd = lane.point(24.17, 2.51);
+  brick.shape([q(27.95, -3.79), q(30.3, -3.75), q(36.87, 0.64), curbEnd,
+    toe(-1.09), heel(-1.09), q(27.95, -6.43)]);
+  const tip = [heel(-1.18), toe(-1.18), q(40.16, -4.64), q(38.11, -16.53),
+    q(29.28, -16.53), q(28.42, -15.67)];
+  grass.shape(tip);
+  brick.ribbon([...tip, tip[0]], 0.21, false);
+
   // Carry the tree lawn up the window side of the workshop. The
   // brick edging turns in before the doors and the service lane.
   const { point, x } = workshop;
   const lawn = [point(x + 1.26, 1.9), point(10.31, 1.9), point(10.31, -5.6),
     point(11.16, -6.45), point(21.75, -6.45), point(22.6, -5.6),
-    point(22.6, 16.81), point(21.75, 17.66), point(x + 1.26, 17.66)];
+    q(5.12, -8.54), q(4.19, -7.61), corner(7.61), p(35.42, -7.61),
+    p(34.43, -8.6), p(34.43, -9.63), point(x + 1.26, 17.66)];
   grass.shape(lawn);
   brick.ribbon(lawn, 0.21, false);
-  grass.shape([point(0.24, 1.9), point(x - 1.26, 1.9), point(x - 1.26, 17.66),
-    point(1.09, 17.66), point(0.24, 16.81)]);
+  grass.shape([point(0.24, 1.9), point(x - 1.26, 1.9), display(31.82, -1.22),
+    p(29.31, -17.83), p(28.44, -18.7)]);
+  return { first, last, corner, half: width / 2, curbEnd };
 }
 
 export function southCorners(plan, { trees, grass, brick, roads, path, pave, curb, drive }) {
@@ -72,8 +117,6 @@ export function southCorners(plan, { trees, grass, brick, roads, path, pave, cur
     const { point, x } = shopApron(plan, brick, id);
     pave([point(x, 0.08), point(x, depth)], 2.18);
   }
-
-  moseleyWalk(plan, roads, brick, grass, pave);
 
   // Join the boulevard panels at the two shop returns and carry
   // the walk out to the corner at the chapel.
