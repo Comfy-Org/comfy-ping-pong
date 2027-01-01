@@ -2,6 +2,8 @@ import { FRONTAGE as t, leafTints } from '../materials.js';
 import { plan } from '../plan.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
 import { edgeFrame } from '../frame.js';
+import { rainPipe } from './SouthRows.js';
+import { factoryLight } from './BoulevardTrim.js';
 import { curvedBands } from './BoulevardShops.js';
 import { brickPanel, roofSheets } from './parts.js';
 import { bar, doors, roundel } from './NorthTrim.js';
@@ -445,6 +447,94 @@ function rollingDoors(mass, bricks, ring, top, tone, edges, depth, sharedHood = 
     }
   }
   return { cuts, loading };
+}
+
+// The short return projects past the main shopfront. Keep a broad
+// brick pier at the acute corner where the two displays meet Granby.
+// The six lane shutters sit behind the same wall as their tracks.
+export function granbyBays(mass, bricks, glass, ring, top, tone) {
+  const yard = rollingDoors(mass, bricks, ring, top, tone, [4], 0.68);
+  const { length, band, point } = face(mass, ring[2], ring[3]);
+  const depth = 0.42, sill = 0.86, head = 3.54;
+  const back = face(mass, point(0, -depth), point(length, -depth));
+  const cuts = [];
+  yard.cuts[2] = cuts;
+  let pier = 0;
+  for (const [i, x] of [length / 4, 3 * length / 4].entries()) {
+    const half = length / 4 - 0.58;
+    const { l, r, returns } = shopRecess(mass, bricks, { point, x }, top, tone, half, half, depth, head);
+    cuts.push(...returns);
+    brickFace(bricks, point(pier), point(l), top, tone, 0, { offset: length - l });
+    brickFace(bricks, returns[0], returns[1], head, tone, sill, { offset: length - l - depth, rise: sill });
+    brickFace(bricks, returns[2], returns[3], head, tone, sill, { offset: length - r, rise: sill });
+    band(l, r, 0, sill, 0, tone, -depth);
+    brickFace(bricks, point(l), point(r), sill, tone, 0, { offset: length - r });
+    mass.panel(point(l), point(r), 0, 0.38, t.bronze, 0.034, t.stone);
+    factoryLight(mass, glass, back, x, 2 * half, sill, head - sill, i);
+    band(l - 0.12, r + 0.12, sill - 0.135, sill + 0.012, 0.18, t.lintel, -depth);
+    band(l - 0.12, r + 0.12, head, head + 0.21, 0.23, t.precast, -depth);
+    pier = r;
+  }
+  brickFace(bricks, point(pier), point(length), top, tone, 0, { offset: 0 });
+  return { ...yard, displays: {} };
+}
+
+// Auto Row's low parapets conceal a roof falling toward the lane.
+// Carry the pale coping around the jog in the OSM footprint, with
+// higher brick panels over the entrance and the two short shop faces.
+export function granbyRoof(mass, bricks, decks, ring, top, tone, entry) {
+  const runs = ring.map((p, i) => ({ wall: face(mass, p, ring[(i + 1) % ring.length]) }));
+  const lip = top + 0.39;
+  roofSheets(decks, ring, top + 0.032, 4, 0.91, 0.023);
+  runs.forEach(({ wall }, i) => {
+    const { length: w, point, band } = wall;
+    const wrap = curvedBands(mass, runs, i);
+    wrap(0, w, top, lip, 0, tone, -0.28);
+    brickFace(bricks, point(0), point(w), lip, tone, top, { rise: top });
+    wrap(0, w, lip, lip + 0.06, 0.074, t.bronze, -0.32);
+    wrap(0, w, lip + 0.06, lip + 0.18, 0.151, t.lintel, -0.36);
+    if (i === 2 || i === 3) {
+      // Mitre the taller course too, so the crown reads as one
+      // continuous return from the boulevard to the Granby walk.
+      const high = lip + 0.66;
+      wrap(0, w, lip + 0.18, high, 0, tone, -0.25);
+      brickFace(bricks, point(0), point(w), high, tone, lip + 0.18, { rise: lip + 0.18 });
+      wrap(0, w, high, high + 0.13, 0.15, t.lintel, -0.36);
+      const count = Math.round(w / 0.46);
+      for (let j = 0; j < count; j++) {
+        const x = (j + 0.5) * w / count;
+        band(x - 0.105, x + 0.105, high - 0.17, high, 0.106, t.precast);
+      }
+    } else if (i === entry.edge) {
+      const l = entry.x - entry.pitch / 2, r = entry.x + entry.pitch / 2, high = lip + 0.73;
+      band(l, r, lip + 0.18, high, 0, tone, -0.25);
+      brickFace(bricks, point(l), point(r), high, tone, lip + 0.18, { rise: lip + 0.18 });
+      band(l - 0.09, r + 0.09, high, high + 0.13, 0.18, t.lintel, -0.38);
+      for (const x of [l, r]) band(x - 0.1, x + 0.1, lip + 0.18, high, 0.11, t.precast, -0.29);
+    }
+  });
+
+  // Two low banks of pitched roof lights. Set the curbs into the
+  // sloping sheets and fold the glazing bars across both pitches.
+  const rear = runs[4].wall, { pitch } = workshopLayout(rear.length, top, true);
+  for (const x of [pitch, rear.length - pitch]) {
+    rainPipe(rear, x, top);
+    rear.band(x - 0.18, x + 0.18, top - 0.29, top + 0.17, 0.38, t.bronze);
+    rear.band(x - 0.21, x + 0.21, top + 0.12, top + 0.19, 0.42, t.slate);
+  }
+  const y = top + 0.34;
+  for (const x of [pitch * 1.5, pitch * 4.5]) {
+    const l = x - pitch, r = x + pitch;
+    const strip = (a, b, half) => rear.rect(a, b, -3.7 + half, -3.7 - half);
+    rear.band(l, r, top, y, -2.61, t.slate, -4.79);
+    mass.loft(strip(l, r, 1.02), strip(l, r, 0.045), y, y + 0.52, t.windows[1], { cap: true });
+    for (let j = 0; j <= 10; j++) {
+      const u = l + j * (r - l) / 10;
+      const rib = half => strip(u - 0.042, u + 0.042, half);
+      mass.loft(rib(1.08), rib(0.06), y, y + 0.56, t.slate, { cap: true });
+    }
+    rear.band(l - 0.06, r + 0.06, y + 0.51, y + 0.61, -3.61, t.slate, -3.79);
+  }
 }
 
 export const boulevardDoors = [2, 6, 11];

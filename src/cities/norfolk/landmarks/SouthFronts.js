@@ -171,7 +171,7 @@ function storefront(mass, glass, f, top, id, main, inset) {
     if (southBay(f, x, pitch / 2)) {
       display(mass, f, id, l, r, high, frame, panes, entry, inset);
       if ((id === 407401767 && !entry) || loopFront ||
-        [407403049, 407403058, 407402639, 407401841, 407246516, 407247287].includes(id)) {
+        [407403049, 407403058, 407402634, 407402639, 407401841, 407246516, 407247287].includes(id)) {
         shopJoinery(mass, f, l, r, high, frame, panes, entry, inset);
       }
       if ([407401734, 407402631, 407402634, 407402789, 407401767, 407402639, 407401841].includes(id)) {
@@ -256,7 +256,8 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
   runs.forEach((detail, i) => {
     if (!detail) return;
     if (row) return rowWall(mass, glass, detail, i, top, id + i, boulevardRows.includes(id));
-    const mitre = id === 407403164 || id === 407401734 || id === 407246516 || id === 407403058 || id === 407402639;
+    const mitre = id === 407402634 || id === 407403164 || id === 407401734 ||
+      id === 407246516 || id === 407403058 || id === 407402639;
     const f = mitre ? { ...detail.wall, band: curvedBands(mass, runs, i) } : detail.wall;
     const { length: w, band } = f;
     if (id === 407403049 && (i === 0 || i === 2)) endGable(mass, f, top);
@@ -284,7 +285,8 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
       band(0, w, top + 0.09, top + 0.142, 0.309, precast, -0.25);
       band(0, w, top + 0.142, top + 0.177, 0.318, slate, -0.26);
     }
-    if (w < 2.45) return;
+    // The Granby return already has recessed steel lights between its piers.
+    if (w < 2.45 || (id === 407402634 && i === 2)) return;
     const fronts = shopFronts.get(id);
     if (id === 407246519) {
       if (!entry.cuts[i]) chapelWindows(mass, f);
