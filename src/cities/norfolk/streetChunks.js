@@ -45,7 +45,7 @@ const castingLOD = { ...midLOD, midAt: 32, farAt: midLOD.midAt };
 // corners sooner and cull shadow casters against the light independently.
 const castingRows = {
   cullInstances: 'separate',
-  instanceLOD: { ...avenueProps.instanceLOD, ...castingLOD, distantAt: 160 },
+  instanceLOD: { ...castingLOD, distantAt: 160, distantReturnHysteresis: 24 },
 };
 
 // The opal globes already share all reusable corners. Only the brass
@@ -55,15 +55,17 @@ const lampHardware = mesh => mesh.material === lampIron() ? 'mid' : mesh.materia
 // can stop searching once no further corners can be reused.
 export const sidewalkProps = filteredProps(castingRows, mesh => mesh.userData.lodLimit ?? true);
 
-// Fully indexed parking hardware, trunks and shoots need no remapping.
-const unindexedProps = filteredProps(avenueProps, mesh => mesh.userData.lodLimit ?? !mesh.geometry.index);
 // Turned rails and well rims keep their compact index from 12 m out to 4 m on return.
 const rimLOD = { midAt: 8, hysteresis: 4, returnHysteresis: 4, includeHeight: true };
 // A single nearby site keeps the whole row at its finest selected tier.
 // Share the closer cuts between dense planting and crossing hardware,
 // but keep each kind of casting's own filter and hysteresis.
 const denseTiers = { midAt: 16, farAt: 32, distantAt: 80 };
-const plantingLOD = { ...unindexedProps.instanceLOD, ...denseTiers };
+const plantingLOD = {
+  ...midLOD, ...denseTiers, distantReturnHysteresis: 24,
+  // Fully indexed parking hardware, trunks and shoots need no remapping.
+  filter: mesh => mesh.userData.lodLimit ?? !mesh.geometry.index,
+};
 
 // Lamp bands finish sharing corners at far. Platform and crossing rows
 // keep one more tier, with the same margin for small reversals.
@@ -885,11 +887,11 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     {
       id: 'trees-downtown', bounds: WALK,
-      ...unindexedProps, ...streetRows,
+      ...avenueTrees,
       build: (_, trees) => trees,
     },
-    // Multi-stem clumps use the closer avenue tiers. The small citywide
-    // crowns above keep their wider cuts and independent shadow list.
+    // The grove and scattered crowns use the same lossless tiers but
+    // select them independently for their visible camera and sun rows.
     {
       id: 'trees-plaza',
       bounds: chunkBounds(19, 46, 40, 93, 0, 9),

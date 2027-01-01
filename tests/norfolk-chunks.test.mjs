@@ -1419,7 +1419,7 @@ test('Scope gardens share the arena download and preserve animated bounds and se
   assert.deepEqual(group.children.filter(m => m.material === walls.material), [walls]);
   assert.equal(walls.geometry.index.usage, DynamicDrawUsage);
   assert.equal(group.getObjectByName('Plaza flags').geometry.index.usage, StaticDrawUsage);
-  assert.equal(gardens.surface.geometry.index.usage, StaticDrawUsage);
+  assert.equal(gardens.surface.geometry.index.usage, DynamicDrawUsage);
   for (const name of ['Plaza hedges', 'Podium globes', 'Seat wall facing', 'Plaza bronze fittings']) {
     const { index, attributes } = group.getObjectByName(name).geometry;
     assert.equal(index.usage, DynamicDrawUsage, name);
@@ -1452,9 +1452,39 @@ test('Scope gardens share the arena download and preserve animated bounds and se
     chunks.update({ x: view.max.x + offset, z: 90 }, view);
     assert.ok(slats.geometry === expected, `seat tier at ${offset} m`);
   }
+  // Look through a narrow slice across opposite sides of the pool.
+  // Preserve every surviving range in order, even on the translucent fans.
+  const { x, z } = gardens.surface.position;
+  const slice = new Box3(new Vector3(x - 3, -1, z - 28), new Vector3(x + 3, 6, z + 28));
+  const uv = gardens.surface.geometry.attributes.uv;
+  const before = uv.version;
+  chunks.update({ x, z });
+  for (const [name, count] of [
+    ['Reflecting pool', 26], ['Pool terrace brickwork', 2], ['Fountain jets', 48], ['White water', 2],
+  ]) {
+    const mesh = group.getObjectByName(name);
+    const { index, attributes, drawRange } = mesh.geometry;
+    assert.equal(index.usage, DynamicDrawUsage, name);
+    const original = index.array.slice(), expected = [];
+    const xyz = mesh.geometry.toNonIndexed().attributes.position.array;
+    for (let i = 0; i < original.length; i += count * 3) {
+      const bounds = new Box3().setFromArray(xyz.subarray(i * 3, i * 3 + count * 9));
+      if (slice.intersectsBox(bounds.applyMatrix4(mesh.matrixWorld))) {
+        expected.push(...original.subarray(i, i + count * 3));
+      }
+    }
+    if (name === 'Fountain jets') assert.ok(attributes.position.count < index.count / 4);
+    assert.ok(expected.length && expected.length < index.count, name);
+    chunks.update({ x, z }, slice);
+    assert.ok(mesh.visible, name);
+    assert.deepEqual([...index.array.subarray(0, drawRange.count)], expected, name);
+    chunks.update({ x, z });
+    assert.deepEqual(index.array, original, name);
+  }
   const ripples = group.getObjectByName('Expanding ripples');
   const spray = group.getObjectByName('Fountain spray');
   gardens.update(2.1);
+  assert.ok(gardens.surface.geometry.attributes.uv === uv && uv.version > before);
   chunks.update(gardens.surface.position, new Box3().setFromObject(gardens.surface).expandByScalar(3));
   assert.ok(ripples.visible && spray.visible);
   chunks.update({ x: 40, z: 90 }, new Box3(new Vector3(36, 0, 88), new Vector3(45, 1, 94)));
@@ -2846,6 +2876,9 @@ test('the plaza grove keeps its own crown tiers and leaves distant trunks in sur
   const crown = grove.children.find(m => !m.geometry.index);
   checkPlantingTiers(chunks, crown, box, undefined, 3);
   const far = new Box3().setFromObject(downtown);
+  const first = new Box3(new Vector3(-108, -3, -8), new Vector3(-92, 16, 8));
+  checkPlantingTiers(chunks, downtown.getObjectByName('tree crowns'), first);
+  checkPlantingTiers(chunks, downtown.getObjectByName('tree crown lobes'), first, undefined, 4);
   chunks.update({ x: -100, z: 0 }, far);
   assert.ok(!grove.visible && downtown.visible);
   chunks.update({ x: -100, z: 0 }, far, box);

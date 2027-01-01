@@ -59,7 +59,7 @@ export function gardenRanges(gardens) {
   // Only pack the fixed stone, metal and foliage batches. The water,
   // flags and seat instances keep their own buffers and update paths.
   const fixed = new Set([
-    lightStandard, globe, terrace, fascia, granite, flagpoles,
+    lightStandard, globe, terrace, fascia, granite, flagpoles, apron,
     surface.bronze(), surface.galleryShrubs(), surface.planting(), surface.poolRim(),
   ]);
   return {
@@ -71,9 +71,9 @@ export function gardenRanges(gardens) {
       if (geometry.index && geometry.index.usage !== StaticDrawUsage) return false;
       if (material === cloth) return true;
       if (geometry.attributes.position.usage !== StaticDrawUsage) return false;
-      // Keep the original flat normals on the planters and leaves. Pack
-      // their visible ranges in order, skipping the gaps between beds.
-      return fixed.has(material) || groupedSurfaces.has(material) ? 'compactUnion' : true;
+      // The remaining surfaces have fixed positions. Compact in draw
+      // order across gaps, retaining the pool's animated UV buffer.
+      return 'compactUnion';
     },
     // The initial high arcs span the nozzles and crest to within
     // 1 cm. Low drops can travel up to 0.78 m from their landing.
@@ -84,7 +84,9 @@ export function gardenRanges(gardens) {
       // Take a quarter of each 52-quad water row. Each brick course
       // wraps all four sides, so stop at each corner of the apron.
       if (geometry === pool.geometry) return 26;
-      if (material === apron) return 2;
+      // Each jet has three fans. Keep four rows of six quads together.
+      if (material === plume) return 48;
+      if (material === apron || material === froth) return 2;
       if (geometry.index) return 36;
       const xyz = geometry.attributes.position.array;
       // Keep each globe intact. Its 20 sectors have 22 triangles each.
@@ -101,10 +103,6 @@ export function gardenRanges(gardens) {
       });
       // Cap terrace, basin and wall runs at the size of one pool nozzle.
       if (material === terrace || material === granite) return nearbyTriangleRanges(xyz, 6, 96);
-      // Split the white water at gaps between jets without reordering transparent faces.
-      if (material === froth) return nearbyTriangleRanges(xyz, 15);
-      // Four rows of six quads per range keep each jet's three fans separate.
-      if (material === plume) return 48;
       // Three runs cover the mount and cleats. Keep the shaft and finial
       // together, then split at the jump down to the next pole's base.
       if (material === flagpoles) return nearbyTriangleRanges(xyz, 10.8, 104);
