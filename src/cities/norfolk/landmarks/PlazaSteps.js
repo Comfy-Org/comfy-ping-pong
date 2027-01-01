@@ -88,11 +88,21 @@ export function tier(f, parts, back, front, level, width, axis) {
     const top = back + d;
     return [f.at(top, l), f.at(top, r), f.at(front - d, r), f.at(front - d, l)];
   };
-  const field = outline(inset + joint);
+  // The large west courts pick up the clipped brick pattern around
+  // the upper drains. Cut the corners from the clay and close them
+  // with the same stone as the margins, all on one walking plane.
+  const mid = (front + back) / 2;
+  const mitre = d => f.grand ? corners(width, front - back, 0.66, d)
+    .map(([u, v]) => f.at(mid + v, axis + u)) : outline(d);
+  const rim = mitre(inset), field = mitre(inset + joint);
+  if (f.grand) {
+    const keys = new Flat();
+    outline(inset).forEach((corner, i) => keys.shape([corner, rim[2 * i], rim[(2 * i + 7) % 8]]));
+    parts.flags.add(keys.geometry(2.5), 0, level, 0);
+  }
   // Use the plaza's world grid across all three aisles. Cut out the
   // centre of the stone frame so there are no coplanar overlays.
   parts.brick.add(new Flat().shape(field).geometry(16 * PAVER), 0, level, 0);
-  const rim = outline(inset);
   parts.trim.add(new Flat().shape(rim, [field]).geometry(), 0, level, 0);
   stoneLanding(f, parts.flags, back, back + inset, level, width, axis);
   stoneLanding(f, parts.flags, front - inset, front, level, width, axis);
@@ -114,9 +124,8 @@ function clayLanding(f, parts, back, front, level, width, axis) {
   stoneLanding(f, parts.flags, header, front, level, width, axis);
 }
 
-// Pale stone runs across the Charlotte stair heads and down the
-// Bute entrance to the sidewalk. Set a full header course against
-// each flight, with the movement joints returning along the dividers.
+// Set a full stone header across each Charlotte stair head with
+// the movement joints returning along the dividers.
 function stairCourt(f, { flags, trim }, back, front, level, width, axis) {
   const heel = back + 0.38, nose = front - 0.48;
   const files = Math.round(width / 1.25);
@@ -162,9 +171,9 @@ export function entranceStep(f, parts, back, front, end, level, y, rise, onTerra
     const slab = stairSlab(front, end, level, y, rise, width);
     (granite ? parts.trim : parts.stair).add(slab, x, 0, z, f.turn);
     if (front <= back) continue;
-    if ((f.grand || f.charlotte) && !granite) stairCourt(f, parts, back, front, level, width, axis);
+    if (f.charlotte && !granite) stairCourt(f, parts, back, front, level, width, axis);
     else if (f.north && !granite) clayLanding(f, parts, back, front, level, width, axis);
-    else if ((f.corner || (onTerrace && y === 0)) && !granite) tier(f, parts, back, front, level, width, axis);
+    else if ((f.grand || f.corner || (onTerrace && y === 0)) && !granite) tier(f, parts, back, front, level, width, axis);
     else stoneLanding(f, granite ? parts.trim : parts.flags, back, front, level, width, axis);
   }
 }
@@ -213,6 +222,27 @@ function barrier(f, colliders, name, a, b, offset, half) {
   colliders.push(...strips(ring, { step: 0.22, name }));
 }
 
+// Continue the bronze profile over each break in pitch. The upper
+// grip rolls down to meet the end post, the lower tube stops on it.
+function stairTubes(f, offset, rails, a, b, y, slope, first, last) {
+  const left = first ? a + 0.11 : a, right = last ? b - 0.11 : b;
+  const height = t => y + slope * (t - a);
+  for (const [radius, up, bend] of [[0.044, 1.01, 0.16], [0.024, 0.65, 0]]) {
+    const start = left + (first ? bend : 0), end = right - (last ? bend : 0);
+    const [px, pz] = f.at((start + end) / 2, offset);
+    const tube = new THREE.CylinderGeometry(radius, radius, (end - start) * Math.hypot(1, slope), 10, 1, true);
+    tube.rotateX(Math.PI / 2 - Math.atan(slope));
+    rails.add(tube, px, height((start + end) / 2) + up, pz, f.turn);
+    if (bend && (first || last)) {
+      const t = first ? left : right, dz = first ? bend : -bend;
+      const curve = new THREE.QuadraticBezierCurve3(new THREE.Vector3(0, -bend, 0),
+        new THREE.Vector3(), new THREE.Vector3(0, slope * dz, dz));
+      const [u, v] = f.at(t, offset);
+      rails.add(new THREE.TubeGeometry(curve, 7, radius, 10), u, height(t) + up, v, f.turn);
+    }
+  }
+}
+
 // Two long bronze dividers frame the central ten-metre approach.
 // Interpolate the rail through the nosings and support it on the
 // actual stepped surface, including the final drop to street level.
@@ -226,8 +256,8 @@ function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
     const len = b - a, slope = (y1 - y0) / len;
     const [x, z] = f.at((a + b) / 2, offset);
     const h = (y0 + y1) / 2;
-    const beam = (batch, width, bottom, top, cut = 0) => {
-      const section = y => [h + y, width, len - Math.abs(cut), 0, cut / 2, slope];
+    const beam = (batch, width, bottom, top) => {
+      const section = y => [h + y, width, len, 0, 0, slope];
       batch.add(casting([section(bottom), section(top)], 0.008), x, 0, z, f.turn);
     };
     const n = Math.ceil(len / 1.84);
@@ -256,19 +286,12 @@ function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
         ], 0.008), cx, y0 + slope * station, cz, f.turn);
       }
     }
-    // Terminate all three profiles inside the bronze end fitting.
-    const capped = f.grand && (i === 1 || i === profile.length - 1);
-    const cut = capped ? (i === 1 ? 0.036 : -0.036) : 0;
-    beam(trim, 0.15, 0.77, 0.94, cut);
-    beam(rails, 0.175, 0.94, 1.005, cut);
-    beam(rails, 0.163, 0.79, 0.85, cut);
-    if (capped) {
-      const t = i === 1 ? a + 0.027 : b - 0.027;
-      const [px, pz] = f.at(t, offset);
-      rails.add(casting([
-        [0.772, 0.16, 0.054, 0, 0, slope], [0.79, 0.174, 0.054, 0, 0, slope],
-        [0.993, 0.178, 0.054, 0, 0, slope], [1.008, 0.166, 0.048, 0, 0, slope],
-      ], 0.006), px, y0 + slope * (t - a), pz, f.turn);
+    if (f.grand) {
+      stairTubes(f, offset, rails, a, b, y0, slope, i === 1, i === profile.length - 1);
+    } else {
+      beam(trim, 0.15, 0.77, 0.94);
+      beam(rails, 0.175, 0.94, 1.005);
+      beam(rails, 0.163, 0.79, 0.85);
     }
     for (let j = i === 1 ? 0 : 1; j <= n; j++) {
       // Set sockets back from the nosing so their whole base bears on stone.
@@ -278,7 +301,9 @@ function divider(f, offset, { rails, trim, stone, cap }, shadows, colliders) {
       const t = stringer ? station : Math.min(step.end - 0.105, Math.max(step.start + 0.105, station));
       const [px, pz] = f.at(t, offset);
       const y = stringer ? y0 + slope * (t - a) + 0.26 : step.y;
-      rails.box(0.079, y0 + slope * (t - a) + 0.8 - y, 0.087, px, y, pz, f.turn);
+      const terminal = f.grand && (i === 1 && !j || i === profile.length - 1 && j === n);
+      const head = f.grand ? (terminal ? 0.86 : 1.01) : 0.8;
+      rails.box(0.079, y0 + slope * (t - a) + head - y, 0.087, px, y, pz, f.turn);
       if (f.grand) {
         // Sink the shoe through the pitch break and leave a level
         // bearing for the flared bronze collar above each joint.
@@ -315,16 +340,24 @@ function planting(f, offset, a, b, y, { garden, shrubs }, shadows) {
   for (let j = 0; j < n; j++) {
     const t = a + 0.18 + (j + 0.5) * pitch;
     const seed = t * 2.4 + offset;
-    const h = 0.37 + 0.075 * Math.cos(seed);
+    const h = 0.49 + 0.085 * Math.cos(seed);
     const [x, z] = f.at(t, offset);
-    const crown = new THREE.IcosahedronGeometry(1, 1).rotateY(seed).scale(0.58, h, pitch * 0.51);
-    shrubs.add(crown, x, y + h * 0.45, z, f.turn);
+    // Clip the hedge across the top and spread it along the trough.
+    // Stagger the lower sprays into the valley between adjacent crowns.
+    const crown = new THREE.IcosahedronGeometry(1, 1).rotateY(seed).scale(0.56, h, pitch * 0.66);
+    const p = crown.attributes.position;
+    for (let k = 0; k < p.count; k++) {
+      const top = 0.65 * h + 0.036 * Math.sin(seed + p.getZ(k) * 5);
+      p.setY(k, Math.min(top, p.getY(k)));
+    }
+    crown.computeVertexNormals();
+    shrubs.add(crown, x, y + h * 0.57, z, f.turn);
     shadows.pad(x, y, z, 0.87, pitch * 0.71, f.turn, 0.4, 0.66);
     for (const side of [-1, 1]) {
-      const [u, v] = f.at(t + side * pitch * 0.27, offset + side * 0.37);
-      const lobe = new THREE.IcosahedronGeometry(1, 0).rotateY(seed).scale(0.3, h * 0.81, 0.39);
-      garden.add(tinted(lobe, leafTints[j % 3]), u, y + h * 0.37, v, f.turn);
-      tuft(garden, u, y, v, 0.25, seed, j % 2 ? null : flagColors[4]);
+      const [u, v] = f.at(t + side * pitch * 0.29, offset + side * 0.48);
+      const lobe = new THREE.IcosahedronGeometry(1, 0).rotateY(seed).scale(0.24, h * 0.69, 0.39);
+      garden.add(tinted(lobe, leafTints[j % 3]), u, y + h * 0.42, v, f.turn);
+      tuft(garden, u, y + 0.09, v, 0.34, seed, j % 2 ? null : flagColors[4]);
     }
   }
 }
@@ -399,7 +432,9 @@ function wing(f, side, parts, colliders, shadows, street) {
   const beds = f.steps.filter(s => s.landing);
   for (const [i, { start, y }] of beds.entries()) {
     const a = i ? start : first, b = beds[i + 1]?.start ?? last;
-    const rim = y + 0.22, soil = rim - 0.17;
+    // Step the retaining lips with each flight. Leave a low opening
+    // above each flat and a higher planted shoulder over the risers.
+    const rim = y + 0.43, soil = rim - 0.17;
     const [x, z] = f.at((a + b) / 2, axis);
     // Cast the full base between both parapets. The exposed face at
     // each drop has a battered toe and a dark recess under the coping.
@@ -410,8 +445,14 @@ function wing(f, side, parts, colliders, shadows, street) {
       [soil - 0.14, width + 0.18, length - 0.08, 0, -0.04],
       [soil - 0.05, width + 0.21, length, 0, 0],
     ], 0.04);
+    // Turn the corrugations across the exposed riser and pull the
+    // granite reveal back under the overhanging precast edge.
+    const { position, uv } = face.attributes;
+    for (let k = 0; k < uv.count; k++) {
+      uv.setXY(k, position.getX(k) / 4, (position.getY(k) - street) / 2);
+    }
     walls.add(face, x, 0, z, f.turn);
-    trim.box(width + 0.18, 0.085, length, x, soil - 0.05, z, f.turn);
+    trim.box(width + 0.12, 0.085, length - 0.072, x, soil - 0.05, z, f.turn);
     const [u, v] = f.at(b - 0.21, axis);
     cap.add(casting([
       [soil + 0.035, width + 0.16, 0.41, 0, 0],
@@ -581,8 +622,9 @@ export function stairFront(parts, point, first, last, turn, street, shadows, sou
   const [cx, cz] = point((first + last) / 2);
   trim.box(length, 0.24, 0.34, cx, street, cz, turn);
   trim.box(length, 0.42 - street, 0.23, cx, street, cz, turn);
-  cap.box(length, 0.12, 0.37, cx, 0.42, cz, turn);
-  for (const y of [0.77, 1.01]) rails.box(length, 0.063, 0.074, cx, y, cz, turn);
+  for (const [y, r] of [[0.8, 0.024], [1.048, 0.044]]) {
+    rails.add(new THREE.CylinderGeometry(r, r, length, 10).rotateZ(Math.PI / 2), cx, y, cz, turn);
+  }
 
   for (let i = 0; i < count; i++) {
     const t = first + (i + 0.5) * pitch;
@@ -599,6 +641,18 @@ export function stairFront(parts, point, first, last, turn, street, shadows, sou
       for (let j = 0; j < uv.count; j++) uv.setX(j, 0.5 + uv.getX(j) * 4 / pitch);
       walls.add(panel, x, 0, z, turn);
     };
+    // Return the fluting to the terrace side. Split the eased cap
+    // at each bearing, with the bronze sockets on whole stones.
+    fluted([[0.018, width, 0.1, 0, 0.101], [0.32, width, 0.1, 0, 0.101],
+      [0.38, width, 0.14, 0, 0.122]], 0.014);
+    cap.add(casting([
+      [0.41, pitch - 0.026, 0.34, 0, 0],
+      [0.44, pitch - 0.018, 0.45, 0, 0],
+      [0.535, pitch - 0.018, 0.45, 0, 0],
+      [0.554, pitch - 0.046, 0.414, 0, 0],
+    ], 0.024), x, 0, z, turn);
+    const [sx0, sz0] = point(t, -0.16);
+    shadows.pad(sx0, 0, sz0, width, 0.16, turn, 0.4, 0.44);
     // Step the bearing with the upper garden. The two halves of
     // the retaining panel fold back to the joint behind each fork.
     // Keep the outside edge of the foot on the survey line.
@@ -631,7 +685,8 @@ export function stairFront(parts, point, first, last, turn, street, shadows, sou
         arm(seat, spread, 0.71, reach),
       ], 0.048), x, 0, z, turn);
       const [u, v] = point(t + cheek);
-      rails.box(0.08, 0.5, 0.08, u, 0.54, v, turn);
+      trim.box(0.17, 0.046, 0.17, u, 0.55, v, turn);
+      rails.box(0.074, 0.46, 0.074, u, 0.59, v, turn);
     }
     // Fan the soffit out from the two bearings. Keep the ribbed face
     // upright above the fold and draw its ends back to the joint.

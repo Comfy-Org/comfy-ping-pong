@@ -527,8 +527,9 @@ function aisleCourse(x, rows, { brick, slabs, seams }, shadows) {
 // Follow the middle movement joint from end to end of the stair court.
 // Each clay cross course dies into a cut stone surround. The two granite
 // fillets between grates end on the flats, clear of the mitred corners.
+const courtEdge = -59, courtRadius = 0.56;
 function stairCourt(west, rows, { brick, slabs, seams }, shadows, trim) {
-  const outer = -59, x = (outer + west) / 2, radius = 0.56;
+  const outer = courtEdge, x = (outer + west) / 2, radius = courtRadius;
   const [[x0, z0], [x1, z1]] = podiumLights;
   // The penultimate row meets the chamfer of the globe standard.
   // Break the long clay joint there and resume at the opposite edge.
@@ -654,22 +655,31 @@ function poolWalk({ brick, slabs, seams }, shadows, trim, point, x, north, half)
     [verge(2 / 3), [42.5, 42.34]],
     [verge((HALL_SLOT - corner[0]) / (endVerge[0] - corner[0])), [HALL_SLOT, 40.61]],
   ];
-  for (let i = 0; i <= count + extension.length; i++) {
+  // Close the wedge between the west tree bed and the pool. Turn
+  // the stair court's drain line into the arena ring and carry the
+  // two transverse brick courses through the turn without a step.
+  const west = x - half, drain = (courtEdge + west) / 2;
+  const fan = [
+    [point(48, 2.42), [courtEdge, north]],
+    [point(47, 2.42), [(courtEdge + drain) / 2, north]],
+    [point(46, 2.42), [drain, north - courtRadius], true, true],
+    [point(44, 2.42), [(drain + west) / 2, north]],
+  ];
+  for (let i = 0; i <= count; i++) {
     const offset = 2 * i - count;
-    const [a, b] = i <= count
-      ? [point(36 - offset, 2.42), [x + half * offset / count, north]]
-      : extension[i - count - 1];
-    const middle = Math.abs(offset) === 1 || i === count + 3 || i === count + 4;
-    const grate = middle || i === 1 || i === count - 1;
+    fan.push([point(36 - offset, 2.42), [x + half * offset / count, north],
+      Math.abs(offset) === 1, i === 1 || i === count - 1]);
+  }
+  for (const [i, [a, b]] of extension.entries()) fan.push([a, b, i === 2 || i === 3]);
+  for (const [a, b, middle, inlet] of fan) {
+    const grate = middle || inlet;
     const gap = grate ? 0.21 : 0;
     let last = a;
     rows.forEach((row, j) => {
       const p = a.map((v, k) => v + (b[k] - v) * (j + 1) / 3);
       course(last, p, middle, j ? gap : 0, gap);
-      if (i) {
-        const previous = row.at(-1);
-        course(previous.p, p, false, previous.gap, gap);
-      }
+      const previous = row.at(-1);
+      if (previous) course(previous.p, p, false, previous.gap, gap);
       if (grate) {
         slabs.disc(...p, 0.39, 32);
         seams.disc(...p, gap, 32);
@@ -684,6 +694,30 @@ function poolWalk({ brick, slabs, seams }, shadows, trim, point, x, north, half)
   course(end, [HALL_SLOT, 62 - 2.5 * SEAT_PITCH - .19], true);
   // Carry a clay header back to the north return of the hall steps.
   course(extension.at(-2)[1], end, false);
+}
+
+// Join the pool walk to the six pairs of arena doors. Carry the two
+// stone margins across the brick inside the ring, narrowing to meet
+// the joints either side of the centre pair of threshold bays.
+export function arenaLanding({ radius, reach }, point, { brick, slabs, seams }) {
+  const fan = radius + 8.6, ring = reach + 1.91;
+  const length = ring - fan, rows = Math.round(length / SLAB);
+  const hinge = 36, radians = Math.PI / 72;
+  const inner = (Math.PI / 12 + 0.008 * (8.6 - 0.63)) / (6 * radians);
+  for (const side of [-1, 1]) {
+    const at = (i, u) => {
+      const t = i / rows, r = fan + length * t;
+      const ray = THREE.MathUtils.lerp(inner, 1, t);
+      return point(hinge + side * (ray + u / (r * radians)), r - reach);
+    };
+    for (let i = 0; i < rows; i++) {
+      const strip = half => [at(i, -half), at(i, half), at(i + 1, half), at(i + 1, -half)];
+      brick.shape(strip(0.32));
+      slabs.shape(strip(0.16));
+      seams.ribbon([at(i, 0), at(i + 1, 0)], 0.018, false);
+      seams.ribbon([at(i, -0.16), at(i, 0.16)], 0.02, false);
+    }
+  }
 }
 
 // The west parapet almost touches the arena band halfway along the
