@@ -111,11 +111,20 @@ function packPath(points, links, cost) {
       }
       links.seen.set(key, links.count++);
     }
+    // In a four-sided ring the third edge often reverses the first.
+    // Use the same residual for every predictor, unless a link wins.
+    const corner = links?.corners && i === 3 && points.length === 5;
+    if (corner) {
+      const a = dx + (points[1][0] * 10 - points[0][0] * 10);
+      const b = dz + (points[1][1] * 10 - points[0][1] * 10);
+      const pair = encodeOffset(a) + encodeOffset(b);
+      step = ref && ref.length <= pair.length ? ref : pair;
+    }
     offsets += step;
     // Two reversible integer shears put one component near zero on
     // either grid axis. Keep origins and shared-point references intact.
     if (grid) {
-      if (!i) aligned = step;
+      if (!i || corner) aligned += step;
       else {
         const b = (dz - Math.round(dx * grid / 100)) | 0;
         const a = (dx + Math.round(b * 100 * grid / (10000 + grid * grid))) | 0;
@@ -127,7 +136,7 @@ function packPath(points, links, cost) {
     // Prediction starts after the first step, even if that step is a reference.
     if (changes !== null) {
       const a = dx - prevX, b = dz - prevZ;
-      if (i < 2) changes += step;
+      if (i < 2 || corner) changes += step;
       else if ((a | 0) === a && (b | 0) === b) {
         const change = encodeOffset(a) + encodeOffset(b);
         changes += ref && ref.length <= change.length ? ref : change;
@@ -146,7 +155,7 @@ function packPath(points, links, cost) {
 
 // Nearby paths often start close together. Store those starts as a
 // separate delta stream only when it beats the ordinary joined column.
-function packPaths(paths, originals, cost) {
+function packPaths(paths, originals, { cost, predictCorners }) {
   // A dot is outside the offset alphabet. Keep raw points and literal
   // separators in the array form.
   if (!paths.every(p => typeof p === 'string' && !p.includes('.'))) return { paths };
@@ -176,13 +185,18 @@ function packPaths(paths, originals, cost) {
   // column, excluding implicit ring closures. Keep origins inline so
   // references and literal steps can be read in a single pass.
   if (!originals || !originals.every(Boolean)) return plain;
+  // closed=2 keeps the implicit closure and predicts just the fourth
+  // corner of quadrilaterals. Other rings keep the closed=1 format.
+  const corners = predictCorners && closed && originals.some(p => p.length === 5);
   function linkedColumn(grid) {
-    const links = { x: 0, z: 0, count: 0, seen: new Map(), grid };
+    const links = { x: 0, z: 0, count: 0, seen: new Map(), grid, corners };
     const linked = originals.map(points => {
       const path = packPath(points, links, cost);
       return closed ? path.slice(0, -1) : path;
     });
-    return { ...joined, linked: 1, grid, paths: linked.join('.') };
+    const column = { ...joined, linked: 1, grid, paths: linked.join('.') };
+    if (corners) column.closed = 2;
+    return column;
   }
   let shared = linkedColumn();
   if (!shared.paths.includes('@')) return plain;
@@ -234,7 +248,7 @@ function packTags(tags) {
 // Split path features into parallel lists so repeated tags (e.g. a street
 // name and lane count) only appear once. Keep nested data such as holes
 // private to its feature, even when two features have identical rings.
-function pathColumns(rows, originals, cost) {
+function pathColumns(rows, originals, prediction) {
   const deltas = [], paths = [], refs = [];
   const seen = new Map();
   for (const { id, p, ...fields } of rows) {
@@ -258,13 +272,13 @@ function pathColumns(rows, originals, cost) {
     ...packTags(entries.map(entry => entry.fields)),
     refs: refs.map(entry => entry.code).join(''),
     deltas: packIdSteps(deltas),
-    ...packPaths(paths, originals, cost),
+    ...packPaths(paths, originals, prediction),
   };
 }
 
 // Map exports often list nearby IDs together. Start each collection at
 // zero and keep the original order, including repeated and decreasing IDs.
-function packFeatureIds(rows, originals, cost) {
+function packFeatureIds(rows, originals, prediction) {
   let previous = 0;
   const idDeltas = [];
   for (const row of rows) {
@@ -276,7 +290,7 @@ function packFeatureIds(rows, originals, cost) {
   }
   let packed = { idDeltas };
   if (rows.every(row => typeof row.p === 'string' || Array.isArray(row.p))) {
-    const columns = pathColumns(idDeltas, originals && rows.map(row => originals.get(row)), cost);
+    const columns = pathColumns(idDeltas, originals && rows.map(row => originals.get(row)), prediction);
     if (JSON.stringify(columns).length < JSON.stringify(packed).length) packed = columns;
   }
   return JSON.stringify(packed).length < JSON.stringify(rows).length ? packed : rows;
@@ -294,7 +308,7 @@ export function featureRows(rows) {
       return Object.fromEntries(pairs);
     }) : rows.tags;
     const low = rows.low && { text: rows.low, i: 0 };
-    const history = rows.linked ? { points: [], x: 0, z: 0, grid: rows.grid, low } : null;
+    const history = rows.linked ? { points: [], x: 0, z: 0, grid: rows.grid, corners: closed === 2, low } : null;
     const direct = deltas[0] === '+';
     const readStep = direct ? readUnsigned : readOffset;
     const ids = { i: direct ? 1 : 0 }, links = { i: 0 }, origin = { i: 0 };
@@ -346,7 +360,7 @@ function residualCost(text) {
   return text.length - (text.match(/[ABC]/g)?.length ?? 0) / 4;
 }
 
-function packSource(source, { deltaIds, sharedPoints, omit, compressedSize }, cost) {
+function packSource(source, { deltaIds, sharedPoints, omit, compressedSize }, cost, predictCorners = false) {
   const originals = sharedPoints && new WeakMap();
   const tags = omit?.split(',');
   // Pack paths before comparing row and column sizes.
@@ -370,7 +384,7 @@ function packSource(source, { deltaIds, sharedPoints, omit, compressedSize }, co
       }
     }
     if (deltaIds) {
-      data[key] = packFeatureIds(rows, originals, cost);
+      data[key] = packFeatureIds(rows, originals, { cost, predictCorners });
       if (data[key].linked) linked.push(key);
     }
   }
@@ -409,7 +423,10 @@ export function cityPaths(compressedSize) {
       // Smooth streets and aligned rings repeat small residuals. Try
       // favoring them, keeping the ordinary encoding on a tie.
       const predicted = packSource(source, options, residualCost);
-      return compressedSize(predicted) < compressedSize(packed) ? predicted : packed;
+      const best = compressedSize(predicted) < compressedSize(packed) ? predicted : packed;
+      // A map with irregular lots can still prefer the previous predictor.
+      const rings = packSource(source, options, residualCost, true);
+      return compressedSize(rings) < compressedSize(best) ? rings : best;
     },
   };
 }
@@ -440,7 +457,12 @@ function decodePath(points, project, history) {
       dz = point[1] * 10 - z;
     } else {
       const a = readOffset(points, cursor), b = readOffset(points, cursor);
-      if (grid && out.length) {
+      if (history?.corners && out.length === 3 && cursor.i === end) {
+        // Reverse the first edge in integer units. The residual can wrap
+        // even when both input edges individually fit in a signed word.
+        dx = (a - (out[1][0] * 10 - out[0][0] * 10)) | 0;
+        dz = (b - (out[1][1] * 10 - out[0][1] * 10)) | 0;
+      } else if (grid && out.length) {
         // Undo the shears in reverse order, wrapping each step just as
         // the encoder did. The accumulated coordinates can exceed 32 bits.
         dx = (a - Math.round(b * 100 * grid / (10000 + grid * grid))) | 0;

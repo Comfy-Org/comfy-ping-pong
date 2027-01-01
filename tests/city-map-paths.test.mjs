@@ -229,6 +229,33 @@ test('linked columns discover their own grid and mix aligned, smooth and ordinar
   }
 });
 
+test('fourth-corner residuals preserve skew, wide edges and references in mixed rings', () => {
+  const rings = Array.from({ length: 48 }, (_, id) => {
+    const x = 40 * id, z = 20 * id;
+    return { id, p: [[x, z], [x + 40, z + 20], [x + 20, z + 60], [x - 20, z + 40.1], [x, z]] };
+  });
+  // The first and third edges fit signed words, but their sum wraps
+  // on both axes. The next ring ends at that same fourth corner.
+  const far = [214748364.6, -214748364.6];
+  rings.push({ id: 48, p: [[0, 0], [214748364.7, -214748364.8], [1, -1], far, [0, 0]] });
+  rings.push({ id: 49, p: [[0, 0], [2, 1], [4, -3], far, [0, 0]] });
+  rings.push({ id: 50, p: [[0, 0], [4, 5], [8, 5], [6, 4], [1, 1], [0, 0]] });
+  const source = JSON.stringify({ rings });
+  for (const split of [true, false]) {
+    const packed = packShared(source, text => {
+      const { closed, low } = JSON.parse(text).rings;
+      return closed === 2 && !!low === split ? 1 : 2;
+    }).rings;
+    assert.equal(packed.closed, 2);
+    assert.equal(!!packed.low, split);
+    assert.equal(packed.grid, 50);
+    assert.deepEqual(featureRows(packed), rings);
+  }
+  const legacy = packShared(source, () => 1).rings;
+  assert.equal(legacy.closed, 1);
+  assert.deepEqual(featureRows(legacy), rings);
+});
+
 test('aligned steps undo both signed wraps before accumulating wide coordinates', () => {
   // The first step wraps each transformed component. The remaining
   // alternating edges extend past the signed limit in world space.
