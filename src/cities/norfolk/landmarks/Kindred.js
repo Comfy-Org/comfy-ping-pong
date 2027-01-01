@@ -2,7 +2,7 @@ import { WALK } from '../frame.js';
 import { FRONTAGE } from '../materials.js';
 import { airBank } from './EastRoofs.js';
 import { STREET } from './Podium.js';
-import { reunionCorner, reunionEntry } from './Reunion.js';
+import { reunionBrick, reunionCorner, reunionEntry, reunionHead, reunionReturn } from './Reunion.js';
 import { balcony, brickFace, face, lights } from './StreetFront.js';
 import { originFronts } from './WoodCorner.js';
 import { roofSheets } from './parts.js';
@@ -37,7 +37,7 @@ export function kindredElevation({ mass, brick, formwork }, glass, a, b, reunion
     entry: [formwork, recess, 0, 14.5],
     panel: [formwork, reunion ? slate : lintel, 0.38, 14.18],
     buff: [brick, masonry[3], 0.62, 14.38],
-    brick: [brick, masonry[0], reunion ? 0.83 : 0.62, reunion ? 14.94 : 14.38],
+    brick: [brick, masonry[0], 0.62, 14.38],
   };
   let start = 0;
   for (const [end, type, count = 1] of groups) {
@@ -47,10 +47,15 @@ export function kindredElevation({ mass, brick, formwork }, glass, a, b, reunion
       start = stop;
       continue;
     }
+    if (reunion && type === 'brick') {
+      reunionBrick(mass, brick, glass, face(mass, f.point(start), f.point(stop)), count);
+      start = stop;
+      continue;
+    }
     const porch = type === 'porch', entry = type === 'entry';
     const panel = type === 'panel';
     const [wall, tone, depth, top] = bays[type];
-    const upper = !reunion && type === 'brick' ? 10.4 : top;
+    const upper = type === 'brick' ? 10.4 : top;
     const section = d => face(mass, f.point(start, d), f.point(stop, d));
     const grade = section(0), high = depth ? section(depth) : grade;
     const skin = (parts, y, h, d, color) => brickFace(parts, f.point(start, d), f.point(stop, d), h, color, y, { rise: y });
@@ -70,11 +75,11 @@ export function kindredElevation({ mass, brick, formwork }, glass, a, b, reunion
     f.band(start, stop, top + 0.17, top + 0.24, depth + eave, roofs[2], -1.28);
     if (reunion) {
       f.band(start, stop, 3.53, 3.7, depth + 0.09, lintel);
-      if (type === 'brick') {
-        // Return the running bond down the exposed cheeks of each pier.
-        brickFace(brick, f.point(start), f.point(start, depth), top, tone, 3.7, { rise: 3.7 });
-        brickFace(brick, f.point(stop, depth), f.point(stop), top, tone, 3.7, { rise: 3.7 });
-        f.band(start, stop, top - 0.34, top - 0.23, depth + 0.08, masonry[2]);
+      if (porch) {
+        // A pale soffit runs out from the recessed doors to a folded
+        // metal fascia, lower than the coping on the two flanking piers.
+        f.band(start, stop, 13.53, 13.63, 1.45, lintel);
+        f.band(start, stop, 13.63, top, 1.47, slate);
       }
     }
     if (!entry && !(porch && detailBay)) f.band(start, stop, 0.02, 0.39, 0.078, recess);
@@ -115,16 +120,13 @@ export function kindredElevation({ mass, brick, formwork }, glass, a, b, reunion
 }
 
 // A lower stair head sits behind the parapet on the rear wing.
-function crowns(mass, decks, f, reunion) {
-  const { rect } = f;
-  if (!reunion) {
-    // One broad eave folds round the diagonal face over the crossing.
-    const cap = [[381.73, 8.15], [394.36, 6.17], [394.46, 20.98],
-      [391.75, 21.02], [382.99, 16.42]];
-    mass.block(cap, { base: 14.39, top: 14.72, tone: tires, soffit: true });
-    roofSheets(decks, cap, 14.74, 0);
-  }
-  const stair = reunion ? rect(30, 37, -40, -45.8) : rect(14, 20.4, -5.1, -10.6);
+function crowns(mass, decks, { rect }) {
+  // One broad eave folds round the diagonal face over the crossing.
+  const cap = [[381.73, 8.15], [394.36, 6.17], [394.46, 20.98],
+    [391.75, 21.02], [382.99, 16.42]];
+  mass.block(cap, { base: 14.39, top: 14.72, tone: tires, soffit: true });
+  roofSheets(decks, cap, 14.74, 0);
+  const stair = rect(14, 20.4, -5.1, -10.6);
   mass.block(stair, { base: 13.88, top: 15.75, tone: slate, roof: roofs[2] });
   roofSheets(decks, stair, 15.77, 0);
 }
@@ -165,20 +167,23 @@ export function kindred(shops, building, glass, decks, shadows) {
   if (reunion) {
     const corner = reunionCorner(mass, glass, decks, ring);
     const wood = portals[0], rear = portals[4];
-    side(0, [corner.wood, 'corner'], [14.36, 'brick', 2], [wood.left, 'porch'], [wood.right, 'entry'],
-      [29.4, 'brick', 2], [32.7, 'porch'], [39.3, 'brick', 2], [0, 'panel']);
-    side(1, [7.5, 'panel', 2], [12.6, 'brick'], [16, 'porch'], [25.6, 'brick', 2], [29, 'porch'], [0, 'brick', 2]);
+    side(0, [corner.wood, 'corner'], [14.36, 'brick'], [wood.left, 'porch'], [wood.right, 'entry'],
+      [29.4, 'brick'], [32.7, 'porch'], [39.3, 'brick'], [0, 'panel']);
+    side(1, [7.5, 'panel', 2], [12.6, 'brick'], [16, 'porch'], [25.6, 'brick'], [29, 'porch'], [0, 'brick']);
     side(2, [5.9, 'panel'], [0, 'brick']);
-    side(3, [8.6, 'brick', 2], [12.4, 'porch'], [0, 'panel', 2]);
-    side(4, [8.2, 'brick', 2], [11.36, 'porch'], [rear.left, 'brick', 2], [rear.right, 'entry'],
-      [32.1, 'brick', 2], [35.3, 'porch'], [43.6, 'brick', 2], [0, 'panel']);
-    side(5, [8, 'panel', 2], [11.8, 'porch'], [0, 'brick', 3]);
-    side(6, [10, 'brick', 2], [0, 'panel']);
-    side(7, [8.2, 'panel', 2], [0, 'brick', 3]);
-    side(8, [9, 'brick', 2], [13, 'porch'], [0, 'panel', 2]);
+    side(3, [8.6, 'brick'], [12.4, 'porch'], [0, 'panel', 2]);
+    side(4, [8.2, 'brick'], [11.36, 'porch'], [rear.left, 'brick'], [rear.right, 'entry'],
+      [32.1, 'brick'], [35.3, 'porch'], [43.6, 'brick'], [0, 'panel']);
+    side(5, [8, 'panel', 2], [11.8, 'porch'], [0, 'brick', 2]);
+    side(6, [10, 'brick'], [0, 'panel']);
+    side(7, [8.2, 'panel', 2], [0, 'brick', 2]);
+    side(8, [9, 'brick'], [13, 'porch'], [0, 'panel', 2]);
     side(9, [corner.drive, 'brick'], [0, 'corner']);
+    // Both ends of the service court turn through solid brick.
+    reunionReturn(shops, ring, 3, 14.42);
+    reunionReturn(shops, ring, 6, 14.68);
     const front = face(mass, ring[0], ring[1]);
-    crowns(mass, decks, front, true);
+    reunionHead(mass, decks, front);
     // Low paired units sit back from the parapets on both wings.
     for (const x of [16, 33]) airBank(mass, front, x, 5.6, 13.92, 2);
     airBank(mass, face(mass, ring[4], ring[5]), 12.6, 8.2, 13.92, 2);
@@ -187,6 +192,6 @@ export function kindred(shops, building, glass, decks, shadows) {
     // The recessed fronts already have walls. Retain their ground shadows.
     for (let i = 1; i < 10; i++) side(i);
     side(10, [8.4, 'brick', 2], [0, 'buff', 2]);
-    crowns(mass, decks, face(mass, ring[9], ring[10]), false);
+    crowns(mass, decks, face(mass, ring[9], ring[10]));
   }
 }

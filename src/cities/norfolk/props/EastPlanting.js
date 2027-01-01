@@ -7,7 +7,8 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 
 // Short hedges separated by the doors, tree wells and drive cuts. Offsets
 // are to the centre of the bed, measured from the same faces as the walks.
-export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, church, [worksWall, worksWing]) {
+export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, church, [worksWall, worksWing],
+  { reunion, trees, landings }) {
   const row = (frame, start, end, offset, edging = true) => {
     const { point } = frame;
     const rim = (l, r, d) => [point(l, offset + d), point(r, offset + d),
@@ -49,11 +50,32 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, 
 
   // The long rear lawn at Reunion has low beds under the windows.
   // Break them either side of the entrance and the recessed porches.
-  const reunion = plan.buildings.find(b => b.id === 1390753082).ring;
   const rear = edgeFrame(reunion[4], reunion[5]);
   for (const [a, b] of [[1, 7.8], [11.7, 18.4], [25.3, 31.7], [35.8, 43.2]]) {
     row(rear, a, b, 1.54, false);
   }
+
+  // Carry the foundation planting round the court, leaving breaks
+  // beneath the projecting balconies. The short garden terraces sit
+  // square to their own door bays and stop inside the lawn.
+  const court = i => edgeFrame(reunion[i], reunion[i + 1]);
+  const inner = court(8), side = court(1);
+  const terrace = (wall, x, width, length) => {
+    landings.push({ length, width, files: 3, at: (t, d) => wall.point(x - d, t + 0.08) });
+  };
+  terrace(inner, 11, 4.52, 3.52);
+  terrace(side, 14.3, 3.64, 2.63);
+  terrace(side, 27.3, 3.64, 2.63);
+  for (const [wall, intervals] of [
+    [court(6), [[0.91, 8.92], [10.08, 13.51]]],
+    [court(7), [[2.39, 7.85], [9.06, 17.77]]],
+    [inner, [[2.39, 8.23], [13.78, 20.58]]],
+    [side, [[5.31, 11.95], [16.65, 25.01], [29.6, 32.85]]],
+    [court(3), [[0.98, 8.12], [13.15, 20.86]]],
+  ]) {
+    for (const [l, r] of intervals) row(wall, l, r, 1.32, false);
+  }
+  trees.push({ id: 13907530820, at: inner.point(15.4, 8.06), size: 0.81, clearance: 3.7 });
 
   // Two low, unedged hedges on the Lincoln lawn, clear of both
   // the court turns and the full width of the end walk.

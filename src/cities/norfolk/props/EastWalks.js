@@ -633,7 +633,8 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
     { chapelBanks, churchRamp: chapelRamp, woodRamp });
   eastLadders(avenues);
   eastCorners(avenues, mass, shrubs, shadows);
-  eastPlanting(plan, mass, shrubs, shadows, lobby, chapelRing, gable, churchWall, frontage);
+  eastPlanting(plan, mass, shrubs, shadows, lobby, chapelRing, gable, churchWall, frontage,
+    { reunion, trees, landings: avenues.landings });
   return crossingDetails(avenues, mass, plates);
 }
 
