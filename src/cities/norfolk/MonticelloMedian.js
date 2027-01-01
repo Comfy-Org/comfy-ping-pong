@@ -389,11 +389,16 @@ function warehouseCourt({ pts, width }, turns, { brick, walks, borders, landings
 function campusStreet(roads, { walks, crossingBed, white, landings }, roadway, mass, drains) {
   const { pts, width } = roads.find(r => r.id === 1585467993);
   const [x, z] = pts[2], lip = z + width / 2;
-  const turn = Array.from({ length: 13 }, (_, i) => {
-    const t = i / 12;
-    return d => [x + (-93.91 - x - d) * (1 - (1 - t) ** 2), lip + d + (281 - lip - d) * t * t];
+  // Cut a quarter ellipse between the two mapped tangencies. Offset
+  // along its normal to hold the stone width around the whole turn.
+  const rx = -93.91 - x, rz = 281 - lip;
+  const turn = Array.from({ length: 17 }, (_, i) => {
+    const angle = i * Math.PI / 32, s = Math.sin(angle), c = Math.cos(angle);
+    const normal = Math.hypot(rz * s, rx * c);
+    return d => [x + (rx - d * rz / normal) * s, 281 - (rz - d * rx / normal) * c];
   });
-  const fan = [...turn, d => [-93.71 - d, 282.74], d => [-93.06 - d, 284.12]];
+  const fan = [...turn, d => [-93.86 - d, 281.89], d => [-93.71 - d, 282.74],
+    d => [-93.42 - d, 283.46], d => [-93.06 - d, 284.12]];
   const edge = fan.map(at => at(0));
   stationReturn(mass, edge, fan.map(at => at(0.23)), -1);
   walks.shape([...edge, [-95.17, 284.12], [-96.44, 280.85], [x, 280.2]]);
@@ -401,17 +406,36 @@ function campusStreet(roads, { walks, crossingBed, white, landings }, roadway, m
 
   // Join the end of the scored walk to the corner on a skew. Keep
   // the flags inside the channel as the bank pulls out into the road.
-  const [u, v] = plan.paths.find(p => p.id === 625191261).pts.at(-2);
-  const length = v - 279.97;
-  landings.push({ width: 2.4, length, at(t, d) {
-    const k = t / length;
-    const wall = u - 1.2 - 0.96 * k, gutter = -93.46 - 0.88 * k;
-    return [wall + (gutter - wall) * (0.5 - d / 2.4), v - t];
+  const path = plan.paths.find(p => p.id === 625191261);
+  const [u, v] = path.pts.at(-2);
+  const length = v - 279.97, descending = fan.slice().reverse();
+  landings.push({ width: path.width, length, at(t, d) {
+    const wall = u - path.width / 2 - 0.96 * t / length;
+    const [gutter] = curbAt(descending, v - t)(0.34);
+    return [wall + (gutter - wall) * (0.5 - d / path.width), v - t];
   } });
+
+  // Continue the two shutter thresholds into the brick verge. The
+  // outside cuts follow the through walk, leaving its flags intact.
+  const { ring } = building(408722005);
+  const wall = edgeFrame(ring[2], ring[3]), pitch = wall.length / 5;
+  const [wx, wz] = path.pts.at(-3);
+  const edgeX = z => u + (wx - u) * (z - v) / (wz - v) - path.width / 2;
+  for (const bay of [3, 4]) {
+    const width = pitch - 2 * 0.53, centre = (bay + 0.5) * pitch;
+    const [a, b] = wall.point(centre, -.44);
+    const length = edgeX(b) - a;
+    const at = (t, d) => {
+      const [px, pz] = wall.point(centre - d, -.44);
+      return [px + (edgeX(pz) - px) * t / length, pz];
+    };
+    walks.shape([at(0, -width / 2), at(0, width / 2), at(length, width / 2), at(length, -width / 2)]);
+    landings.push({ at, length, width, files: 3 });
+  }
 
   // The tracks converge past Walker. The extra width accommodates
   // a short parking lane between the two Roper entrance aprons.
-  const curb = [[-93.06, 284.12], [-92.52, 285.68], [-92.36, 287.51],
+  const curb = [edge.at(-1), [-92.52, 285.68], [-92.36, 287.51],
     [-92.32, 315.9], [-92.01, 333.44], [-91.88, 342.94]];
   const paving = [];
   for (let i = 1; i < curb.length; i++) {
@@ -421,7 +445,8 @@ function campusStreet(roads, { walks, crossingBed, white, landings }, roadway, m
     for (let j = 0; j < count; j++) paving.push(bank(j / count));
     if (i === curb.length - 1) paving.push(bank(1));
   }
-  stationGutter(paving, mass, drains, [297, 316, 336]);
+  // Keep the inlet frames clear of the parking lane's end stripes.
+  stationGutter(paving, mass, drains, [297, 315, 337]);
   const track = [342.94, 330, 315, 284.12].map(z => [stationAxis(-1, z) - trackBedWidth / 2, z]);
   roadway.shape([...curb, ...track]);
   stationSpaces(paving.reverse(), white, 316.2, 3, 1.9);
