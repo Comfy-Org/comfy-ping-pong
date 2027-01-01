@@ -124,7 +124,7 @@ export function youngWalks(plan, avenues, mass, turf, shrubs, shadows) {
   } });
   curb(20588152, [[107.94, -371.27], ...loop.slice(2, 13), [265.1, -291.35]], 1);
   loopCourts(plan.buildings, roads.get(20588152), avenues, mass, turf, shrubs, shadows);
-  avenueCourts(plan.buildings, roads.get(20588152), avenues, mass, shadows);
+  avenueCourts(plan.buildings, roads.get(20588152), avenues, mass, shrubs, shadows, path);
   curb(20588152, [[276.9, -294.5], [307.5, -302.63]], 1);
   curb(20588152, [[319.8, -305.95], [325.1, -307.37]], 1);
   curb(20588152, [[330.62, -308.87], [349.96, -314.08]], 1);
@@ -430,30 +430,9 @@ function loopCourts(buildings, { pts, width }, { borders, walks, landings, trees
     courtSeat(mass, shadows, along, seat);
   }
 
-  // A shallow bed under each double sash stops inside the porch
-  // cheeks. Keep the brick-bordered walk and both mitres clear.
   for (const id of bendRows) {
     const [a, , , b] = row(id);
-    const { point, length } = edgeFrame(b, a);
-    const mid = length / 2, yaw = Math.atan2(b[1] - a[1], a[0] - b[0]);
-    const [x, z] = point(mid);
-    shadows.pad(x, STREET, z, length, 0.14, yaw, 1.03, 0.46);
-    for (const sign of [-1, 1]) {
-      const centre = mid + sign * (mid + 1.46) / 2;
-      const rim = d => {
-        const end = 1.38 - d;
-        return [[-end, 1 - d], [0.22 - end, 1.22 - d], [end - 0.22, 1.22 - d],
-          [end, 1 - d], [end, 0.15 + d], [-end, 0.15 + d]].map(([u, v]) => point(centre + u, v));
-      };
-      mass.loft(rim(0), rim(0.036), 0, 0.06, FRONTAGE.bronze, { cap: true });
-      shadows.patch(0, STREET, 0, 0, [[rim(0.08), 0.47], [rim(0), 0.29], [rim(-0.14), 0]], 0.063);
-      for (let i = -1; i <= 1; i++) {
-        const [u, v] = point(centre + i * 0.82, 0.69 + 0.08 * Math.cos(i + id));
-        const h = 0.29 + 0.08 * Math.cos(i * 2 + id);
-        shrubs.add(new IcosahedronGeometry(1, 1).scale(0.52, h, 0.43), u, STREET + h * 0.69, v, yaw);
-        shadows.disc(u, STREET + 0.06, v, 0.32, 0.41, 0.55);
-      }
-    }
+    sillBeds(mass, shrubs, shadows, b, a, id);
   }
   // The courtyard photograph shows broad, high crowns over the paths.
   // Stagger the trunks in the grass between the door branches.
@@ -463,12 +442,38 @@ function loopCourts(buildings, { pts, width }, { borders, walks, landings, trees
   }));
 }
 
-// Flare the last pour to 1.8 m, leaving 12 cm to each curb end.
-function courtLanding(walks, landings, back, street, t, half) {
+// A shallow bed under each double sash stops inside the porch
+// cheeks. Keep the brick-bordered walk and both mitres clear.
+function sillBeds(mass, shrubs, shadows, start, end, seed) {
+  const { point, length } = edgeFrame(start, end);
+  const mid = length / 2, yaw = Math.atan2(start[1] - end[1], end[0] - start[0]);
+  const [x, z] = point(mid);
+  shadows.pad(x, STREET, z, length, 0.14, yaw, 1.03, 0.46);
+  for (const sign of [-1, 1]) {
+    const centre = mid + sign * (mid + 1.46) / 2;
+    const rim = d => {
+      const half = 1.38 - d;
+      return [[-half, 1 - d], [0.22 - half, 1.22 - d], [half - 0.22, 1.22 - d],
+        [half, 1 - d], [half, 0.15 + d], [-half, 0.15 + d]].map(([u, v]) => point(centre + u, v));
+    };
+    mass.loft(rim(0), rim(0.036), 0, 0.06, FRONTAGE.bronze, { cap: true });
+    shadows.patch(0, STREET, 0, 0, [[rim(0.08), 0.47], [rim(0), 0.29], [rim(-0.14), 0]], 0.063);
+    for (let i = -1; i <= 1; i++) {
+      const [u, v] = point(centre + i * 0.82, 0.69 + 0.08 * Math.cos(i + seed));
+      const h = 0.29 + 0.08 * Math.cos(i * 2 + seed);
+      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.52, h, 0.43), u, STREET + h * 0.69, v, yaw);
+      shadows.disc(u, STREET + 0.06, v, 0.32, 0.41, 0.55);
+    }
+  }
+}
+
+// Flare the last pour by a fifth inside the break in the curb.
+function courtLanding(walks, landings, back, street, t, half, width = 1.5) {
   const lip = d => street.point(t - d * 1.2, -half);
   const length = edgeFrame(back(0), lip(0)).length;
-  walks.shape([back(-0.75), back(0.75), lip(0.75), lip(-0.75)]);
-  landings.push({ length, width: 1.5, files: 1, at(u, d) {
+  const side = width / 2;
+  walks.shape([back(-side), back(side), lip(side), lip(-side)]);
+  landings.push({ length, width, files: width > 2 ? 2 : 1, at(u, d) {
     const a = back(d), b = lip(d);
     return a.map((x, j) => x + (b[j] - x) * u / length);
   } });
@@ -477,7 +482,7 @@ function courtLanding(walks, landings, back, street, t, half) {
 // Pick up the walk around the back of each row. The long paths are
 // already scored up to the bends. Keep the door branches plain like
 // the courtyard photograph, with a separate pour at each threshold.
-function avenueCourts(buildings, { pts, width }, { downtown, borders, landings, walks }, mass, shadows) {
+function avenueCourts(buildings, { pts, width }, { downtown, borders, landings, walks, crossingBed }, mass, shrubs, shadows, path) {
   const ends = [];
   for (const id of avenueRows) {
     const { walls } = rowLayout(buildings.find(b => b.id === id));
@@ -485,6 +490,7 @@ function avenueCourts(buildings, { pts, width }, { downtown, borders, landings, 
     const end = edgeFrame(c, d), x = end.length / 2;
     const { point, length: w } = end;
     ends.push(end);
+    sillBeds(mass, shrubs, shadows, c, d, id);
     panels(downtown, [point(-4.6), point(-2.42, 2.18), point(w + 2.42, 2.18), point(w + 4.6)], 1.35);
     panels(downtown, [point(x, 0.2), point(x, 2.18 - 0.675)], 1.95);
     const [u, v] = point(x, -0.36);
@@ -503,32 +509,64 @@ function avenueCourts(buildings, { pts, width }, { downtown, borders, landings, 
           const pad = cut => [f.point(door - 1.12 + cut, 1.52 - cut), f.point(door + 1.12 - cut, 1.52 - cut),
             f.point(door + 1.12 - cut, 0.02), f.point(door - 1.12 + cut, 0.02)];
           mass.loft(pad(0), pad(0.018), 0, 0.014, FRONTAGE.precast, { cap: true });
+          // Keep the short door branch in plain concrete. Cut two
+          // equal pours between the stoop and the brick-edged walk.
+          const joint = (t, half) => [f.point(door - half, t + 0.009), f.point(door + half, t + 0.009),
+            f.point(door + half, t - 0.009), f.point(door - half, t - 0.009)];
+          for (const t of [1.52, (1.52 + 4.6 - 0.675) / 2]) {
+            const line = joint(t, 0.675);
+            mass.loft(line, line, 0, 0.016, FRONTAGE.roofs[1], { cap: true });
+          }
         }
       }
     }
   }
 
-  // Join the six western courts to the residential bank. Measure each
-  // cut on the road, so its two sloped curb stones land outside the
-  // flared mouth even where neighbouring rows have different bearings.
+  // Project the porch centre onto the road. Measure both curb
+  // cuts along the bank so the landing meets the road squarely.
+  const landing = (end, street, first = false) => {
+    const back = d => end.point(end.length / 2 - d, 2.18 + 0.675);
+    const [a, b] = back(0), [x, z] = street.point(0), [u, v] = street.point(1);
+    const t = first ? bendEnd + curbGap : (a - x) * (u - x) + (b - z) * (v - z);
+    courtLanding(walks, landings, back, street, t, width / 2);
+    return [street.point(t - curbGap), street.point(t + curbGap)];
+  };
+  const bank = points => banks(mass, borders, points, width, [-1]);
   let start;
   for (const [j, end] of ends.slice(0, 6).entries()) {
     const i = j < 5 ? 12 : 13;
-    const street = edgeFrame(pts[i], pts[i + 1]);
-    const [x, z] = pts[i], [u, v] = street.point(1);
-    const back = d => end.point(end.length / 2 - d, 2.18 + 0.675);
-    const [a, b] = back(0);
-    // The first mouth meets the last stone around the bend. Carry
-    // the fifth bank across the change of bearing at the drop-off.
-    const t = j === 0 ? bendEnd + curbGap : (a - x) * (u - x) + (b - z) * (v - z);
-    if (start) {
-      const points = j === 5 ? [start, pts[13]] : [start];
-      banks(mass, borders, [...points, street.point(t - curbGap)], width, [-1]);
-    }
-    courtLanding(walks, landings, back, street, t, width / 2);
-    start = street.point(t + curbGap);
+    const [left, right] = landing(end, edgeFrame(pts[i], pts[i + 1]), j === 0);
+    if (start) bank(j === 5 ? [start, pts[13], left] : [start, left]);
+    start = right;
   }
-  banks(mass, borders, [start, [307.5, -302.63]], width, [-1]);
+
+  // Continue along the residential side, keeping a full break at
+  // each mapped through path. The last row beyond the turn faces
+  // another court, so its apron stays on the existing footway.
+  const straight = edgeFrame(pts[15], pts[16]);
+  const middle = edgeFrame(pts[16], pts[17]);
+  const bend = edgeFrame(pts[17], pts[18]);
+  const [a, b] = landing(ends[6], straight);
+  const [c, d] = landing(ends[7], middle);
+  const [e, f] = landing(ends[8], bend);
+  const gap = 1.82;
+  const [px, pz] = path(1304466646)[0];
+  const [x, z] = middle.point(0), [u, v] = middle.point(1);
+  const cut = (px - x) * (u - x) + (pz - z) * (v - z);
+  bank([start, pts[14], a]);
+  bank([b, straight.point(straight.length - gap)]);
+  bank([middle.point(gap), c]);
+  bank([d, middle.point(cut - gap)]);
+  bank([middle.point(cut + gap), pts[17], e]);
+  bank([f, pts[18], pts[19]]);
+
+  // The mapped through walks end in the lane. Trim their round caps
+  // with asphalt and turn the final flags square to the curb.
+  for (const [id, t] of [[1304466647, 0], [1304466646, cut]]) {
+    crossingBed.ribbon([middle.point(t - gap), middle.point(t + gap)], width, false);
+    const run = edgeFrame(...path(id));
+    courtLanding(walks, landings, d => run.point(7.6, -d), middle, t, width / 2, 2.4);
+  }
 }
 
 // Intersect perpendiculars from a wall with the near edge of an
