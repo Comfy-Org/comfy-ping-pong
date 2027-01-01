@@ -296,12 +296,12 @@ export function streetChunks(street, shadows, benches, mass) {
   });
   const roadLayer = pavingLayer(loadRoads);
   const shopRanges = meshTriangleRanges(1.5, 12);
-  // Split the boarding loop and platform at the same short bends,
-  // keeping up to a dozen adjacent faces together for vertex reuse.
-  const bayRanges = meshTriangleRanges(2, 12);
   // Clip separate stones within a course. Switch to wider corner reuse
   // at 24/40 m on departure and back at 20/4 m on approach.
   const courseRanges = { radius: 4, cap: 12, rangeLOD: denseHardware, splitDisconnected: true };
+  // Split the boarding loop and platform at the same short bends,
+  // keeping up to a dozen adjacent faces together for vertex reuse.
+  const bayRanges = meshTriangleRanges(2, 12, courseRanges);
   const roadBounds = chunkBounds(-740, 848, -1476, 1070);
   // The rails turn at the plaza and continue past both boarding zones.
   // Split each parallel strip at bends and when it restarts at the far end.
@@ -317,7 +317,6 @@ export function streetChunks(street, shadows, benches, mass) {
   const hasGardens = PLAZA?.holes.some(h => h.length === 4);
   const plazaBounds = chunkBounds(-85, 126, -126, 96);
   const arenaBounds = chunkBounds(-85, 55, -107, 33);
-  const plazaRanges = { radius: 4, cap: 48, rangeLOD: denseHardware };
   // Adjacent ribbons may have overlapping bounds but separate corners.
   const entranceRanges = { radius: 2, cap: 24, pack: true, splitDisconnected: true };
   return new StagedCityChunks(street.group, [
@@ -346,11 +345,12 @@ export function streetChunks(street, shadows, benches, mass) {
         return { group: details.mesh, rangeSizes: details.rangeSizes, plates };
       },
     },
-    // Each boarding bay selects the dense street tiers independently.
+    // Each bay and scored garden path reuses corners at 12/20 m on
+    // departure and returns to the finer indices at 12/4 m on approach.
     {
       id: 'transit-boarding',
       bounds: chunkBounds(287, 423, 76, 156, STREET, STREET),
-      cameraOnly: true, cullRanges: 'compact', rangeLOD: denseHardware,
+      cameraOnly: true, cullRanges: 'compact', rangeLOD: lowHardware,
       rangeSize: bayRanges,
       load: loadRoads,
       build: ({ transitAprons }, { avenues, roadway, kerbs, shrubs }) => {
@@ -435,11 +435,9 @@ export function streetChunks(street, shadows, benches, mass) {
       cameraOnly: true, cullRanges: 'compact', rangeSize: 1,
       build: (_, { beds, bars }) => paintedGround(street, 'crossings', [beds, asphalt()], [bars, paint()]),
     },
-    // The promenade tiers its brick courses independently of the aprons.
+    // The narrow walk and shop aprons can share corners across every cut.
     roadLayer('granby-promenade', 'Waterside walk herringbone', promenadeBrick, PROMENADE_TILE,
-      chunkBounds(-249, 136, 111, 985), { radius: 6, cap: 24, rangeLOD: denseHardware }),
-    // Pack exact corners across adjoining shop aprons, then clip
-    // individual faces just like the medians and crossing beds.
+      chunkBounds(-249, 136, 111, 985), faceRanges),
     roadLayer('shop-aprons', 'Brick walks and shop aprons', granbyPavers, 1.92,
       chunkBounds(-583, 576, -619, 965), faceRanges),
     roadLayer('walk-verges', 'Medians and verges', lawn, 1,
@@ -697,14 +695,14 @@ export function streetChunks(street, shadows, benches, mass) {
       },
     },
     // A single fan can span several landings. Clip the hard surfaces by
-    // face and let the scored walks reuse corners at the promenade cuts.
+    // face. Keep the scored walks in longer runs for reuse across seams.
     roadLayer('waterfront-drives', 'Waterfront drives', asphalt, 1,
       chunkBounds(-570, 41, 788, 1047), faceRanges),
     roadLayer('river-walk', 'River walk', granbyPavers, 1.92,
       chunkBounds(-454, 148, 785, 1085), faceRanges),
     roadLayer('garden-walks', 'Town Point garden walks', avenuePaving, 1,
       chunkBounds(-428, -62, 864, 1077, STREET - 0.02),
-      { radius: 4, cap: 32, rangeLOD: denseHardware }),
+      { radius: 4, cap: 32, rangeLOD: lowHardware }),
     roadLayer('quay-decks', 'Quays and piers', sidewalk, 3.6,
       chunkBounds(-661, 406, 654, 1146), faceRanges),
     roadLayer('boarding-pier', 'Boarding pier', greenFlags, 3.6,
@@ -737,14 +735,14 @@ export function streetChunks(street, shadows, benches, mass) {
     fountain('waterside-landing-fountain', landing, ({ watersideLanding }, site) => watersideLanding(site)),
     PLAZA && plazaPodium(shadows),
     // Plaza paint sits at zero except for the lawn at the foot of the stairs.
-    // Keep the broad base triangles separate from the short curves and seams.
+    // Pack the lawns, bands and brick apron once. Clip the short runs in paint order.
     PLAZA && plazaLayer('plaza-paving', 'Scope Plaza', plaza, PAVER * 16, plazaBounds,
       { ...faceRanges, areas: () => [PLAZA] }),
     PLAZA && plazaGardens(shadows, benches),
     hasGardens && courtLayer('plaza-lawns', 'Monticello lawns', greenTurf, 8,
-      chunkBounds(-80, -61, 75, 96), { ...plazaRanges, radius: 2 }),
-    hasGardens && plazaLayer('plaza-bands', 'Plaza bands', inlay, 1, arenaBounds, plazaRanges),
-    hasGardens && plazaLayer('pool-apron', 'Pool apron', terraceBrick, PAVER * 16, plazaBounds, plazaRanges),
+      chunkBounds(-80, -61, 75, 96), entranceRanges),
+    hasGardens && plazaLayer('plaza-bands', 'Plaza bands', inlay, 1, arenaBounds, entranceRanges),
+    hasGardens && plazaLayer('pool-apron', 'Pool apron', terraceBrick, PAVER * 16, plazaBounds, entranceRanges),
     (hasGardens || arena) && plazaLayer('plaza-stone', 'Plaza stone bands', entranceStone, 1, plazaBounds, entranceRanges),
     (hasGardens || arena) && plazaLayer('plaza-joints', 'Plaza control joints', entranceInlay, 1, plazaBounds, entranceRanges),
     arena && {

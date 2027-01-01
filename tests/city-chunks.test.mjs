@@ -3139,6 +3139,36 @@ test('compact runs hold their own tier across gaps, slot moves, turns and camera
   assert.equal(source.index, null);
 });
 
+test('compact tiers skip single faces and stop searching after a far miss across a seam', () => {
+  const position = new Float32BufferAttribute([
+    0, 0, 0, 1, 0, 0, 0, 0, 1,
+    1, 0, 0, 2, 0, 0, 2, 0, 1,
+    2, 0, 1, 2, 0, 0, 3, 0, 1,
+  ], 3);
+  const uv = new Float32BufferAttribute(new Float32Array(18), 2);
+  uv.setX(3, 1); // Only shared position in the first pair has a UV seam.
+  let pair = 0, single = 0;
+  position.array = new Proxy(position.array, {
+    get(array, key) {
+      if (key === '9') pair++;
+      if (key === '18') single++;
+      return array[key];
+    },
+  });
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', position).setAttribute('uv', uv));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('paths', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: [2, 1],
+    rangeLOD: { midAt: 10, farAt: 20 } });
+  pair = single = 0;
+  chunks.update(at(-30));
+  assert.ok(pair > 0);
+  assert.equal(single, 0);
+  pair = 0;
+  chunks.update(at(-15));
+  assert.equal(pair, 0);
+  assert.deepEqual([...mesh.geometry.index.array], [0, 1, 2, 3, 4, 5, 6, 7, 8]);
+});
+
 test('equal range remaps skip uploads in either tier order while retaining return hysteresis', () => {
   for (const first of [15, 30]) {
     const positions = [0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 1];

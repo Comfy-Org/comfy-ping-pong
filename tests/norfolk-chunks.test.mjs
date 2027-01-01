@@ -3,7 +3,7 @@ import test from 'node:test';
 import { Box3, BoxGeometry, Color, DirectionalLight, DynamicDrawUsage, Group, IcosahedronGeometry, Matrix4, PerspectiveCamera, PlaneGeometry, Scene, StaticDrawUsage, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { quality } from '../src/render/Quality.js';
-import { nearbyTriangleRanges } from '../src/cities/shared/StaticRange.js';
+import { meshTriangleRanges, nearbyTriangleRanges } from '../src/cities/shared/StaticRange.js';
 import { levelsThrough } from '../src/cities/shared/DistanceLOD.js';
 import { building, plan, PLAZA } from '../src/cities/norfolk/plan.js';
 import { boulevards } from '../src/cities/norfolk/Boulevards.js';
@@ -26,7 +26,7 @@ import { stationSeats } from '../src/cities/norfolk/props/MonticelloSeats.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
 import { monticelloPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
-import { asphalt, goLens, kerb, land, lawn, lot, paint, park, PAVER, stopLens, TONES, WALK_LENS, water as waterMaterial, yellow } from '../src/cities/norfolk/materials.js';
+import { asphalt, goLens, kerb, land, lawn, lot, paint, park, PAVER, PROMENADE_TILE, stopLens, TONES, WALK_LENS, water as waterMaterial, yellow } from '../src/cities/norfolk/materials.js';
 import { sidewalkProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
 // These camera tests supply layout data for one chunk. After testing the
@@ -372,22 +372,26 @@ test('north approaches share the walk layout and keep a single gutter draw acros
 
 // Recover the original survey from the shared corners, then cut through
 // a footprint. The same faces must survive in order at every height.
-function checkMappedFaces(chunks, id, source, view, tile = 1) {
+function checkMappedFaces(chunks, id, source, view, tile = 1, sizes) {
   const { group } = chunks.get(id);
   const { index, attributes, drawRange } = group.geometry;
   const survey = source.geometry(tile);
   const packed = group.geometry.toNonIndexed();
-  assert.equal(chunks.chunks.get(id).rangeSize, 1);
+  if (!sizes) assert.equal(chunks.chunks.get(id).rangeSize, 1);
   assert.ok(attributes.position.count < index.count);
   for (const [name, attr] of Object.entries(survey.attributes)) {
     assert.deepEqual(packed.attributes[name].array, attr.array, name);
   }
   const xyz = survey.attributes.position.array, faces = [];
   const original = index.array.slice();
-  for (let i = 0; i < xyz.length; i += 9) {
-    const face = new Box3().setFromArray(xyz.subarray(i, i + 9)).translate(group.position);
-    if (view.intersectsBox(face)) faces.push(...original.subarray(i / 3, i / 3 + 3));
+  let i = 0;
+  for (const count of sizes ?? Array(xyz.length / 9).fill(1)) {
+    const end = i + count * 9;
+    const box = new Box3().setFromArray(xyz.subarray(i, end)).translate(group.position);
+    if (view.intersectsBox(box)) faces.push(...original.subarray(i / 3, end / 3));
+    i = end;
   }
+  assert.equal(i, xyz.length);
   assert.ok(faces.length && faces.length < original.length);
   const { x, z } = view.getCenter(new Vector3());
   for (const y of [0, 150, 10]) {
@@ -1311,7 +1315,7 @@ test('Granby shares its frontage download with the promenade and trims each bric
   assert.equal(await chunks.prefetchId(fronts), district);
   assert.equal(chunks.get(fronts), undefined);
   const { box, rangeLOD } = isolateChunk(chunks, id);
-  assert.deepEqual(rangeLOD, promenadeLOD);
+  assert.equal(rangeLOD, undefined);
   assert.ok(box.containsBox(new Box3().setFromObject(group)));
   assert.equal(street._laid, 13);
   const row = new Box3(new Vector3(-188, -2, 272), new Vector3(-110, 0, 425));
@@ -1326,7 +1330,8 @@ test('Granby shares its frontage download with the promenade and trims each bric
   assert.equal(group.renderOrder, -77);
   for (const [x, z] of [[-160, 116], [-118, 749]]) {
     const view = new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
-    checkPavingTiers(chunks, group, view, { lod: promenadeLOD });
+    chunks.update(position);
+    checkMappedFaces(chunks, id, avenues.promenade, view, PROMENADE_TILE);
     assert.equal(group.geometry.index, index);
   }
   chunks.update({ x: 0, z: 900 }, drive);
@@ -1468,6 +1473,7 @@ test('downtown landmarks share one download and keep separate glazing and granit
 });
 
 const promenadeLOD = { midAt: 16, farAt: 32, includeHeight: true, hysteresis: 8, returnHysteresis: 12 };
+const shortPavingLOD = { midAt: 8, farAt: 16, includeHeight: true, hysteresis: 4, returnHysteresis: 4 };
 const slabLOD = { ...promenadeLOD, returnHysteresis: 6 };
 
 function checkPavingCorners(attributes, corners, expected) {
@@ -1486,12 +1492,12 @@ function checkPavingCorners(attributes, corners, expected) {
 // Hold the view fixed while moving through both hysteresis bands. The
 // compacted run must keep its triangles, UVs and colors in paint order.
 function checkPavingTiers(chunks, group, view, { reuseMid = false, lod = slabLOD } = {}) {
-  const { midAt, farAt, returnHysteresis: back } = lod;
+  const { midAt, farAt, hysteresis: out, returnHysteresis: back } = lod;
   const { x, z } = view.getCenter(new Vector3());
   const { attributes, index, drawRange } = group.geometry;
   const tiers = [];
   for (const [height, tier] of [
-    [0, 0], [midAt + 6, 0], [midAt + 10, 1], [farAt + 6, 1], [farAt + 10, 2],
+    [0, 0], [midAt + out - 2, 0], [midAt + out + 2, 1], [farAt + out - 2, 1], [farAt + out + 2, 2],
     [farAt - back + 2, 2], [farAt - back - 3, 1], [midAt - back + 2, 1], [midAt - back - 3, 0],
   ]) {
     chunks.update({ x, y: group.position.y + height, z }, view);
@@ -1597,10 +1603,8 @@ test('Scope stages the podium and paving in order while all stair heights surviv
     assert.equal(group.position.y, y);
     if (flat) assert.equal(group.geometry.index.count, flat.at.length / 3);
     assert.ok(chunk.compact && chunk.cameraOnly);
-    if (id === 'plaza-paving' || id === 'plaza-stone' || id === 'plaza-joints') {
-      assert.equal(chunk.rangeLOD, undefined);
-      assert.ok(group.geometry.index.count > group.geometry.attributes.position.count);
-    } else assert.deepEqual(chunk.rangeLOD, promenadeLOD);
+    assert.equal(chunk.rangeLOD, undefined);
+    assert.ok(group.geometry.index.count > group.geometry.attributes.position.count, id);
     return group;
   }
   await install('plaza-paving', undefined, -45);
@@ -1674,9 +1678,12 @@ test('Scope stages the podium and paving in order while all stair heights surviv
   chunks.update({ x: -68, y: 160, z: -14 }, view);
   assert.deepEqual(index.array.subarray(0, drawRange.count), close);
 
-  // Centre the cut on the apron so all its runs return to near within four metres.
+  // Restore the original order before comparing every corner of the pool apron.
+  chunks.update({ x: 0, z: 0 });
   const pool = new Box3(new Vector3(24, -1, 63), new Vector3(32, 1, 71));
-  checkPavingTiers(chunks, apron, pool, { lod: promenadeLOD });
+  const sizes = meshTriangleRanges(2, 24, { splitDisconnected: true })(apron);
+  assert.ok(sizes.some(count => count > 1));
+  checkMappedFaces(chunks, 'pool-apron', gardens.paving.brick, pool, PAVER * 16, sizes);
 });
 
 test('Scope gardens share the arena download and preserve animated bounds and seat tiers', async t => {
@@ -2184,8 +2191,8 @@ test('waterfront brickwork clears the park layers and the garden walks and pier 
   // tier at ground level, even on the narrow strip along the pier.
   const parkView = new Box3(new Vector3(-253, -2, 984), new Vector3(-247, 0, 990));
   const pierView = new Box3(new Vector3(-417, -2, 783), new Vector3(-413, 0, 787));
-  assert.deepEqual(chunks.chunks.get('garden-walks').rangeLOD, promenadeLOD);
-  checkPavingTiers(chunks, gardens, parkView, { lod: promenadeLOD });
+  assert.deepEqual(chunks.chunks.get('garden-walks').rangeLOD, shortPavingLOD);
+  checkPavingTiers(chunks, gardens, parkView, { lod: shortPavingLOD });
   assert.ok(!pier.visible && !brick.visible);
   assert.deepEqual(chunks.chunks.get('boarding-pier').rangeLOD, promenadeLOD);
   checkPavingTiers(chunks, pier, pierView, { lod: promenadeLOD });
@@ -2933,8 +2940,8 @@ test('transit canopies share one ordered draw while lanes and parked buses keep 
   // Keep the whole patch inside the four-metre return cut. Neighbouring
   // bays can hold a different tier at the same camera height.
   const bend = new Box3(new Vector3(295, -2, 121), new Vector3(297, 0, 123));
-  assert.deepEqual(chunks.chunks.get(id).rangeLOD, promenadeLOD);
-  checkPavingTiers(chunks, lanes.group, bend, { lod: promenadeLOD });
+  assert.deepEqual(chunks.chunks.get(id).rangeLOD, shortPavingLOD);
+  checkPavingTiers(chunks, lanes.group, bend, { lod: shortPavingLOD });
   const camera = new PerspectiveCamera(50), bus = buses[0], at = bus.getWorldPosition(new Vector3());
   for (const [offset, level] of [[5, 0], [30, 1], [85, 2], [75, 2], [65, 1], [25, 1], [20, 0]]) {
     camera.position.copy(at).x += offset;

@@ -734,6 +734,9 @@ function rangeTiers(geometry, boxes, ArrayType, lod) {
   return {
     slots: new Array(boxes.length).fill(null),
     indices(i, first, length, position, y) {
+      // A lone face has no previous corners. A miss in the widest
+      // search also rules out any reuse in the adjacent-face tier.
+      if (length === 3 || far[i] === null) return null;
       const distance = distanceToBox(boxes[i], position, y, lod.farAt + lod.hysteresis);
       const level = levelAt(distance, previous[i], lod);
       previous[i] = level;
