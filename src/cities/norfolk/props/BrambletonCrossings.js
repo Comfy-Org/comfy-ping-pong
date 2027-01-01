@@ -9,15 +9,16 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 // The two halves at Granby west meet the same short diagonal footpath.
 // The stop line sits on the incoming lane only, measured in metres
 // from the north or south sill along that half of the crossing.
+const boush = { from: 'north', surface: 'brick', stop: 9.2,
+  points: [[-358.21, -24.13], [-353.38, -15.06], [-351.7, -11.32], [-347.67, -1.57]] };
+const granbyWest = { from: 'south', surface: 'zebra', stop: 9.27,
+  points: [[-215.72, -88.2], [-215.57, -77.5], [-216.56, -73.63], [-212.78, -62.68]] };
 const crossings = [
-  // Boush
-  { from: 'north', stop: 9.2, points: [[-358.21, -24.13], [-353.38, -15.06], [-351.7, -11.32], [-347.67, -1.57]] },
-  // Granby
-  { from: 'south', stop: 9.27, points: [[-215.72, -88.2], [-215.57, -77.5], [-216.56, -73.63], [-212.78, -62.68]] },
+  boush, granbyWest,
   // The northeast landing ends short of the angled sidewalk. Pick up
   // its two outside mitres and the joint between them, west to east.
-  { from: 'north', stop: 9.52, northFan: [[-201.771, -98.596], [-199.65, -97.935], [-197.557, -97.251]],
-    points: [[-198.3, -94.31], [-195.81, -83.96], [-195.12, -81], [-192.65, -70.82]] },
+  { from: 'north', surface: 'zebra', stop: 9.52, northFan: [[-201.771, -98.596], [-199.65, -97.935], [-197.557, -97.251]],
+    points: [[-198.3, -94.31], [-192.65, -70.82]] },
   // Monticello
   { from: 'south', stop: 9.08, points: [[-117.15, -118.16], [-119.14, -92.23]] },
   { from: 'north', stop: 9.31, points: [[-89.24, -125.65], [-91.13, -99.54]] },
@@ -74,15 +75,89 @@ function threshold(at, setback, plates, mass, shadows) {
   }
 }
 
-// At Granby and Scope the path turns twice in four metres. Cut each end of
-// the waiting area perpendicular to the lane it faces. The stones
-// follow those cuts so the first stripe can run the full width.
-function refuge([north, a, b, south], mass, shadows, { aprons, plates }) {
+// Use the perpendicular cuts at both warning strips to locate the
+// ends of the kerbs, including where the Granby footpath changes course.
+function refugeFrame([north, a, b, south]) {
   const { point, length } = edgeFrame(a, b);
   const bearing = ([x, z], [u, v]) => Math.atan2(v - z, u - x);
   const axis = bearing(a, b);
   const startCut = Math.tan(bearing(north, a) - axis);
   const endCut = Math.tan(bearing(b, south) - axis);
+  const ends = side => [side * half * startCut + .21, length + side * half * endCut - .21];
+  return { point, length, axis, startCut, endCut, ends };
+}
+
+// Set the flat ends of the planted divider behind the outer stones,
+// clear of the 3.2 m passage. Leave space for the bevel at each corner.
+export function westMedianEnd(east) {
+  const { point, ends } = refugeFrame((east ? granbyWest : boush).points);
+  const side = east ? -1 : 1, [first, last] = ends(side);
+  const mid = (first + last) / 2, reach = (last - first) / 2 - .29;
+  const cut = (width, setback) => [-1, 1].map(sign =>
+    point(mid + sign * width * reach, side * (half + .57 + setback)));
+  const corners = cut(1, .04);
+  // The first two stones in the median curve span thirty degrees.
+  // Flatten those against the refuge and ease back into the lane.
+  const turn = 2 * (1 - Math.cos(Math.PI / 6));
+  return (distance, scale, banks) => {
+    if (distance <= turn + .001) return cut(2 * scale, .08 * scale);
+    const u = (distance - turn) / (2 - turn);
+    return banks.map(([x, z], i) => {
+      const [a, b] = corners[i];
+      return [a + (x - a) * u, b + (z - b) * u];
+    });
+  };
+}
+
+// Wrap the exposed end of the Granby refuge. The nose leans along
+// Brambleton while the back cut stays square to the diagonal walk.
+function granbyNose({ crossingBed }, mass, shadows) {
+  const { point, ends } = refugeFrame(granbyWest.points);
+  const [a, b] = ends(1), mid = (a + b) / 2, radius = (b - a) / 2 - .19;
+  const cut = (angle, inset) => {
+    const reach = (1.96 - inset) * Math.sin(angle);
+    return point(mid - (radius - inset) * Math.cos(angle) - .4 * reach, half + .41 + reach);
+  };
+  // Clear the short centre stripes and the square road cap between
+  // the two crossings. The painted stop bars sit outside these cuts.
+  crossingBed.shape([point(a - 1.38, 1.69), [-195, -87], [-192, -79.1],
+    [-208, -75.1], point(b + 1.4, 1.69)]);
+  const [, r] = ends(-1);
+  crossingBed.shape([point(r - .22, -2.12), point(r + .73, -1.44),
+    [-217.8, -71.1], [-221.4, -70.3]]);
+  // The two corners of the old road cap also show beside the first
+  // southbound stripe. Trim them square to that leg, past both rails.
+  const south = edgeFrame(granbyWest.points[2], granbyWest.points[3]);
+  crossingBed.ribbon([south.point(0), south.point(1.68)], 2 * (half + .56), false);
+  const n = 12;
+  const stations = Array.from({ length: n + 1 }, (_, i) => d => cut(Math.PI * i / n, d));
+  sidewalkCurb(mass, stations, .27, false, false);
+  const face = inset => stations.map(at => at(inset));
+  mass.loft(face(.26), face(.28), 0, .078, FRONTAGE.precast, { cap: true });
+  shadows.patch(0, STREET, 0, 0, [[face(0), .55], [face(-.03), .21], [face(-.12), 0]], .001);
+
+  // A recessed cast cover and lifting slots sit inside the coping,
+  // clear of both tactile panels and the pedestrian cut.
+  const lid = r => Array.from({ length: 16 }, (_, i) => {
+    const u = i * Math.PI / 8;
+    return point(mid - .31 + r * Math.cos(u), 2.8 - r * Math.sin(u));
+  });
+  mass.loft(lid(.354), lid(.332), .077, .087, FRONTAGE.cornice, { cap: true });
+  mass.loft(lid(.292), lid(.292), .087, .09, FRONTAGE.tires, { cap: true });
+  mass.loft(lid(.267), lid(.259), .09, .096, FRONTAGE.slate, { cap: true });
+  for (const side of [-1, 1]) {
+    const d = 2.8 + side * .167;
+    const slot = [point(mid - .372, d + .016), point(mid - .248, d + .016),
+      point(mid - .248, d - .016), point(mid - .372, d - .016)];
+    mass.loft(slot, slot, .096, .098, FRONTAGE.tires, { cap: true });
+  }
+}
+
+// At Granby and Scope the path turns twice in four metres. Cut each end of
+// the waiting area perpendicular to the lane it faces.
+function refuge(points, mass, shadows, { aprons, plates }) {
+  const [north, a, b, south] = points;
+  const { point, length, axis, startCut, endCut, ends } = refugeFrame(points);
   aprons.push({ at: point, length, half: half + 0.11, turn: -axis, startCut, endCut });
   // Centre each plate on the refuge axis while facing its own ladder.
   // The short setback leaves a clear strip between the opposing seats.
@@ -91,7 +166,7 @@ function refuge([north, a, b, south], mass, shadows, { aprons, plates }) {
     threshold((t, d) => lane.point(lane.length + t, d + t * cut), 0.81, plates, mass, shadows);
   }
   for (const s of [-1, 1]) {
-    const first = s * half * startCut + 0.21, last = length + s * half * endCut - 0.21;
+    const [first, last] = ends(s);
     const n = Math.max(1, Math.round((last - first) / 1.15));
     const step = (last - first) / n;
     for (let i = 0; i < n; i++) {
@@ -233,6 +308,29 @@ function arenaApproach({ bars, walks, crossingBed, borders, landings }, mass, sh
   borders.push({ stations: bend, width: 0.29 });
 }
 
+// Boush has a clay field between painted lines. Both Granby
+// crossings use separate broad bars without the long side rails.
+// Space the west bars independently on either side of the refuge.
+function westCrossing({ bars, brambleton, crossingBed }, point, length, surface) {
+  const start = .28, end = length - .28;
+  if (surface === 'brick') {
+    brambleton.aprons.push({ at: point, length, half, brickCrossing: true });
+    for (const side of [-1, 1]) {
+      const d = side * (half - .1);
+      bars.ribbon([point(0, d), point(length, d)], .2, false);
+    }
+    return;
+  }
+  crossingBed.ribbon([point(0), point(length)], 2 * half + .16, false);
+  const width = .64, intervals = Math.round((end - start - width) / 1.48);
+  for (let j = 0; j <= intervals; j++) {
+    const a = start + j * (end - start - width) / intervals, b = a + width;
+    const edge = half - .09, clip = .036;
+    bars.shape([point(a, edge - clip), point(a + clip, edge), point(b - clip, edge), point(b, edge - clip),
+      point(b, clip - edge), point(b - clip, -edge), point(a + clip, -edge), point(a, clip - edge)]);
+  }
+}
+
 export function brambletonCrossings(avenues, road, mass, shadows) {
   const { brambleton, bars, walks } = avenues;
   // The Monticello loop turns well behind the two eastern sills.
@@ -243,15 +341,21 @@ export function brambletonCrossings(avenues, road, mass, shadows) {
   arenaCorner(avenues, mass, shadows, cornerPlates);
   arenaApproach(avenues, mass, shadows, cornerPlates);
   scopeMedian(avenues, mass);
+  granbyNose(avenues, mass, shadows);
+  // End the two short yellow stubs at the Boush junction.
+  const b = refugeFrame(boush.points);
+  avenues.crossingBed.shape([b.point(-.72, -1.75), b.point(b.length + .72, -1.75),
+    b.point(b.length + .72, -5.4), b.point(-.72, -5.4)]);
   brambleton.plates = [];
   brambleton.aprons = [];
-  for (const { points, from, stop, scope, northFan } of crossings) {
+  for (const { points, from, stop, scope, northFan, surface } of crossings) {
     // The mapped link between the arena ramps has a round path cap.
     // Trim it to the refuge with the last asphalt layer before paint.
     const bed = scope ? avenues.crossingBed : road;
     for (let i = 0; i < points.length; i += 2) {
       const { point, length } = edgeFrame(points[i], points[i + 1]);
-      paintLadder(bed, bars, point, 2 * half, 0, length);
+      if (surface) westCrossing(avenues, point, length, surface);
+      else paintLadder(bed, bars, point, 2 * half, 0, length);
     }
     const approach = from === 'north' ? edgeFrame(points[0], points[1]) : edgeFrame(points.at(-1), points.at(-2));
     bars.ribbon([approach.point(1.05, 3.36), approach.point(stop, 3.36)], 0.38, false);
