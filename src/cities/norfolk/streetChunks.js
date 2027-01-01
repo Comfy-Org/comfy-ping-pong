@@ -1,4 +1,4 @@
-import { CircleGeometry, Group, Mesh } from 'three';
+import { BufferAttribute, CircleGeometry, Group, Mesh } from 'three';
 import { quality } from '../../render/Quality.js';
 import { indexStaticRanges } from '../shared/IndexedRanges.js';
 import { indexStaticTriangles } from '../shared/StaticTriangles.js';
@@ -12,7 +12,7 @@ import {
   aluminium, asphalt, avenuePaving, bayAsphalt, bowlLining, bronze, castStone, concrete, concreteDeep, coping, courtLimestone,
   domeSkin, entranceGlass, entranceInlay, entranceStone, entryTimber, epworthStone, flagCloth, foyerLight, freemasonStone,
   galleryMetal, galleryShrubs, garageConcrete, glazing, granbyPavers, granite, greenAggregate, greenFlags, greenTurf,
-  hallScreenStone, inlay, kerb, lampGlass, lampIron, land, lawn, limewash, lot, paint, park, parkingStripe, PAVER, planterFinish, plaza,
+  hallScreenStone, inlay, kerb, lampGlass, lampIron, land, lanePaint, lawn, limewash, lot, paint, park, parkingStripe, PAVER, planterFinish, plaza,
   plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, sidewalk, stairStone,
   streetBrick, terraceBrick, transitAluminium, travertine, water, yellow,
 } from './materials.js';
@@ -263,6 +263,10 @@ export function streetChunks(street, shadows, benches, mass) {
   let signals;
   const junction = ({ buildSignals }) => signals ??= buildSignals(shadows, STREET);
   const dense = { ...denseFittings, load: loadFittings };
+  // Low sidewalk hardware shares the well rim cuts. Hold the last tier
+  // down to 24 m on approach, respecting each casting's reuse limit.
+  const lowFittings = filteredProps(dense, sidewalkProps.instanceLOD.filter,
+    { ...rimLOD, farAt: 16, distantAt: 32, distantReturnHysteresis: 8 });
   // Mapped outlines can build their own layer at installation. The other
   // layers take the accumulated paint from their street or plaza builder.
   const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, rangeLOD, pack, areas }) => ({
@@ -397,18 +401,32 @@ export function streetChunks(street, shadows, benches, mass) {
     roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
       chunkBounds(-598, 593, -618, 1082, STREET - 0.01),
       { radius: 12, cap: 48, rangeLOD }),
-    // Wood and the east approaches share these paint layers with other
-    // districts. Split the stripes at road bends and the bars by crossing.
-    roadLayer('dividing-lines', 'Dividing lines', yellow, 1,
-      chunkBounds(-608, 553, -611, 981), paintRanges),
-    roadLayer('lane-lines', 'Lane lines', paint, 1,
-      chunkBounds(-608, 552, -613, 1060), paintRanges),
+    // Keep the two adjacent paint layers in order, including overlaps.
+    // Clip short runs at bends and share corners only within a color.
+    {
+      id: 'lane-lines', load: loadRoads,
+      bounds: chunkBounds(-608, 553, -613, 1060, STREET, STREET),
+      cameraOnly: true, cullRanges: 'compact', rangeSize: meshTriangleRanges(2, 6),
+      build: (_, { yellow: dividers, white }) => {
+        const flat = Flat.join(dividers, white);
+        const group = groundMesh(street, flat, lanePaint(), 'Lane lines', 1, STREET);
+        if (flat.empty) return { group };
+        const colors = new Float32Array(flat.at.length);
+        let offset = 0;
+        for (const [layer, material] of [[dividers, yellow()], [white, paint()]]) {
+          const end = offset + layer.at.length;
+          for (; offset < end; offset += 3) material.color.toArray(colors, offset);
+        }
+        group.geometry.setAttribute('color', new BufferAttribute(colors, 3));
+        return { group: packSurface(group) };
+      },
+    },
     // Keep more shared sidewalk corners together for the far tier.
-    // The painted bars can drop out in shorter runs of three stripes.
     roadLayer('edge-walks', 'sidewalks', sidewalk, 2.25,
       chunkBounds(-710, 767, -676, 1076), { radius: 9, cap: 36, rangeLOD }),
+    // A diagonal bar can span the whole camera view. Clip each face.
     roadLayer('crossing-bars', 'crossings', paint, 1,
-      chunkBounds(-613, 556, -599, 1032), { ...paintRanges, radius: 2, cap: 6 }),
+      chunkBounds(-613, 556, -599, 1032), faceRanges),
     // Let each shop apron choose its slab tier independently of the
     // waterfront. Compact the visible runs in the original paint order.
     granbyLayer('granby-promenade', 'Waterside walk herringbone', promenadeBrick, PROMENADE_TILE,
@@ -640,17 +658,14 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'brambleton-fittings',
       bounds: chunkBounds(-435, 435, -270, 42, STREET - 0.1, STREET + 1.2),
-      // Reuse the well rim cuts for the low kerbs and guards. Hold the
-      // last tier on the long rows down to 24 m on approach.
-      ...filteredProps(dense, sidewalkProps.instanceLOD.filter,
-        { ...rimLOD, farAt: 16, distantAt: 32, distantReturnHysteresis: 8 }),
+      ...lowFittings,
       build: ({ brambletonFittings }, sites) => brambletonFittings(sites),
     },
     // A narrow strip from the first bollards to the last tree grate.
     {
       id: 'granby-fittings',
       bounds: chunkBounds(-185, -155, 68, 695, STREET - 0.1, STREET + 1),
-      ...dense,
+      ...lowFittings,
       build: ({ granbyFittings }, sites) => granbyFittings(sites),
     },
     // From the Brambleton corner to the southernmost refuge island.
@@ -658,7 +673,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'saint-pauls-fittings',
       bounds: chunkBounds(68, 342, -130, 260, STREET - 0.1, STREET + 1.3),
-      ...dense,
+      ...lowFittings,
       build: ({ saintPaulsFittings }, sites) => saintPaulsFittings(sites),
     },
     // Only the river and base paint need the full shoreline envelope.

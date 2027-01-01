@@ -157,8 +157,7 @@ export async function installRoads(street, mass, shadows, districts) {
   await chunks.preloadLayers([
     ['scope-garage-ramp', ramp.slab],
     ['scope-garage-divider', ramp.paint],
-    ['dividing-lines', avenues.yellow],
-    ['lane-lines', avenues.white],
+    ['lane-lines', avenues],
     // Keep the complete track bed under the grooves, between lane paint and walks.
     ['track-paving', tracks.bed],
     ['rail-grooves', tracks.grooves],

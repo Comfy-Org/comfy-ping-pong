@@ -25,7 +25,7 @@ import { stationSeats } from '../src/cities/norfolk/props/MonticelloSeats.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
 import { monticelloPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
-import { goLens, PAVER, stopLens, TONES, WALK_LENS } from '../src/cities/norfolk/materials.js';
+import { goLens, paint, PAVER, stopLens, TONES, WALK_LENS, yellow } from '../src/cities/norfolk/materials.js';
 import { sidewalkProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
 // These camera tests supply layout data for one chunk. After testing the
@@ -182,12 +182,12 @@ test('Granby fittings cull independently and retain hysteresis through their las
   const near = posts.geometry, mid = levelsThrough(near, 1)[1];
   const slice = z => new Box3(new Vector3(-183, -2, z - 2), new Vector3(-156, 0, z + 2));
   const at = distance => ({ x: -166 + distance, z: 74 });
-  for (const [distance, expected] of [[0, near], [23, near], [26, mid], [6, mid], [3, near]]) {
+  for (const [distance, expected] of [[0, near], [11, near], [14, mid], [6, mid], [3, near]]) {
     chunks.update(at(distance), slice(74));
     assert.equal(posts.geometry, expected);
   }
   const [full, rim, far] = levelsThrough(grates.geometry, 2);
-  for (const [distance, expected] of [[0, full], [26, rim], [39, rim], [43, far], [22, far], [18, rim], [3, full]]) {
+  for (const [distance, expected] of [[0, full], [14, rim], [19, rim], [23, far], [14, far], [11, rim], [3, full]]) {
     chunks.update({ x: -162 + distance, z: 84 }, slice(84));
     assert.equal(grates.count, 1);
     assert.ok(grates.geometry === expected, `Granby grate tier at ${distance} m`);
@@ -608,23 +608,32 @@ test('east blocks and walks share the layout and keep crossing stones identical 
   east.kindred(shops, block, glass, decks, shadows);
   assert.ok(!shops.brick.empty && !glass.empty && !decks.empty);
   const layers = new Map([
-    ['dividing-lines', avenues.yellow], ['lane-lines', avenues.white],
+    ['lane-lines', avenues],
     ['edge-walks', avenues.walks], ['crossing-bars', avenues.bars],
   ]);
   assert.equal(street.group.children.length, 0);
   for (const id of chunks.chunks.keys()) if (id !== flags && !layers.has(id)) chunks.chunks.delete(id);
-  for (const [id, flat] of layers) {
+  for (const [id, input] of layers) {
     assert.equal(chunks.chunks.get(id).source, source);
     assert.equal(await chunks.prefetchId(id), east);
-    const { group } = await chunks.preloadId(id, flat);
+    const { group } = await chunks.preloadId(id, input);
     assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(group)), id);
     if (id !== 'edge-walks') {
       // Paint is packed once, before any view can displace its indices.
       const painted = group.geometry;
       assert.ok(painted.attributes.position.count < painted.index.count, id);
       const expanded = painted.toNonIndexed();
+      const flat = id === 'lane-lines' ? Flat.join(avenues.yellow, avenues.white) : input;
       for (const [name, attr] of Object.entries(flat.geometry().attributes)) {
         assert.deepEqual(expanded.attributes[name].array, attr.array, id + ' ' + name);
+      }
+      if (id === 'lane-lines') {
+        assert.equal(group.material.vertexColors, true);
+        const colors = expanded.attributes.color.array;
+        const divider = new Float32Array(yellow().color.toArray());
+        const line = new Float32Array(paint().color.toArray());
+        assert.equal(colors.length, flat.at.length);
+        assert.ok(colors.every((value, i) => value === (i < avenues.yellow.at.length ? divider : line)[i % 3]));
       }
     }
   }
@@ -633,6 +642,7 @@ test('east blocks and walks share the layout and keep crossing stones identical 
   assert.ok(chunks.chunks.get(flags).box.containsBox(new Box3().setFromObject(group)));
   const wood = new Box3(new Vector3(310, -2, -10), new Vector3(430, 0, 99));
   const mariner = new Box3(new Vector3(450, -2, 265), new Vector3(555, 0, 375));
+  checkMappedFaces(chunks, 'crossing-bars', avenues.bars, wood);
   chunks.update({ x: 380, z: 0 }, wood, mariner);
   assert.ok(!group.visible);
   for (const id of layers.keys()) {
@@ -1785,7 +1795,10 @@ test('Saint Pauls fittings load as a separate sidewalk chunk and only skip dupli
   const { instanceLOD, perPass, separate } = isolateChunk(chunks, id);
   assert.equal(separate, true);
   assert.equal(perPass, true);
-  assert.deepEqual(instanceLOD, { ...sidewalkProps.instanceLOD, midAt: 16, farAt: 32, distantAt: 80, hysteresis: 8 });
+  assert.deepEqual(instanceLOD, {
+    ...sidewalkProps.instanceLOD, midAt: 8, farAt: 16, distantAt: 32,
+    hysteresis: 4, returnHysteresis: 4, distantReturnHysteresis: 8,
+  });
   const [racks, baskets, grates, rails] = group.children;
   for (const mesh of group.children) {
     assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count);
@@ -1795,6 +1808,11 @@ test('Saint Pauls fittings load as a separate sidewalk chunk and only skip dupli
   }
   const slice = (x, z) => new Box3(new Vector3(x - 2, -2, z - 2), new Vector3(x + 2, 0, z + 2));
   const position = { x: 250, z: 130 };
+  const [near, , far, distant] = levelsThrough(grates.geometry, 3);
+  for (const [height, expected] of [[0, near], [34, far], [38, distant], [26, distant], [23, far]]) {
+    chunks.update({ ...position, y: STREET + height }, slice(250, 130));
+    assert.ok(grates.geometry === expected, `drain tier at ${height} m`);
+  }
   chunks.update(position, slice(250, 130), slice(330, 250));
   assert.equal(grates.count, 1);
   const matrix = new Matrix4();
