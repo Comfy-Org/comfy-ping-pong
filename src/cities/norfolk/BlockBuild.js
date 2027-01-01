@@ -9,10 +9,9 @@ import { isTransitCenter } from './TransitLayout.js';
 // Collect the shared facade batches in footprint order. Keep their builders
 // and material choices behind the street download, with the district layouts.
 export async function installBuildings(ground, mass, shadows, parkingBays, districts) {
-  const { roads, blocks, downtown } = districts;
+  const { roads, downtown } = districts;
   const { chunks, colliders } = ground;
   const { plan, SCOPE_ARENA, CHRYSLER_HALL, ANDREWS, EPWORTH, MEWS } = layout;
-  const { canopyId, exhibitionCanopy } = downtown;
   const {
     addMonticello, transitCenter,
     cinemaFootprint, greenFront, marketFront, macArthurMemorial, fountainId, fountainPark,
@@ -20,12 +19,12 @@ export async function installBuildings(ground, mass, shadows, parkingBays, distr
     eastEdge, marinerReturn, marinerFootprint, isKindred, kindred,
     Granby, addAutoRow, addGranbyApproach, addGranbyRow, granbyCorners, granbyStudios, southRow,
   } = roads;
-  const { Brambleton, addEastBrambleton, eastCorner, southEdge, addBoulevard, bendFront, olneyFront } = downtown;
   const {
+    canopyId, exhibitionCanopy, Brambleton, addEastBrambleton, eastCorner, southEdge, addBoulevard, bendFront, olneyFront,
     addSkyline, westEdge, customHouse, customHouseId,
     addDowntown, broadcastBlock, westOffice, martin, martinsLane, addBoush, addExchangeBlock, northEdge,
     addFrontage, distantFront, facesPlaza, wallTones, bendFootprint, hagueCenter, hagueId, parishFootprint, parishId,
-  } = blocks;
+  } = downtown;
   const streetBrick = new Parts(), washedBrick = new Parts(), limestone = new Parts();
   // Collect the running bond with the adjoining blocks in footprint order.
   const granby = new Granby(mass, streetBrick);
@@ -175,10 +174,10 @@ export async function installBuildings(ground, mass, shadows, parkingBays, distr
 
 // Walk the same footprints only after the landmarks and tree rows have
 // supplied their colliders. The camera index is built from this final order.
-export function collectWalls(ground, { roads, blocks }) {
+export function collectWalls(ground, { roads, downtown }) {
   const { chunks, colliders } = ground;
   const { plan, EPWORTH, MEWS, strips } = layout;
-  const { bendFootprint, parishFootprint, parishId, watersideDeckId, garageWalls } = blocks;
+  const { bendFootprint, parishFootprint, parishId, watersideDeckId, garageWalls } = downtown;
   const { isKindred, kindredFootprint, academyId, bankFootprint, bankId, hotelFootprint, memorialWalls } = roads;
   const inSquare = (b) => b.maxX > WALK.minX - 2 && b.minX < WALK.maxX + 2 && b.maxZ > WALK.minZ - 2 && b.minZ < WALK.maxZ + 2;
   for (const b of plan.buildings) {

@@ -5,8 +5,9 @@ import { STREET } from './landmarks/Podium.js';
 import { epworth, epworthWalls } from './landmarks/Epworth.js';
 import { andrews } from './landmarks/Andrews.js';
 
-// The plaza approaches and downtown courts are prefetched together.
-// Their geometry still installs separately in street and podium order.
+// The blocks, plaza approaches and courts all contribute to the same
+// street layout. Prefetch once, then install in street and podium order.
+export * from './DowntownBlocks.js';
 export * from './ScopeDistrict.js';
 
 // Share the pavilion download, but build each facade in footprint order

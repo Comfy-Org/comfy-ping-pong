@@ -107,7 +107,6 @@ const canopyRanges = (span, build) =>
 
 const loadRoads = () => import('./StreetDistricts.js');
 const loadDowntown = () => import('./DowntownLandmarks.js');
-const loadBlocks = () => import('./DowntownBlocks.js');
 // Prefetch the rows with the sidewalks. Install them after the podium,
 // still culling the shadow list independently of the camera.
 const streetRows = { load: loadRoads, cullInstances: 'separate' };
@@ -143,7 +142,7 @@ function packPanels(group) {
 
 // Collect in footprint order across all districts. Split at gaps between
 // blocks and cap dense runs without adding a draw per facade.
-function buildingSurface(id, name, material, bounds, radius, load = loadBlocks) {
+function buildingSurface(id, name, material, bounds, radius, load = loadDowntown) {
   return {
     id, bounds, load, cullRanges: 'compactUnion',
     rangeSize: meshTriangleRanges(radius, 24),
@@ -287,8 +286,11 @@ export function streetChunks(street, shadows, benches, mass) {
   // keeping up to a dozen adjacent faces together for vertex reuse.
   const bayRanges = meshTriangleRanges(2, 12);
   // Each visible run switches out at 40/88 m and back at 20/68 m.
-  // Only the index changes, including on the long edge walks.
+  // Only the index changes on these layers.
   const rangeLOD = { midAt: 32, farAt: 80, includeHeight: true, hysteresis: 8, returnHysteresis: 12 };
+  // Separate nearby flags and ramp pours even inside a short
+  // run. Share corners at 32/56 m going out and release at 36/12 m.
+  const approachRanges = { rangeLOD: { ...rangeLOD, midAt: 24, farAt: 48 }, splitDisconnected: true };
   const slabRanges = { radius: 6, cap: 24, rangeLOD };
   const brickRanges = { radius: 4, cap: 12, rangeLOD };
   // Clip separate stones within a course. Switch to wider corner reuse
@@ -310,7 +312,6 @@ export function streetChunks(street, shadows, benches, mass) {
     ...faceRanges,
     areas: ({ GREEN }) => plan.areas.filter(a => a.kind === kind && a.id !== GREEN),
   });
-  const garageLayer = pavingLayer(loadBlocks);
   const plazaLayer = pavingLayer(loadDowntown, 0);
   // The gardens are built only around the rectangular pool opening.
   const hasGardens = PLAZA?.holes.some(h => h.length === 4);
@@ -419,9 +420,10 @@ export function streetChunks(street, shadows, benches, mass) {
         return { group: packSurface(group) };
       },
     },
-    // Keep more shared sidewalk corners together for the far tier.
+    // Flat walks have uniform normals and world-aligned UVs. Pack
+    // across range boundaries once so tight cuts still share corners.
     roadLayer('edge-walks', 'sidewalks', sidewalk, 2.25,
-      chunkBounds(-710, 767, -676, 1076), { radius: 9, cap: 36, rangeLOD }),
+      chunkBounds(-710, 767, -676, 1076), { radius: 9, cap: 36, pack: true, splitDisconnected: true }),
     // A diagonal bar can span the whole camera view. Clip each face.
     roadLayer('crossing-bars', 'crossings', paint, 1,
       chunkBounds(-613, 556, -599, 1032), faceRanges),
@@ -476,12 +478,12 @@ export function streetChunks(street, shadows, benches, mass) {
       chunkBounds(-43, -15, -222, -195), faceRanges),
     // Keep the slope, tint and paint order. Tier each concrete pour
     // independently and share the stripe corners at every distance.
-    garageLayer('scope-garage-ramp', 'Scope garage ramp', garageConcrete, 1,
+    courtLayer('scope-garage-ramp', 'Scope garage ramp', garageConcrete, 1,
       chunkBounds(37, 123, 3, 30, -3.1, STREET),
-      { radius: 5, cap: 20, rangeLOD }),
-    garageLayer('scope-garage-divider', 'Scope garage divider', yellow, 1,
+      { ...approachRanges, radius: 5, cap: 20 }),
+    courtLayer('scope-garage-divider', 'Scope garage divider', yellow, 1,
       chunkBounds(53, 122, 9, 24, -3.1, STREET),
-      { ...paintRanges, cap: 4 }),
+      { ...paintRanges, cap: 4, splitDisconnected: true }),
     // The verge collects islands and courts far beyond the plaza itself.
     courtLayer('scope-verge', 'Scope verge', greenTurf, 8,
       chunkBounds(-610, 616, -606, 1073),
@@ -637,10 +639,10 @@ export function streetChunks(street, shadows, benches, mass) {
     // One index keeps the stones in paint order. Choose the walk tier
     // independently at each crossing from the courtyard to the east edge.
     {
-      id: 'crossing-flags', load: loadBlocks, rangeLOD,
+      id: 'crossing-flags', load: loadDowntown, rangeLOD: approachRanges.rangeLOD,
       bounds: chunkBounds(65, 580, -380, 380, STREET - 0.1, STREET + 0.2),
       cameraOnly: true, cullRanges: 'compact',
-      rangeSize: meshTriangleRanges(1, 64),
+      rangeSize: meshTriangleRanges(1, 64, approachRanges),
       build: ({ buildCrossingFlags }, paving) => buildCrossingFlags(paving),
     },
     // Covers, grates and warning plates extend beyond the walkable grid.
@@ -785,7 +787,7 @@ export function streetChunks(street, shadows, benches, mass) {
       chunkBounds(-125, -95, 140, 175, -2, 25), 12, loadRoads),
     // Separate neighbouring window bays while keeping a single reflective mesh.
     {
-      id: 'tower-glass', load: loadBlocks,
+      id: 'tower-glass', load: loadDowntown,
       bounds: chunkBounds(-660, 620, -640, 1080, -2, 100),
       cameraOnly: true, cullRanges: 'compact',
       rangeSize: meshTriangleRanges(4, 12),
@@ -794,14 +796,14 @@ export function streetChunks(street, shadows, benches, mass) {
     // Both layers draw from the finished district massing. Seal the faces
     // before the outlines and keep the shared index in footprint order.
     {
-      id: 'buildings', load: loadBlocks,
+      id: 'buildings', load: loadDowntown,
       bounds: chunkBounds(-660, 630, -640, 1080, -5, 100),
       cullRanges: 'paged',
       rangeSize: meshTriangleRanges(16, 256),
       build: ({ buildBlocks }) => buildBlocks(mass),
     },
     {
-      id: 'outlines', load: loadBlocks,
+      id: 'outlines', load: loadDowntown,
       bounds: chunkBounds(-660, 600, -640, 960, -2, 90),
       cameraOnly: true, cullRanges: 'compact',
       // Preserve the original roofline cuts, including edge pixels on
