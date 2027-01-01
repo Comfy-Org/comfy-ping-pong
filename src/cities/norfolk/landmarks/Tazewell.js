@@ -569,26 +569,77 @@ function stripedBase(glass, f, base, granby) {
   cornerBand(f, granby, 0, base - 0.22, base, 0.28, t.lintel);
 }
 
-// A shallow segmental head with a pale key and two splayed springers.
-// The attic windows finish square immediately under the bracket course.
-function cornerSash(mass, glass, f, x, y, seed, attic) {
+// Cut through the outer brick leaf. Keep the bond aligned across the
+// piers and spandrels, and turn it into the jambs on the surveyed bearing.
+function cornerWall(bricks, outline, f, base, top, tone) {
+  const { point, length: w, band } = f;
+  let start = 0;
+  const skin = (l, r, y, h, d = 0) =>
+    brickFace(bricks, point(l, d), point(r, d), h, tone, y, { offset: w - r, rise: y });
+  const cut = (l, r, back) => {
+    skin(start, l, base, top);
+    start = r;
+    outline.push(point(l), point(l, back), point(r, back), point(r));
+    brickFace(bricks, point(l), point(l, back), top, tone, base, { rise: base });
+    brickFace(bricks, point(r, back), point(r), top, tone, base, { rise: base });
+    return (y, h) => {
+      band(l, r, y, h, 0, tone, back);
+      skin(l, r, y, h);
+    };
+  };
+  return { cut, skin, finish: () => skin(start, w, base, top) };
+}
+
+// Four lights share each deep opening. The sill bridges to the frame
+// and the two sloping soffits rise to meet the key above the glass.
+function cornerWindows(mass, glass, f, wall, x, base, pitch, seed, lane) {
   const { band, panel, rect } = f;
-  const head = y + (attic ? 2.41 : 2.82);
-  sash(glass, f, x, 1.26, y + 0.49, head, seed);
-  band(x - 0.76, x + 0.76, y + 0.36, y + 0.49, 0.158, t.lintel);
-  for (const dx of [-0.29, 0.29]) {
-    panel(x + dx - 0.02, x + dx + 0.02, y + 1.47, head, t.lintel, 0.114);
+  const half = lane ? 0.61 : 0.69, back = -0.34;
+  const fill = wall.cut(x - half, x + half, back);
+  let low = base;
+  for (let j = 0; j < 4; j++) {
+    const y = base + j * pitch, square = lane || j === 3;
+    const head = y + (lane ? 2.58 : square ? 2.41 : 2.82);
+    const sill = y + 0.49;
+    fill(low, y + 0.36);
+    sash(glass, f, x, 2 * half - 0.12, sill, head, j + seed, back);
+    band(x - half - 0.08, x + half + 0.08, y + 0.36, sill, 0.158, t.lintel, back);
+    if (!lane) {
+      const rail = sill + (head - sill) * 0.56; // Match the meeting rail in sash().
+      for (const dx of [-0.29, 0.29]) {
+        panel(x + dx - 0.02, x + dx + 0.02, rail, head, t.lintel, back + 0.114);
+      }
+    }
+    if (square) {
+      band(x - half - 0.07, x + half + 0.07, head, head + 0.14, 0.086, t.cornice, back);
+    } else {
+      cornerArch(mass, rect, x, head, back);
+    }
+    low = head + 0.14;
   }
-  if (attic) return;
-  const arch = r => rect(x - r, x + r, 0.084, 0.026);
-  mass.loft(arch(0.68), arch(0.09), head, head + 0.14, t.recess);
-  for (const s of [-1, 1]) {
-    bar(mass, f, x + s * 0.7, head, x, head + 0.14, 0.098, 0.13, t.cornice);
+  fill(low, base + 4 * pitch);
+}
+
+function cornerArch(mass, rect, x, head, back) {
+  // Two pitches on each side soften the arch as it reaches the crown.
+  const arch = r => rect(x - r, x + r, back + 0.051, back);
+  for (const side of [-1, 1]) {
+    const heel = x + side * 0.74;
+    const cut = r => {
+      const u = x + side * r;
+      return rect(Math.min(u, heel), Math.max(u, heel), 0.13, back);
+    };
+    mass.loft(cut(0.67), cut(0.4), head, head + 0.1, t.cornice, { soffit: true });
+    mass.loft(cut(0.4), cut(0), head + 0.1, head + 0.14, t.cornice);
   }
+  mass.loft(arch(0.67), arch(0.4), head, head + 0.1, t.recess);
+  mass.loft(arch(0.4), arch(0.01), head + 0.1, head + 0.14, t.recess);
+  mass.loft(rect(x - 0.74, x + 0.74, 0.13, 0), rect(x - 0.15, x + 0.15, 0.13, 0),
+    head + 0.14, head + 0.26, t.cornice, { cap: true });
   for (const dx of [-0.68, 0, 0.68]) {
     const key = (u, r) => rect(u - r, u + r, 0.176, 0.02);
     const low = head + (dx ? -0.035 : 0.084);
-    mass.loft(key(x + dx, 0.086), key(x + dx * 1.12, 0.145), low, low + 0.31, t.precast, { cap: true });
+    mass.loft(key(x + dx, 0.086), key(x + dx * 1.12, 0.145), low, low + 0.31, t.precast, { cap: true, soffit: true });
   }
 }
 
@@ -611,36 +662,62 @@ function bracketCornice(mass, f, top, granby) {
   strip(0.16, 0.29, 0.97, t.slate);
 }
 
+// The adjoining shops end well below this wall. Keep it blind, with
+// shallow brick panels between the two flue piers. Stop the recesses
+// above the lower roof so the junction stays closed along its full run.
+function partyWall(mass, bricks, f, wall, base, top, tone) {
+  const { length: w, band, rect } = f;
+  const half = 0.87, back = -0.23, ledge = 13.74;
+  for (let i = 0; i < 3; i++) {
+    const l = i * w / 3 + half, r = (i + 1) * w / 3 - half;
+    const fill = wall.cut(l, r, back);
+    fill(base, ledge);
+    wall.skin(l, r, ledge, top - 0.56, back);
+    fill(top - 0.56, top);
+    band(l, r, ledge - 0.05, ledge + 0.07, 0.035, t.slate, back);
+    band(l, r, top - 0.7, top - 0.56, -0.09, tone, back);
+    band(i === 0 ? 0 : l, i === 2 ? w : r, top, top + 0.27, 0.025, t.cornice, -0.24);
+  }
+  for (const x of [w / 3, 2 * w / 3]) {
+    const stack = rect(x - half, x + half, 0, -0.84);
+    mass.block(stack, { base: top, top: top + 1.35, tone, edges: false });
+    around(mass, stack, ({ point, length }) => {
+      brickFace(bricks, point(0), point(length), top + 1.35, tone, top, { rise: top });
+    });
+    band(x - 0.97, x + 0.97, top + 1.12, top + 1.32, 0.1, t.masonry[2], -0.94);
+    band(x - 1, x + 1, top + 1.32, top + 1.46, 0.13, t.cornice, -0.97);
+    for (const u of [x - 0.37, x + 0.37]) {
+      band(u - 0.2, u + 0.2, top + 1.46, top + 1.73, -0.22, t.masonry[0], -0.62);
+      band(u - 0.15, u + 0.15, top + 1.73, top + 1.74, -0.27, t.tires, -0.57);
+    }
+  }
+}
+
 export function tazewellCorner(mass, bricks, glass, decks, ring, base, tone) {
   // The storey count is visible from both streets. Estimate the rise
   // from the window spacing above the existing two-storey base.
-  const pitch = 3.46, top = base + pitch * 4;
-  mass.block(ring, { base, top, tone, roof: t.roofs[1], edges: false });
-  roofSheets(decks, ring, top + 0.035, 3);
+  const pitch = 3.46, top = base + pitch * 4, outline = [];
   around(mass, ring, (f, i) => {
-    const { length: w, point, band } = f;
-    brickFace(bricks, point(0), point(w), top, tone, base, { rise: base });
+    const { length: w, band } = f;
+    outline.push(ring[i]);
+    const wall = cornerWall(bricks, outline, f, base, top, tone);
     if (i !== 3 && i !== 4) {
-      // A plain coping follows the jog in the service lane. The long
-      // shared wall rises blind above the neighbouring shop roofs.
-      band(0, w, top, top + 0.27, 0.025, t.cornice, -0.24);
-      if (i === 0) {
-        for (let j = 0; j < 4; j++) {
-          const y = base + pitch * j;
-          sash(glass, f, w / 2, 1.1, y + 0.5, y + 2.58, j);
-        }
-      }
+      if (i === 0) cornerWindows(mass, glass, f, wall, w / 2, base, pitch, 0, true);
+      if (i === 5) partyWall(mass, bricks, f, wall, base, top, tone);
+      else band(0, w, top, top + 0.27, 0.025, t.cornice, -0.24);
+      wall.finish();
       return;
     }
     const granby = i === 4, bays = granby ? 2 : 10;
     stripedBase(glass, f, base, granby);
-    for (let j = 0; j < 4; j++) {
+    for (let k = 0; k < bays; k++) {
+      const x = 1.36 + (k + 0.5) * (w - 2.72) / bays;
+      cornerWindows(mass, glass, f, wall, x, base, pitch, k, false);
+    }
+    wall.finish();
+    for (let j = 1; j < 4; j++) {
       const y = base + j * pitch;
-      if (j) band(0, w, y - 0.09, y + 0.04, 0.114, t.precast);
-      for (let k = 0; k < bays; k++) {
-        const x = 1.36 + (k + 0.5) * (w - 2.72) / bays;
-        cornerSash(mass, glass, f, x, y, j + k, j === 3);
-      }
+      band(0, w, y - 0.09, y + 0.04, 0.114, t.precast);
     }
     const step = (top - 0.92 - 4.08) / 40;
     for (let k = 0; k < 40; k++) {
@@ -650,4 +727,8 @@ export function tazewellCorner(mass, bricks, glass, decks, ring, base, tone) {
     }
     bracketCornice(mass, f, top, granby);
   });
+  mass.block(outline, { base, top, tone, roof: t.roofs[1], edges: false });
+  roofSheets(decks, ring, top + 0.035, 3);
+  const street = face(mass, ring[3], ring[4]);
+  for (const x of [0.23, 0.51, 0.79]) roofLight(mass, street, x * street.length, top);
 }
