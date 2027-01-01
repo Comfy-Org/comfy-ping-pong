@@ -586,25 +586,32 @@ export function boushGrace(mass, bricks, glass, decks, ring) {
   rim(roof + 0.18, roof + 0.28, 0.19, t.slate);
 }
 
-// Grace Street, east of the tall white brick court. In the exterior
-// photos the lane is almost entirely painted masonry. Draw an original
-// tide pattern in the brick batch, keeping the mortar aligned across it.
-function tideWall(bricks, lane) {
+// Draw from left to right as seen from the yard. Keep the bond under
+// painted masonry, or sample one flat texel for the metal shutters.
+function wallPaint(bricks, lane, scale = 1) {
   const { point, length: w } = lane;
   const [a, b] = point(0), [x, z] = point(w);
   const turn = Math.atan2(z - b, a - x);
-  const paint = (shape, tone, layer) => {
+  return (shape, tone, layer) => {
     const g = new ShapeGeometry(shape, 16);
     const { position, uv } = g.attributes;
     const color = new Color(tone), rgb = [];
     for (let i = 0; i < position.count; i++) {
-      uv.setXY(i, (position.getX(i) - w) / 1.76, position.getY(i) / 0.88);
+      if (scale) uv.setXY(i, (position.getX(i) - w) / (1.76 * scale), position.getY(i) / (0.88 * scale));
+      else uv.setXY(i, 0.1, 0.05);
       rgb.push(color.r, color.g, color.b);
     }
     g.setAttribute('color', new Float32BufferAttribute(rgb, 3));
     const [u, v] = point(w, 0.026 + layer * 0.006);
     bricks.add(g, u, 0, v, turn);
   };
+}
+
+// Grace Street, east of the tall white brick court. In the exterior
+// photos the lane is almost entirely painted masonry. Draw an original
+// tide pattern in the brick batch, keeping the mortar aligned across it.
+function tideWall(bricks, lane) {
+  const paint = wallPaint(bricks, lane);
   const [blue, green, gold, coral, orange, violet] = t.studioPaint;
   const disc = (u, y, radius, tone, layer) => {
     const shape = new Shape();
@@ -733,6 +740,196 @@ export function graceCafe(mass, bricks, glass, decks, ring) {
     mass.loft(pipe(0.14), pipe(0.14), deck + 0.36, y - 0.2, t.silver);
     mass.loft(pipe(0.15), pipe(0.15), y - 0.2, y - 0.11, t.recess);
     mass.loft(pipe(0.23), pipe(0.08), y - 0.11, y, t.silver, { cap: true, soffit: true });
+  }
+}
+
+// The district's photos show two different door heights and painted
+// block returns. An original harbour scene spans the ribbed shutters.
+// Keep the sail shapes, sky and water in the existing facade batch.
+function harbourShutter(bricks, f, high, sunny) {
+  const { length: w, panel } = f;
+  const [blue, green, gold, coral, orange, violet] = t.studioPaint;
+  const paint = wallPaint(bricks, f, 0);
+  const polygon = (pts, colour, layer) => {
+    const shape = new Shape();
+    shape.moveTo(...pts[0]);
+    for (const p of pts.slice(1)) shape.lineTo(...p);
+    paint(shape, colour, layer);
+  };
+  panel(0, w, 0.04, high, sunny ? blue : t.paint[4], 0.02, sunny ? t.sky : t.slate);
+  if (sunny) {
+    const sun = new Shape();
+    sun.absarc(2.07, 1.83, 1.24, 0, 2 * Math.PI);
+    paint(sun, gold, 1);
+    for (const y of [1.35, 1.62, 1.89]) {
+      polygon([[0.87, y], [3.27, y], [3.26, y + 0.07], [0.87, y + 0.07]], orange, 2);
+    }
+  } else {
+    // Stagger the rain beneath a long bank of clouds.
+    for (let i = 0; i < 11; i++) {
+      const x = 0.55 + i * 0.58, y = 2.41 - 0.18 * (i % 3);
+      polygon([[x, y], [x + 0.086, y], [x - 0.22, y - 0.59], [x - 0.306, y - 0.59]], t.sky, 1);
+    }
+  }
+  const shape = new Shape();
+  const x = sunny ? 3.45 : 0.29, y = sunny ? 2.61 : 2.49;
+  shape.moveTo(x, y);
+  shape.bezierCurveTo(x, y + 0.32, x + 0.41, y + 0.44, x + 0.69, y + 0.29);
+  shape.bezierCurveTo(x + 1.17, y + 0.97, x + 1.98, y + 0.66, x + 2.08, y + 0.27);
+  shape.quadraticCurveTo(x + 2.93, y + 0.44, x + 3.18, y);
+  paint(shape, sunny ? t.lintel : t.silver, 2);
+
+  for (const [level, tone, layer] of [[1.03, violet, 3], [0.73, green, 4], [0.41, t.slate, 5]]) {
+    const water = new Shape();
+    water.moveTo(0, 0.1);
+    water.lineTo(0, level);
+    const h = (sunny ? 1 : -1) * (layer === 4 ? -0.56 : 0.44);
+    water.bezierCurveTo(w * 0.34, level + h, w * 0.69, level - h, w, level);
+    water.lineTo(w, 0.1);
+    paint(water, tone, layer);
+  }
+  const boat = (u, v, size, colour) => {
+    const cut = (pts, tint) => polygon(pts.map(([a, b]) => [u + a * size, v + b * size]), tint, 6);
+    cut([[-1, 0], [0.94, 0], [0.59, -0.26], [-0.68, -0.26]], t.tires);
+    cut([[-0.91, 0.08], [0, 1.68], [0, 0.08]], t.lintel);
+    cut([[0.08, 0.08], [0.08, 1.35], [0.79, 0.08]], colour);
+  };
+  if (sunny) boat(4.87, 0.8, 0.92, coral);
+  else {
+    boat(1.57, 0.88, 0.62, gold);
+    boat(4.62, 0.71, 1.17, orange);
+  }
+  for (let y = 0.18; y < high; y += 0.138) panel(0, w, y, y + 0.009, t.slate, 0.069);
+  f.band(0, w, 0.022, 0.104, 0.087, t.tires);
+}
+
+// Stand the doors back from the jambs, keeping the full pier between
+// the two lintels. The lamps and leaders sit above the drive apron.
+export function paintedGarage(mass, bricks, decks, ring) {
+  const walls = ring.map((p, i) => face(mass, p, ring[(i + 1) % ring.length]));
+  const [end, rear, side, front] = walls;
+  const { point, length: w, band } = front;
+  const eave = 4.08, depth = 0.39, block = t.paint[0];
+  const skin = (a, b, top, base, tone, offset = 0) =>
+    brickFace(bricks, a, b, top, tone, base, { offset, rise: base, scale: 2 });
+  const shell = [...ring];
+  let edge = 0;
+  for (const [l, r, head, sunny] of [[0.61, w / 2 - 0.3, 3.15, false], [w / 2 + 0.3, w - 0.57, 3.51, true]]) {
+    const [a, b, c, d] = front.rect(l, r, 0, -depth);
+    shell.push(a, d, c, b);
+    const colour = sunny ? t.sky : t.paint[4];
+    skin(point(edge), a, eave, 0, colour, w - l);
+    skin(a, b, eave, head, colour, w - r);
+    skin(a, d, head, 0, t.windows[1]);
+    skin(c, b, head, 0, t.windows[1]);
+    band(l, r, head, eave, 0, colour, -depth);
+    band(l, r, head - 0.052, head, 0.018, t.slate, -depth);
+    for (const u of [l, r]) band(u - 0.028, u + 0.028, 0.02, head, -0.21, t.slate, -depth);
+    harbourShutter(bricks, face(mass, d, c), head, sunny);
+    band(l, r, 0, 0.023, 0.26, t.precast, -depth);
+    const x = (l + r) / 2;
+    band(x - 0.21, x + 0.21, 3.62, 3.94, 0.19, t.tires);
+    band(x - 0.175, x + 0.175, 3.65, 3.78, 0.205, t.lintel);
+    edge = r;
+  }
+  skin(point(edge), ring[0], eave, 0, t.sky);
+  mass.block(shell, { top: eave, tone: block, roof: t.roofs[1], edges: false });
+  for (const wall of [end, rear, side]) {
+    skin(wall.point(0), wall.point(wall.length), eave, 0, wall === side ? t.studioPaint[5] : block);
+    wall.band(0, wall.length, 0, 0.19, 0.048, t.roofs[1]);
+  }
+  garageReturn(bricks, side);
+  garageRoof(mass, decks, ring, walls, eave);
+  garageApron(mass, walls);
+}
+
+// Carry the colour round the short wall in a fan above the service
+// door. Keep the hinges and jamb behind the two corner rain pipes.
+function garageReturn(bricks, f) {
+  const { length: w, band, panel } = f;
+  const paint = wallPaint(bricks, f, 2);
+  const [blue, green, gold, coral] = t.studioPaint;
+  for (const [i, colour] of [blue, t.rotundaGreen, green, gold, coral].entries()) {
+    const a = i * w / 5;
+    const ray = new Shape();
+    ray.moveTo(a, 4.06);
+    ray.lineTo(a + w / 5, 4.06);
+    ray.lineTo(w * 0.38, 2.42);
+    paint(ray, colour, 1);
+  }
+  const x = w * 0.62;
+  panel(x - 0.62, x + 0.62, 0, 2.32, t.slate, 0.042);
+  panel(x - 0.52, x + 0.52, 0.059, 2.22, t.studioPaint[5], 0.061);
+  band(x - 0.65, x + 0.65, 2.32, 2.39, 0.15, t.silver);
+  band(x - 0.51, x + 0.51, 0.07, 0.24, 0.073, t.slate);
+  band(x - 0.45, x - 0.41, 0.86, 1.14, 0.131, t.silver, 0.06);
+  band(x - 0.68, x + 0.68, 0, 0.032, 0.41, t.precast);
+}
+
+function garageRoof(mass, decks, ring, walls, eave) {
+  const [end, rear, side, front] = walls;
+  const corners = walls.map((wall, i) => mitre(walls.at(i - 1), wall));
+  const course = (base, top, depth, tone) => mass.block(corners.map(c => c(depth)), {
+    holes: [corners.map(c => c(-0.19)).reverse()], base, top, tone, edges: false,
+  });
+  roofSheets(decks, ring, eave + 0.021, 3, 0.93);
+  course(eave, eave + 0.065, 0.085, t.slate);
+  course(eave + 0.065, eave + 0.19, 0.14, t.silver);
+  for (const wall of [end, side]) {
+    wall.band(0, wall.length, eave + 0.19, eave + 0.41, 0, t.paint[1], -0.18);
+    wall.band(-0.12, wall.length + 0.12, eave + 0.41, eave + 0.49, 0.048, t.slate, -0.23);
+  }
+  for (const wall of [front, rear]) {
+    for (const x of [0.18, wall.length - 0.18]) {
+      wall.band(x - 0.065, x + 0.065, 0.15, eave + 0.1, 0.143, t.paint[1], 0.025);
+      for (const y of [0.46, 2.68]) wall.band(x - 0.076, x + 0.076, y, y + 0.042, 0.159, t.slate);
+    }
+  }
+  // Pair the rear louvres with short stacks on square flashing.
+  for (const x of [3.25, 11.86]) {
+    rear.band(x - 0.72, x + 0.72, 2.61, 3.49, 0.063, t.slate);
+    rear.band(x - 0.76, x + 0.76, 3.49, 3.55, 0.18, t.silver);
+    for (let i = 0; i < 7; i++) {
+      const y = 2.69 + i * 0.115;
+      rear.panel(x - 0.66, x + 0.66, y, y + 0.048, t.roofs[2], 0.09);
+    }
+    const pipe = r => Array.from({ length: 10 }, (_, i) => {
+      const a = i * Math.PI / 5;
+      return rear.point(x + r * Math.cos(a), -1.16 - r * Math.sin(a));
+    });
+    rear.band(x - 0.37, x + 0.37, eave, eave + 0.13, -0.78, t.slate, -1.54);
+    mass.loft(pipe(0.27), pipe(0.18), eave + 0.13, eave + 0.29, t.silver);
+    mass.loft(pipe(0.18), pipe(0.18), eave + 0.29, eave + 0.65, t.paint[1]);
+    mass.loft(pipe(0.26), pipe(0.12), eave + 0.65, eave + 0.76, t.slate, { cap: true, soffit: true });
+  }
+}
+
+// The mapped drive turns directly in front of the shorter shutter.
+// Widen the apron only beyond the turn and stop its curb before the
+// tree island. The parking bays behind the garage keep their full depth.
+function garageApron(mass, [end, rear, side, front]) {
+  const left = 9.18, right = front.length + 0.46;
+  for (let i = 0; i < 3; i++) {
+    const a = left + (right - left) * i / 3, b = a + (right - left) / 3;
+    for (const [near, far] of [[0.25, 2.71], [2.74, 5.38]]) {
+      front.band(a + 0.012, b - 0.012, 0, 0.018, far, t.roofs[2], near);
+    }
+    front.band(a, b, 0, 0.016, 5.59, t.slate, 5.38);
+    for (const d of [5.42, 5.51]) front.band(a + 0.047, b - 0.047, 0.016, 0.021, d + 0.046, t.tires, d);
+  }
+  const corner = mitre(end, rear);
+  const stations = [d => end.point(-5.5, 0.56 + d), d => corner(0.56 + d),
+    d => rear.point(rear.length - 0.21, 0.56 + d)];
+  sidewalkCurb(mass, stations, 0.26);
+  mass.block([end.point(end.length, 0.56), corner(0.56), rear.point(0, 0.56), rear.point(0)],
+    { top: 0.018, tone: t.roofs[2], edges: false });
+  // Widen the paving at the pedestrian door, flush with the lot.
+  for (const f of [end, rear, side]) {
+    const n = Math.round(f.length / 1.6);
+    const width = f === side ? 1.42 : 0.56;
+    for (let i = 0; i < n; i++) {
+      f.band(i * f.length / n + 0.009, (i + 1) * f.length / n - 0.009, 0, 0.018, width, t.roofs[2]);
+    }
   }
 }
 

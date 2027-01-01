@@ -16,7 +16,9 @@ import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import { dormerCheeks, rowDormer, terraceHip, terraceStack, workshopEntry, yarmouthWall } from './Yarmouth.js';
 import { gardenTower, kilnOutline, originalStudio, studioPiers } from './GlassStudio.js';
-import { boushCanopy, boushGrace, boushStation, graceCafe, hallClerestory, hallCourt, hallOutline, studioCorner } from './WestCivic.js';
+import {
+  boushCanopy, boushGrace, boushStation, graceCafe, hallClerestory, hallCourt, hallOutline, paintedGarage, studioCorner,
+} from './WestCivic.js';
 import { studioRoof } from './StudioRoof.js';
 import { studioSpan, studioTerrace } from './StudioTerrace.js';
 import { buteFlats, deckFront, westUpper, westWall, yorkWorkshop } from './WestFront.js';
@@ -34,7 +36,7 @@ const blocks = new Map([
   [407403206, [7, 5.6, brown]], [1367399195, [7, null, precast, brown]],
   // Grace and Duke. The five-storey notched block is tagged white.
   [1180514588, [4, null, lintel, brown]],
-  [407402909, [0, 7.6, clay]], [407403304, [3, 4.8, buff]],
+  [407402909, [0, 7.6, clay]],
   [407402585, [9, 6.4, red]], [1180514589, [2, 7.2, precast, red]],
   [407402968, [13, 7.3, clay]], [407403018, [17, 7.3, red]],
   // Two matching residential wings around the
@@ -192,6 +194,10 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
   }
   if (b.id === 1273191022) {
     graceCafe(mass, bricks, glass, decks, b.ring);
+    return true;
+  }
+  if (b.id === 407403304) {
+    paintedGarage(mass, bricks, decks, b.ring);
     return true;
   }
   if (b.id === 407402750) {
