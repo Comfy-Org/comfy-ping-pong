@@ -319,7 +319,9 @@ export function staticRange(mesh, parentMatrix, rangeSize, compact = false, padd
   const blocks = runBounds(groups, compact ? COMPACT_RUNS_PER_BLOCK : RUNS_PER_BLOCK);
   const bounds = new Box3();
   for (const box of blocks.length ? blocks : groups.length ? groups : boxes) bounds.union(box);
-  const pack = compact && compactDraw(geometry, { bounds, boxes, groups, blocks, offsets }, start, end, step, indices, lod);
+  const triangles = compact && size === 1 && stride === 3 && !padding && (end - start) % 3 === 0
+    ? triangleTest(position, index, world.clone()) : null;
+  const pack = compact && compactDraw(geometry, { bounds, boxes, groups, blocks, offsets, triangles }, start, end, step, indices, lod);
 
   // A single material can draw disjoint sections of the same static index.
   // Keep small batches and meshes with custom pass hooks on the single draw.
@@ -731,9 +733,27 @@ function clipUnion(view, box, mask, leaf, _hint, shadow) {
   return (Math.max(0, a) | (Math.max(0, b) << 6)) || -1;
 }
 
+// The box of a long diagonal face can cover a whole neighbouring
+// district. For single-triangle ranges test its actual corners against
+// the remaining planes. Keep crossings even when no corner is inside.
+function triangleTest(position, index, world) {
+  const a = new Vector3(), b = new Vector3(), c = new Vector3();
+  const read = (v, i) => v.fromBufferAttribute(position, index ? index.getX(i) : i).applyMatrix4(world);
+  return (view, mask, first) => {
+    read(a, first);
+    read(b, first + 1);
+    read(c, first + 2);
+    for (let bits = mask; bits; bits &= bits - 1) {
+      const plane = view.planes[31 - Math.clz32(bits & -bits)];
+      if (plane.distanceToPoint(a) < 0 && plane.distanceToPoint(b) < 0 && plane.distanceToPoint(c) < 0) return false;
+    }
+    return true;
+  };
+}
+
 // Keep one private index and reuse its unchanged slots, including after
 // a short draw. A shared camera and light index keeps source order.
-function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundaries }, start, end, step, indices, lod) {
+function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundaries, triangles }, start, end, step, indices, lod) {
   const { index, attributes: { position }, drawRange: { count } } = geometry;
   const ArrayType = position.count > 65535 ? Uint32Array : Uint16Array;
   const tiers = lod && rangeTiers(geometry, boxes, ArrayType, lod);
@@ -782,6 +802,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
     const y = tiers && lod.includeHeight && Number.isFinite(camera.y) ? camera.y : null;
     const clip = shadow ? clipUnion : clipperFor(view);
     const planes = shadow ? UNION_PLANES : ALL_PLANES;
+    const refine = !shadow && clip !== clipMask && triangles;
     // A clipped run can end on a different edge than its neighboring
     // blocks. Keep each level's plane hint local to this traversal.
     let blockHint = 0, runHint = 0, rangeHint = 0;
@@ -832,6 +853,7 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
             rangeHint = -hit;
             continue;
           }
+          if (refine && !refine(view, mask, start + i * step)) continue;
         }
         const length = boundaries ? boundaries[i + 1] - boundaries[i] : i === tail ? tailLength : step;
         const skipped = i - slot;

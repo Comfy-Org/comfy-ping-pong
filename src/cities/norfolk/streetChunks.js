@@ -264,7 +264,7 @@ export function streetChunks(street, shadows, benches, mass) {
   const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, { radius, cap, rangeLOD, pack, areas }) => ({
     id, load, bounds: { minY: y, maxY: y, ...bounds },
     cameraOnly: true, rangeLOD, cullRanges: 'compact',
-    rangeSize: meshTriangleRanges(radius, cap),
+    rangeSize: cap === 1 ? 1 : meshTriangleRanges(radius, cap),
     build: (module, flat) => {
       if (areas && !flat) {
         flat = new Flat();
@@ -666,20 +666,22 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'waterfront-ground', load: loadRoads,
       bounds: { minX: -2742, maxX: 1941, minZ: -218, maxZ: 2924, minY: STREET, maxY: STREET },
-      cameraOnly: true, cullRanges: 'compact', rangeLOD,
-      rangeSize: meshTriangleRanges(6, 64),
+      // Neighbouring triangles in a shoreline fan can share their first
+      // corner while reaching different piers. Clip them independently
+      // and share exact corners once, across the whole paint layer.
+      cameraOnly: true, cullRanges: 'compact', rangeSize: 1,
       build: (_, layers) => {
         const group = new Group();
         for (const [flat, material, name, tile] of layers) {
-          if (!flat.empty) group.add(groundMesh(street, flat, material, name, tile));
+          if (!flat.empty) group.add(packSurface(groundMesh(street, flat, material, name, tile)));
         }
         return { group };
       },
     },
-    // Pack the flat ribbons once. Keep the scored garden walks on the
-    // downtown slab tiers so the individual bevels keep their normals.
+    // Clip the broad approach roads by face too. Keep the scored
+    // garden walks and boarding pier on the closer slab tiers.
     roadLayer('waterfront-drives', 'Waterfront drives', asphalt, 1,
-      { minX: -570, maxX: 41, minZ: 788, maxZ: 1047 }, paintRanges),
+      { minX: -570, maxX: 41, minZ: 788, maxZ: 1047 }, { cap: 1, pack: true }),
     roadLayer('river-walk', 'River walk', granbyPavers, 1.92,
       { minX: -454, maxX: 148, minZ: 785, maxZ: 1085 }, paintRanges),
     roadLayer('garden-walks', 'Town Point garden walks', avenuePaving, 1,
@@ -688,7 +690,7 @@ export function streetChunks(street, shadows, benches, mass) {
     roadLayer('quay-decks', 'Quays and piers', sidewalk, 3.6,
       { minX: -661, maxX: 406, minZ: 654, maxZ: 1146 }, paintRanges),
     roadLayer('boarding-pier', 'Boarding pier', greenFlags, 3.6,
-      { minX: -431, maxX: -409, minZ: 764, maxZ: 791 }, crossingRanges),
+      { minX: -431, maxX: -409, minZ: 764, maxZ: 791 }, brickRanges),
     // The seating pads join the shared massing before the festival stage.
     {
       id: 'town-point-furniture',
