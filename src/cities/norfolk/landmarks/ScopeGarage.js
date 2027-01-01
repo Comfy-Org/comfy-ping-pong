@@ -15,26 +15,28 @@ const run = 27, fall = 1.38, flare = 1.55, back = -15;
 const left = 2, right = 10.8, mid = (left + right) / 2;
 const joints = [0, left, (left + mid) / 2, mid, (mid + right) / 2, right, (right + length) / 2, length];
 const low = left - flare, high = right + flare;
-// The drive bends north towards the boulevard. Shear the whole ramp,
-// including the feathered shoulders, before meeting the level court.
-const shift = 3.4;
-const at = (t, d) => point(t - shift * Math.max(0, d) / run, d);
 export const garageMouth = [point(low), point(high)];
 
 // Roll through the first and last pour of the arena drive. The same
 // straight chords set the slab, flared curbs and ground under the walker.
 const transition = 4.5;
-const cuts = [0, 1.5, 3, 4.5, 9, 13.5, 18, 22.5, 24, 25.5, run];
+const cuts = [0, 1.5, 3, 4.5, 6.75, 9, 11.25, 13.5, 15.75, 18, 20.25, 22.5, 24, 25.5, run];
 const rise = d => d * d / (2 * transition * (run - transition));
 const levels = cuts.map(d => d < transition ? rise(d) :
   d > run - transition ? 1 - rise(run - d) : (d - transition / 2) / (run - transition));
-function progress(d) {
+// Ease out of the straight portal into the northward bend. Keep both
+// surveyed ends and use the last chord for the tangent into the court.
+// Interpolate the same cuts for the wheel paths, shoulders and walker.
+const offsets = cuts.map(d => 3.4 * (d / run) * (.68 + .32 * d / run));
+const tangentAtCrest = (offsets.at(-1) - offsets.at(-2)) / (run - cuts.at(-2));
+function progress(d, values = levels) {
   if (d <= 0) return 0;
-  if (d >= run) return 1;
+  if (d >= run) return values.at(-1);
   const i = cuts.findIndex(end => end >= d);
   const t = (d - cuts[i - 1]) / (cuts[i] - cuts[i - 1]);
-  return THREE.MathUtils.lerp(levels[i - 1], levels[i], t);
+  return THREE.MathUtils.lerp(values[i - 1], values[i], t);
 }
+const at = (t, d) => point(t - progress(d, offsets) - Math.max(0, d - run) * tangentAtCrest, d);
 
 // The flat coping returns into a recessed joint over a battered
 // retaining wall. Its splayed foot meets a dished gutter. All dimensions
@@ -43,19 +45,18 @@ function progress(d) {
 const shoulder = [
   // A projecting cap shelters a recessed vertical reveal. Splay the
   // wall out into a low curb with a distinct, nearly level shelf.
-  [0, 0, .82], [.255, .004, .98], [.286, .035, .77], [.294, .119, .33],
-  [.32, .133, .42], [.342, .173, .72], [.422, .665, .64],
-  [.514, .764, .8], [.594, .81, .95], [.756, .817, .69],
-  [.782, .842, .54], [.797, .946, .38], [.834, .978, .18],
-  [.885, .995, .34], [.931, 1, .62], [1, 1],
+  [0, 0, .84], [.225, .006, 1], [.25, .032, .76], [.255, .115, .34],
+  [.278, .132, .42], [.299, .176, .75], [.394, .697, .67],
+  [.458, .826, .76], [.508, .863, .98], [.708, .871, .85],
+  [.737, .892, .57], [.751, .973, .38], [.78, .996, .21],
+  [.822, 1, .38], [.944, .993, .63], [1, 1],
 ];
 
 export function garageDrop(x, z, underDeck = false) {
   const d = (x - a[0]) * uz - (z - a[1]) * ux;
   // Points on the skewed portal can project a fraction below zero.
   if (d < (underDeck ? back - 0.01 : -1e-7) || d >= run) return 0;
-  const grade = Math.max(0, d) / run;
-  const t = (x - a[0]) * ux + (z - a[1]) * uz + shift * grade;
+  const t = (x - a[0]) * ux + (z - a[1]) * uz + progress(d, offsets);
   const remaining = 1 - progress(d);
   const u = Math.min(t - low, high - t) / (flare * remaining);
   if (u <= 0) return 0;
@@ -148,7 +149,7 @@ class Ramp extends Flat {
     for (let i = 0; i < position.count; i++) {
       const x = position.getX(i) - a[0], z = position.getZ(i) - a[1];
       const d = x * uz - z * ux, t = x * ux + z * uz;
-      const shear = shift * Math.max(0, Math.min(1, d / run));
+      const shear = progress(d, offsets);
       // The transverse pours widen with the ramp. Keep their centre
       // seam under the paint and their outer joints at the folds.
       const half = (right - left) / 2 + flare * progress(d);
@@ -198,7 +199,7 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     const half = Math.hypot(u - x, v - z);
     const offset = d => row(side * d / half);
     const spread = THREE.MathUtils.smoothstep(half, (right - left) / 2, (high - low) / 2);
-    const channel = .31 + .37 * spread;
+    const channel = .29 + .19 * spread;
     const width = THREE.MathUtils.smoothstep(half, 2.85, 4.4);
     const scale = THREE.MathUtils.lerp(.24, 1, width);
     const lane = half - (channel + .27) * scale;

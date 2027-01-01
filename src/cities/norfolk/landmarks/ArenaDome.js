@@ -37,14 +37,18 @@ function coatingAt(angle, distance, radius) {
   const fall = distance / 8.4 + sample(0, id);
   const lift = Math.floor(fall);
   const field = lerp(sample(lift, id), sample(lift + 1, id), smoothstep(fall - lift, .32, 1));
-  const course = distance / 1.84 + .12 * Math.cos(3 * angle);
+  const course = distance / 2.6 + .32 * Math.cos(3 * angle) + .14 * Math.sin(11 * angle);
   const row = Math.floor(course);
   const pass = lerp(sweepTone(row, id), sweepTone(row + 1, id), smoothstep(course - row, .66, 1));
   const lap = Math.min(fraction, 1 - fraction) * radius * Math.PI / 12;
   const seam = (1 - smoothstep(lap, 0, 0.25)) * (0.09 + 0.048 * Math.sin(distance * .52 + angle * 5));
-  const fieldTone = .095 * (field - .5) + .116 * (pass - .5);
-  const skirt = 1 - smoothstep(distance, .85, 3.8);
-  return 1.19 + (fieldTone + seam) * smoothstep(radius, 7, 19) + .12 * skirt;
+  // The pale perimeter coating carries over the spring line. Vary
+  // its reach along the fall, leaving the crown a continuous buff.
+  // https://commons.wikimedia.org/wiki/File:Norfolk_Scope2.JPG
+  const apron = 4.6 + .52 * Math.cos(angle * 5) + .21 * Math.sin(angle * 13);
+  const skirt = 1 - smoothstep(distance, apron - 1.55, apron + .54);
+  const fieldTone = .14 * (field - .5) + .075 * (pass - .5);
+  return 1.02 + (fieldTone + seam) * smoothstep(radius, 7, 19) + .38 * skirt;
 }
 
 // Keep the crown spherical on both roofs. Below the join, follow the
@@ -66,14 +70,15 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     }
   }
   if (opening) {
-    // In the pool elevation the roof flares over the width of the
-    // ring beam. Carry the spherical crown farther down the shoulder
-    // and share a tangent where the steeper fall turns out to the lip.
-    const toe = new THREE.Vector2(bed.x - 3.65, bed.y + 1.42);
-    const shoulder = run => new THREE.Vector2(toe.x - run, toe.y + run * .69);
-    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x - 1.16, bed.y + .12),
-      shoulder(-1.18), toe), 14);
-    arc(new THREE.CubicBezierCurve(toe, shoulder(8.2), tangent(9.4), seam), 54);
+    // Project the clear span out onto the ring beam. The long shoulder
+    // is convex up to the outer bank, then rolls almost level into the
+    // collector. Keep the spherical crown and match both end tangents.
+    const toe = new THREE.Vector2(bed.x - 2.38, bed.y + .94);
+    const run = toe.x - x;
+    const shoulder = offset => new THREE.Vector2(toe.x - offset, toe.y + offset * .64);
+    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x - .78, bed.y + .06),
+      shoulder(-.92), toe), 12);
+    arc(new THREE.CubicBezierCurve(toe, shoulder(run * .29), tangent(run * .39), seam), 56);
   } else {
     // Roll the hood down onto a short vertical edge over the louvres.
     arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x, bed.y + .21),
@@ -127,7 +132,10 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     }
     const finish = opening ? coatingAt(angle, d, r) : 1.08;
     const light = contact * finish;
-    tint.setXYZ(i, light * 1.035, light * 1.018, light * 1.035);
+    // Cool the reflected light at the lip, keeping the upper roof
+    // warmer than the exposed cement on the ring below it.
+    const buff = opening ? smoothstep(d, 2, 7) : 0;
+    tint.setXYZ(i, light * 1.035, light * (1.07 - .035 * buff), light * (1.19 - .24 * buff));
     // Unfold the surface along its meridians onto a disc. A metre
     // along the arc always covers the same number of texels, even
     // across the last meridian. Use an unused corner for the hood.

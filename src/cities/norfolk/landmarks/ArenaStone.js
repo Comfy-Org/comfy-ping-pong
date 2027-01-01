@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { casting } from './parts.js';
 
 // Half the width of the fan where it bears on the ring beam.
-const headWidth = 1.98;
+const headWidth = 1.73;
 // Seat both edges of the tangential head inside the continuous ring.
-const headDepth = 0.63;
+const headDepth = 0.56;
 function blade(side, radius, bearing, slope) {
   const { root, tip, inner, outer, bottom, top, halfWidth } = bearing;
   const vertices = [], uv = [], colors = [], triangles = [];
@@ -70,7 +70,11 @@ function blade(side, radius, bearing, slope) {
       const light = value * exposure[i];
       const blue = light * (0.99 + 0.2 * (1 - exposure[i]));
       const inner = i === 4 ? 0.81 : 1;
-      colors.push(light, light, blue, light * inner, light * inner, blue * inner);
+      // The exposed face is pale cement. Keep the warm formwork
+      // visible on the returns that turn away from the sky.
+      const face = i === 4 ? 1 : .35;
+      const green = light * (1 + face * .067), cool = blue * (1 + face * .17);
+      colors.push(light, green, cool, light * inner, green * inner, cool * inner);
       if (!row) continue;
       // The inner chamfers vanish at the common pin.
       const taper = row === 1 && (i === 5 || i === 7);
@@ -114,9 +118,11 @@ function shoe(pin) {
   // short wings back to the vertical heel on the gallery side.
   const toe = level(0.32, 1);
   const along = (i, t) => toe[i].map((v, k) => THREE.MathUtils.lerp(v, neck[i][k], t));
-  const knee = mirror([[0.52, 1.03, -3.13], [0.85, 1.07, -2.94],
-    [0.96, 1.13, -2.48], [0.94, 1.17, -1.21], [0.68, 1.21, -1.07],
-    along(5, 0.39), along(6, 0.39)]);
+  // Carry the straight ramp all the way from the plaza toe to the
+  // inclined pin, folding the two wings back under its rear corners.
+  const knee = mirror([along(0, .41), [.82, 1.18, -2.97],
+    [.92, 1.29, -2.59], [.84, 1.42, -1.54], [.69, 1.46, -1.32],
+    along(5, .42), along(6, .42)]);
   const courses = [[level(0, 0.975), 0.27], [level(0.055, 1), 0.54],
     [toe, 0.79], [toe, 1.04], [knee, 1.02], [neck, 0.78]];
   for (let i = 0; i < pad.length; i++) {
@@ -150,7 +156,10 @@ function shoe(pin) {
 export function buttress(radius, seat, soffit, step) {
   // The pin sits above the splayed knee. Offset the upper plate
   // along the joint normal, keeping the toe on its original pad.
-  const heel = [2.12, 1.02, 1.46, 0, -2.03, 0.91, 0.055];
+  // In the plaza elevation the two blades separate about a quarter
+  // of the way up to the beam. Keep the taller joint over the same
+  // pad, slightly further inboard on the rake.
+  const heel = [2.62, 1.13, 1.42, 0, -2.32, 0.86, 0.055];
   const neck = heel.slice();
   const rise = 0.036;
   neck[0] += rise;
@@ -162,7 +171,7 @@ export function buttress(radius, seat, soffit, step) {
   // Share the pin and head dimensions with the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit + 0.04, inner: seat, outer: radius + neck[4],
     root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4),
-    halfWidth: headWidth, bevel: neck[6], waist: 0.49, step };
+    halfWidth: headWidth, bevel: neck[6], waist: 0.22, step };
   // The rakes run straight into the beam, without separate capitals.
   // Sink their open end cuts into the horizontal bed of the beam.
   for (const side of [-1, 1]) stone.push(blade(side, radius, bearing, neck[5]));
@@ -185,11 +194,11 @@ export function rimPanel(radius, beam, lip, soffit, rim, support) {
   // beneath the existing roof gutter.
   const outline = [[0, .04], [seat - 1.68, .04], [seat - 1.56, -.285],
     [seat + .065, -.285], [seat + .13, -.22], [seat + .13, .275],
-    [seat + .20, .32], [seat + .29, .32], [seat + .34, .26],
-    [edge - .51, .26], [edge - .47, .31], [edge - .47, .36],
-    [edge - .39, .36], [edge - .35, .26], [edge - .255, .26],
-    [edge - .205, .31], [edge - .035, h - .17], [edge, h - .10],
-    [edge - .29, h - .10], [edge - .63, h - .56],
+    [seat + .21, .36], [seat + .32, .36], [seat + .38, .29],
+    [edge - .92, .39], [edge - .87, .45], [edge - .87, .50],
+    [edge - .79, .50], [edge - .74, .42], [edge - .65, .44],
+    [edge - .57, .51], [edge - .16, h - .23], [edge, h - .10],
+    [edge - .29, h - .10], [edge - .76, h - .56],
     [seat - .13, h - .59], [0, .67]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (lip - 0.3) * support.step / 2 - 0.025;
@@ -213,7 +222,7 @@ export function rimPanel(radius, beam, lip, soffit, rim, support) {
     const rise = THREE.MathUtils.smoothstep(y, 0.1, h - 0.18);
     // Keep the underside cool and the drip in shadow all the way
     // around the drum. The exposed fascia takes the afternoon light.
-    const drip = r > lip - .51 && r < lip - .35 && y < .4;
+    const drip = r > lip - .93 && r < lip - .74 && y < .51;
     const bearing = r < beam + .14 && y < .33;
     const light = Math.abs(along) > .9 ? .42
       : bearing ? (radial > .9 ? .96 : .54) - .24 * contact
