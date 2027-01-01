@@ -1,11 +1,12 @@
 import { FRONTAGE as t } from '../materials.js';
-import { kindredElevation } from './Kindred.js';
+import { courtSiding, laps } from './WoodCorner.js';
 import { balcony, brickFace, face, lights } from './StreetFront.js';
 
 // Origin Circle project photographs, especially the view across the
 // play court. Pairs of porches share a white pier and a deep fascia.
 // The brick wings stand forward of the pale siding at the clipped ends.
 const soffit = 3.12;
+const storeys = [3.73, 7.06, 10.39];
 const buff = t.masonry[3], red = t.masonry[0];
 
 function arcade({ mass, brick }, glass, f, cuts, tone, drive = -1) {
@@ -27,7 +28,13 @@ function arcade({ mass, brick }, glass, f, cuts, tone, drive = -1) {
       brickFace(brick, point(a, -0.08), point(b, -0.08), 0.74, tone, 0, { offset: a });
       band(a, b, 0.74, 0.82, -0.04, t.precast, -0.45);
     }
-    lights(glass, back, a + 0.38, b - 0.38, 0.58, 2.51, 4, t.tires, i);
+    // Return the two frames against the column instead of glazing
+    // straight through it. Keep the sills behind the parking aisle.
+    for (const [l, r] of [[a + 0.38, mid - 0.16], [mid + 0.16, b - 0.38]]) {
+      lights(glass, back, l, r, 0.58, 2.51, 2, t.tires, i);
+      back.band(l, r, 1.94, 2.01, 0.12, t.tires);
+      back.band(l, r, 0.49, 0.58, 0.18, t.precast);
+    }
     band(mid - 0.16, mid + 0.16, 0, 2.95, -depth + 0.49, t.cornice, -depth);
     band(a, b, 2.67, 2.95, -1.06, t.cornice, -1.36);
     band(mid - 0.76, mid + 0.76, 2.61, 2.67, -1.09, t.lintel, -1.33);
@@ -47,73 +54,115 @@ function arcade({ mass, brick }, glass, f, cuts, tone, drive = -1) {
   return [point(left), point(left, -depth), point(right, -depth), point(right)];
 }
 
-function upperBays({ mass, brick }, glass, f, count, pair, tone) {
+// Keep the upper brickwork on its original projection. At garden
+// level cut the backs of the openings into the footprint instead,
+// so the reveals take no space from the path in front of the wall.
+function brickWindows({ mass, brick }, glass, f, pitch, start, end, tone, cuts) {
+  const { point, band, length } = f;
+  const depth = cuts ? 0 : 0.69, inset = depth - 0.29;
+  const base = cuts ? 0 : 3.71, top = cuts ? soffit : 14.1;
+  const back = face(mass, point(0, inset), point(length, inset));
+  const wall = (l, r, low, high, pier = false) => {
+    // The ground shell already fills the spaces between the cuts.
+    if (!cuts || !pier) band(l, r, low, high, depth, tone, cuts ? inset : 0);
+    brickFace(brick, point(l, depth), point(r, depth), high, tone, low, { offset: length - r, rise: low });
+  };
+  const levels = cuts ? [0] : storeys;
+  let startPier = start * pitch;
+  for (let j = start; j < end; j++) {
+    const x = (j + 0.5) * pitch, l = x - 1.04, r = x + 1.04;
+    if (cuts) cuts.push(point(l), back.point(l), back.point(r), point(r));
+    wall(startPier, l, base, top, true);
+    startPier = r;
+    let low = base;
+    for (const [floor, y] of levels.entries()) {
+      const sill = y + (cuts ? 0.75 : 0.7), head = y + (cuts ? 2.76 : 2.7);
+      wall(l, r, low, sill);
+      for (const [a, b] of [[point(l, depth), back.point(l)], [back.point(r), point(r, depth)]]) {
+        brickFace(brick, a, b, head, tone, sill, { rise: sill });
+      }
+      lights(glass, back, l, r, sill, head, 2, t.tires, floor + j);
+      back.panel(l, r, head - 0.79, head - 0.71, t.tires, 0.09);
+      back.panel(x - 0.037, x + 0.037, sill, head, t.tires, 0.115);
+      band(l - 0.08, r + 0.08, sill - 0.09, sill, cuts ? 0.08 : depth + 0.108, t.cornice, inset);
+      band(l, r, head, head + 0.063, depth + 0.026, t.slate, inset);
+      low = head;
+    }
+    wall(l, r, low, top);
+  }
+  wall(startPier, end * pitch, base, top, true);
+}
+
+// Use the lap spacing of the Wood Street return. The doors slide
+// towards the shared pier, with a fixed light under the transom.
+function porch(glass, f, a, b, side, seed) {
+  const { band } = f;
+  const x = (a + b) / 2, hinge = x + side * 0.37;
+  const l = hinge - 0.98, r = hinge + 0.98;
+  band(a, b, 3.71, 13.72, 0.04, t.paint[0]);
+  for (const [floor, y] of storeys.entries()) {
+    const head = y + 2.72;
+    for (const [u, v] of [[a, l], [r, b]]) laps(f, u, v, y, y, y + 3.33, 0.04);
+    laps(f, l, r, y, head, y + 3.33, 0.04);
+    lights(glass, f, l, r, y + 0.08, head, 2, t.tires, floor + seed);
+    for (const u of [l, hinge, r]) f.panel(u - 0.033, u + 0.033, y + 0.08, head, t.tires, 0.123);
+    f.panel(l, r, head - 0.58, head - 0.51, t.tires, 0.112);
+    band(l - 0.07, r + 0.07, head, head + 0.075, 0.18, t.silver);
+    balcony(f, x, b - a - 0.28, y, 1.22);
+    band(a, b, y - 0.19, y, 1.35, t.slate, 1.27);
+    band(a, b, y - 0.22, y - 0.19, 1.32, t.lintel);
+  }
+}
+
+function upperBays(shops, glass, f, count, pair, tone) {
   const { length, point, band } = f;
   const pitch = length / count;
   const l = pair * pitch, r = l + 2 * pitch, middle = l + pitch;
-  // The two decks sit behind the brick reveals. Keep the division
-  // between them below the continuous white soffit.
   band(0, length, soffit, 3.71, 0.86, tone);
-  brickFace(brick, point(0, 0.86), point(length, 0.86), 3.71, tone, soffit);
+  brickFace(shops.brick, point(0, 0.86), point(length, 0.86), 3.71, tone, soffit, { rise: soffit });
   band(0, length, 3.63, 3.72, 0.91, t.precast);
-  for (const [a, b] of [[0, l], [r, length]]) {
-    band(a, b, 3.71, 14.38, 0.69, tone);
-    brickFace(brick, point(a, 0.69), point(b, 0.69), 14.38, tone, 3.71, { offset: a, rise: 3.71 });
+  brickWindows(shops, glass, f, pitch, 0, pair, tone);
+  brickWindows(shops, glass, f, pitch, pair + 2, count, tone);
+  porch(glass, f, l, middle, 1, pair);
+  porch(glass, f, middle, r, -1, pair + 1);
+  for (const x of [l, middle, r]) {
+    band(x - 0.083, x + 0.083, 3.71, 13.72, 1.24, t.lintel);
+    band(x - 0.13, x + 0.13, 3.55, 13.72, 1.38, t.precast, 1.22);
   }
-  for (const x of [l, middle, r]) band(x - 0.083, x + 0.083, 3.71, 14.16, 1.24, t.lintel);
-  const high = face(mass, point(0, 0.69), point(length, 0.69));
-  for (let j = 0; j < count; j++) {
-    const x = pitch * (j + 0.5);
-    const porch = j === pair || j === pair + 1;
-    for (const [floor, y] of [3.73, 7.06, 10.39].entries()) {
-      if (porch) {
-        const hinge = x + (j === pair ? 0.37 : -0.37);
-        band(x - pitch / 2, x + pitch / 2, y, y + 3.33, 0.04, t.paint[0]);
-        lights(glass, f, hinge - 0.98, hinge + 0.98, y + 0.08, y + 2.72, 2, t.tires, j + floor);
-        band(hinge - 0.033, hinge + 0.033, y + 0.08, y + 2.72, 0.11, t.tires);
-        balcony(f, x, pitch - 0.28, y, 1.22);
-        band(x - pitch / 2, x + pitch / 2, y - 0.19, y, 1.35, t.slate, 1.27);
-      } else {
-        lights(glass, high, x - 1.04, x + 1.04, y + 0.7, y + 2.7, 2, t.tires, floor + j);
-        high.panel(x - 1.04, x + 1.04, y + 1.91, y + 1.99, t.tires, 0.085);
-        high.band(x - 1.12, x + 1.12, y + 0.61, y + 0.7, 0.108, t.cornice);
-      }
-    }
-  }
-  band(l, r, 13.72, 14.16, 1.43, t.lintel);
+
+  // Step the paired porch roof above the brick wings. Fold its metal
+  // coping over the back of the upstand, leaving the roof deck clear.
   band(0, length, 13.87, 14.38, 0, t.paint[0], -0.46);
-  band(0, length, 14.1, 14.18, 1.46, t.lintel);
-  band(0, length, 14.18, 14.53, 1.46, t.slate, -0.48);
-  band(0, length, 14.53, 14.62, 1.49, t.paint[0], -0.52);
+  for (const [a, b] of [[0, l], [r, length]]) {
+    band(a, b, 14.1, 14.18, 1.08, t.lintel);
+    band(a, b, 14.18, 14.53, 1.1, t.slate, -0.48);
+    band(a, b, 14.53, 14.62, 1.14, t.paint[0], -0.52);
+  }
+  band(l - 0.13, r + 0.13, 13.72, 14.17, 1.62, t.lintel);
+  band(l - 0.13, r + 0.13, 14.17, 14.92, 1.67, t.slate, -0.61);
+  band(l - 0.18, r + 0.18, 14.92, 15.04, 1.72, t.paint[0], -0.68);
 }
 
 export function originCourt(shops, glass, outer, court) {
-  const { mass, brick } = shops;
+  const { mass } = shops;
   // The west wall has a survey point at the axis of the driveway.
   // Span it with one clear opening, with piers either side of the turn.
   const west = face(mass, court[4], court[6]);
   const south = face(mass, court[7], court[8]);
   const east = face(mass, court[9], court[0]);
   const north = face(mass, court[1], court[2]);
+  const garden = [];
+  brickWindows(shops, glass, north, north.length / 8, 0, 8, red, garden);
+  const siding = i => courtSiding(shops, glass, face(mass, court[i], court[i + 1]), soffit);
   const ground = [
-    ...court.slice(0, 5), ...arcade(shops, glass, west, [1.85, 10.8, 19.1, 27.2], buff, 0),
-    court[6], court[7], ...arcade(shops, glass, south, [1.56, 8.67, 15.78, 22.89], buff),
-    court[8], court[9], ...arcade(shops, glass, east, [1.7, 9.36, 17.03, 24.69], red),
+    court[0], ...siding(0), court[1], ...garden, court[2], ...siding(2), court[3], ...siding(3),
+    court[4], ...arcade(shops, glass, west, [1.85, 10.8, 19.1, 27.2], buff, 0),
+    court[6], ...siding(6), court[7], ...arcade(shops, glass, south, [1.56, 8.67, 15.78, 22.89], buff),
+    court[8], ...siding(8), court[9], ...arcade(shops, glass, east, [1.7, 9.36, 17.03, 24.69], red),
   ];
   mass.block(outer, { holes: [ground], top: soffit, tone: t.slate, edges: false });
   mass.block(outer, { holes: [court], base: soffit, top: 13.9, tone: t.slate,
     roof: t.roofs[1], soffit: true, edges: false });
-  for (const i of [0, 2, 3, 6, 8]) {
-    const n = Math.round(face(mass, court[i], court[i + 1]).length / 4.4);
-    kindredElevation(shops, glass, court[i], court[i + 1], false, [[0, 'panel', n]]);
-  }
-  // The garden side has windows all the way down to the grass.
-  brickFace(brick, north.point(0), north.point(north.length), soffit, red);
-  for (let i = 0; i < 8; i++) {
-    const x = north.length * (i + 0.5) / 8;
-    lights(glass, north, x - 1.04, x + 1.04, 0.75, 2.76, 2, t.tires, i);
-    north.panel(x - 1.04, x + 1.04, 1.97, 2.05, t.tires, 0.085);
-  }
   upperBays(shops, glass, north, 8, 4, red);
   upperBays(shops, glass, west, 7, 2, buff);
   upperBays(shops, glass, south, 6, 2, buff);
