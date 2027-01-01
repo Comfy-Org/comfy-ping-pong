@@ -5,7 +5,7 @@ import { edgeFrame } from './landmarks/Frontage.js';
 import { face } from './landmarks/StreetFront.js';
 import { marketPortal } from './landmarks/MarketPortal.js';
 import { marketGate } from './landmarks/MacArthur.js';
-import { marketPorch, shopAprons, shopParapet } from './landmarks/MarketShops.js';
+import { marketPorch, shopAprons, shopLandings, shopParapet } from './landmarks/MarketShops.js';
 import { marketDetails, marketFork } from './props/MarketCourt.js';
 import { eastGutter, sillStones } from './props/EastCorners.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
@@ -540,18 +540,7 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   const shopWalk = [[257.16, 375.08], [257.72, 387.55]];
   walk(landings, [[centreX, walkStart], [centreX, 365.92], ...shopWalk,
     [266.24, 393.26], [266.24, 394.8]], width);
-  // The shop wall is skew to the walk. Cut the first course parallel
-  // to each threshold and finish square at the existing trench drains.
-  const [a, b] = gate.shops;
-  const slopeX = (b[0] - a[0]) / (b[1] - a[1]);
-  const wallX = z => a[0] + slopeX * (z - a[1]);
-  for (const z of shopAprons) {
-    const length = shopEdge - wallX(z);
-    landings.push({ length, width: 3.16, at(t, d) {
-      const x = wallX(z - d);
-      return [x + (shopEdge - x) * t / length, z - d];
-    } });
-  }
+  shopLandings(mass, face(mass, ...gate.shops), landings, shopEdge, garden);
   // Narrow the south end of the promenade into the two files beside
   // the garage. Share the skew end cut with the first bay of that walk.
   const deck = edgeFrame([264.15, 428.63], [264.19, 435.1]);

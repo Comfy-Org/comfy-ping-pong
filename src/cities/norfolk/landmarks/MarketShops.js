@@ -8,22 +8,46 @@ const { bronze, cornice, lintel, patina, precast, recess, silver, slate, tires }
 // into the forecourt. Set the doors and trench grates out together.
 export const shopAprons = [342.1, 349.3, 357.56, 364.19];
 
-function display(mass, panes, f, l, r, seed) {
-  const { band, point, rect } = f;
-  const count = Math.max(1, Math.round((r - l) / 1.36));
-  const screen = face(mass, point(l, 0.099), point(r, 0.099));
-  lights(panes, screen, 0, r - l, 0.44, 3.2, count, tires, seed);
-  lights(panes, screen, 0, r - l, 3.2, 3.72, count, slate, seed);
-  band(l, r, 0, 0.44, 0.2, cornice);
-  band(l, r, 0, 0.088, 0.216, recess);
-  for (let j = 0; j < count; j++) {
-    const a = l + j * (r - l) / count, b = l + (j + 1) * (r - l) / count;
-    mass.loft(rect(a + 0.01, b - 0.01, 0.259, 0), rect(a + 0.01, b - 0.01, 0.226, 0),
-      0.413, 0.481, precast, { cap: true, soffit: true });
-    if (j) band(a - 0.031, a + 0.031, 0.48, 3.72, 0.206, slate, 0.123);
+// The display fronts sit just inside the mapped wall, with an angled
+// pane returning to each door. Shorten the splay where a walk lands
+// close to a pier. Keep the plinth, sill and transom on the same mitre.
+function display(mass, panes, f, pier, jamb, seed) {
+  const side = Math.sign(jamb - pier);
+  const run = Math.min(0.57, Math.abs(jamb - pier) * 0.57);
+  const corner = jamb - side * run;
+  const front = 0.518, back = 0.082;
+  const breaks = [[pier, front], [corner, front], [jamb, back]];
+  if (side < 0) breaks.reverse();
+  const outline = d => {
+    const edge = breaks.map(([x, y]) => f.point(x, y + d));
+    return [...edge, f.point(breaks[2][0]), f.point(breaks[0][0])];
+  };
+  // Back the glass with a solid dark case, including at the mitre.
+  mass.block(outline(0), { top: 3.72, tone: tires, edges: false });
+  mass.block(outline(0.091), { top: 0.416, tone: cornice, edges: false });
+  mass.block(outline(0.106), { top: 0.088, tone: recess, edges: false });
+  for (let i = 0; i < 2; i++) {
+    const a = breaks[i], b = breaks[i + 1];
+    const wall = face(mass, f.point(...a), f.point(...b));
+    const { band, length: w } = wall;
+    const count = Math.max(1, Math.round(w / 1.36));
+    lights(panes, wall, 0, w, 0.44, 3.2, count, tires, seed + i);
+    lights(panes, wall, 0, w, 3.2, 3.72, count, slate, seed + i);
+    for (let j = 1; j < count; j++) {
+      const x = w * j / count;
+      band(x - 0.031, x + 0.031, 0.48, 3.72, 0.109, slate, 0.034);
+    }
+    band(0, w, 3.164, 3.251, 0.116, silver, 0.03);
+    band(0, w, 0.481, 0.529, 0.108, tires, 0.03);
   }
-  band(l, r, 3.164, 3.251, 0.224, silver, 0.121);
-  band(l, r, 0.481, 0.529, 0.203, tires, 0.124);
+  f.band(corner - 0.057, corner + 0.057, 0.48, 3.72, front + 0.116, slate, front - 0.062);
+  // A single sloping stone turns the corner. Keep its arris parallel
+  // to the glass instead of extending a square lip into the doorway.
+  for (let i = 0; i < 2; i++) {
+    const [x, y] = breaks[i], [u, v] = breaks[i + 1];
+    const slab = d => [f.point(x, y + d), f.point(u, v + d), f.point(u, v), f.point(x, y)];
+    mass.loft(slab(0.158), slab(0.128), 0.416, 0.481, precast, { cap: true, soffit: true });
+  }
 }
 
 // Paired leaves sit behind the display glass. Fold the dark frame
@@ -60,12 +84,12 @@ function shopDoors(mass, panes, f, mid, seed) {
 // The three shared piers carry half-round lanterns between the hoods.
 // Turn the copper caps over the lens and seat the cage on a bronze plate.
 function pierLantern(mass, { point, band }, x) {
-  const back = 0.382;
+  const back = 0.752;
   const shell = r => Array.from({ length: 13 }, (_, i) => {
     const a = i * Math.PI / 12;
     return point(x - r * Math.cos(a), back + r * Math.sin(a));
   });
-  band(x - 0.188, x + 0.188, 2.17, 3.19, back, bronze, 0.314);
+  band(x - 0.188, x + 0.188, 2.17, 3.19, back, bronze, 0.684);
   const rim = shell(0.171), lens = shell(0.135), neck = shell(0.083);
   mass.loft(neck, rim, 2.21, 2.32, patina, { soffit: true });
   mass.loft(rim, rim, 2.32, 2.363, bronze, { cap: true });
@@ -86,23 +110,24 @@ function pierLantern(mass, { point, band }, x) {
 function shopPier(mass, f, a, b, lamp) {
   const { band, point, rect } = f;
   const base = d => rect(a, b, d, 0.28);
-  band(a, b, 0, 0.115, 0.353, slate, 0.32);
-  mass.loft(base(0.362), base(0.328), 0.67, 0.745, precast, { soffit: true });
-  const course = [point(a + 0.026, 0.328), point(b - 0.026, 0.328),
-    point(b, 0.302), point(b, 0.284), point(a, 0.284), point(a, 0.302)];
-  band(a, b, 0.745, 5.94, 0.299, cornice, 0.28);
+  band(a, b, 0, 0.67, 0.709, cornice, 0.28);
+  band(a, b, 0, 0.115, 0.723, slate, 0.68);
+  mass.loft(base(0.732), base(0.698), 0.67, 0.745, precast, { cap: true, soffit: true });
+  const course = [point(a + 0.026, 0.698), point(b - 0.026, 0.698),
+    point(b, 0.672), point(b, 0.284), point(a, 0.284), point(a, 0.672)];
+  band(a, b, 0.745, 5.94, 0.669, cornice, 0.28);
   for (let j = 0; j < 7; j++) {
     const y = 0.745 + j * 0.74;
     mass.loft(course, course, y, y + 0.724, lintel, { cap: true, soffit: true });
   }
   if (lamp) pierLantern(mass, f, (a + b) / 2);
-  mass.loft(base(0.327), base(0.438), 5.925, 6.078, precast);
-  band(a, b, 6.078, 6.18, 0.438, lintel, 0.28);
+  mass.loft(base(0.697), base(0.808), 5.925, 6.078, precast);
+  band(a, b, 6.078, 6.18, 0.808, lintel, 0.28);
 }
 
 // Close both ends of the soffit trays. The braces bear on the pier
 // edges, above the display heads and clear of the glazed door leaves.
-function hoodReturns(mass, { band, rect }, l, r) {
+function hoodReturns(mass, { band, rect }, l, r, outer) {
   for (const side of [-1, 1]) {
     const end = side < 0 ? l : r;
     const x = end + side * 0.028, foot = end + side * 0.104;
@@ -113,10 +138,11 @@ function hoodReturns(mass, { band, rect }, l, r) {
     mass.loft(rake(1.75), rake(0.31), 3.79, 3.79 + (1.75 - 0.31) * rise, patina, { cap: true });
     band(x - 0.041, x + 0.041, 3.558, 3.79, 1.751, patina, 0.29);
     band(x - 0.046, x + 0.046, 3.546, 3.594, 1.78, slate, 0.29);
-    band(foot - 0.068, foot + 0.068, 2.81, 3.546, 0.389, bronze, 0.314);
-    for (const y of [2.841, 3.413]) band(foot - 0.021, foot + 0.021, y, y + 0.042, 0.408, silver, 0.389);
+    if (side !== outer) continue;
+    band(foot - 0.068, foot + 0.068, 2.81, 3.546, 0.759, bronze, 0.684);
+    for (const y of [2.841, 3.413]) band(foot - 0.021, foot + 0.021, y, y + 0.042, 0.778, silver, 0.759);
     const brace = (u, d) => rect(u - 0.032, u + 0.032, d + 0.066, d - 0.066);
-    mass.loft(brace(foot, 0.385), brace(x, 1.389), 2.933, 3.534, patina, { soffit: true });
+    mass.loft(brace(foot, 0.755), brace(x, 1.389), 2.933, 3.534, patina, { soffit: true });
     band(x - 0.043, x + 0.043, 3.497, 3.546, 1.504, bronze, 1.231);
   }
   // Flash the top of the standing seams into the panelled spandrel.
@@ -136,8 +162,8 @@ function copperHood(mass, { rect, band }, l, r) {
   band(l, r, 3.56, 3.8, 1.75, patina, 1.64);
   band(l, r, 3.546, 3.594, 1.784, slate, 1.618);
   band(l, r, 3.737, 3.788, 1.787, patina, 1.718);
-  const pitch = (r - l - 0.056) / 10;
-  for (let j = 0; j <= 10; j++) {
+  const pitch = (r - l - 0.056) / 6;
+  for (let j = 0; j <= 6; j++) {
     const a = l + 0.028 + j * pitch;
     const rib = d => rect(a - 0.018, a + 0.018, d + 0.055, d - 0.008);
     mass.loft(rib(1.75), rib(0.16), 3.79, 4.74, patina, { cap: true });
@@ -145,7 +171,7 @@ function copperHood(mass, { rect, band }, l, r) {
     if (j % 2) {
       const half = pitch - 0.012;
       band(a - half, a + half, 3.678, 3.79, 1.64, cornice, 0.182);
-      if (j === 3 || j === 7) {
+      if (j === 3) {
         band(a - 0.143, a + 0.143, 3.651, 3.678, 1.047, bronze, 0.761);
         band(a - 0.104, a + 0.104, 3.644, 3.651, 1.008, lintel, 0.8);
       }
@@ -153,11 +179,46 @@ function copperHood(mass, { rect, band }, l, r) {
   }
 }
 
+// Project both the glazing and the paving joint onto the same door axis.
+function doorAxis({ point, nx }, z) {
+  return (z - point(0)[1]) / nx;
+}
+
+// Fan the brick-edged flags from the skewed sills to the promenade.
+// Keep the last granite course square and full width under the grates.
+export function shopLandings(mass, wall, landings, edge, { street, shadows }) {
+  const { point, rect } = wall;
+  for (const z of shopAprons) {
+    const mid = doorAxis(wall, z);
+    const end = edge - 0.3, run = end - point(mid, 0.32)[0];
+    landings.push({ length: run + 0.3, width: 3.16, at(t, d) {
+      if (t >= run) return [end + t - run, z - d];
+      const [x, v] = point(mid - d * 1.28 / 1.58, 0.32);
+      return [x + (end - x) * t / run, v + (z - d - v) * t / run];
+    } });
+
+    // Two ribbed inserts meet below the door stiles. Bevel the bronze
+    // frame down to the flags and let a thin shadow fall beyond it.
+    const rim = d => rect(mid - 0.98 - d, mid + 0.98 + d, 1.25 + d, 0.39 - d);
+    shadows.patch(0, street, 0, 0, [[rim(0), 0.46], [rim(0.065), 0]], 0.002);
+    mass.loft(rim(0), rim(-0.018), 0, 0.016, bronze, { cap: true });
+    for (const side of [-1, 1]) {
+      const x = mid + side * 0.48;
+      const strip = (a, b) => rect(x - 0.462, x + 0.462, b, a);
+      const bed = strip(0.44, 1.2);
+      mass.loft(bed, bed, 0.016, 0.018, tires, { cap: true });
+      for (let j = 0; j < 10; j++) {
+        const a = 0.45 + j * 0.076;
+        mass.loft(strip(a, a + 0.056), strip(a + 0.006, a + 0.05), 0.018, 0.023, slate, { cap: true });
+      }
+    }
+  }
+}
+
 export function marketShop(mass, panes, f, l, r, i) {
-  // Project the centre of the walk onto the slightly skewed wall.
-  const z = f.point(0)[1], mid = (shopAprons[i] - z) / (f.point(1)[1] - z);
+  const mid = doorAxis(f, shopAprons[i]);
   display(mass, panes, f, l, mid - 1.04, i);
-  display(mass, panes, f, mid + 1.04, r, i + 1);
+  display(mass, panes, f, r, mid + 1.04, i + 1);
   shopDoors(mass, panes, f, mid, i);
   // On the first bay l is the pier width and r is the bay pitch.
   // Draw the shared piers just once on that grid.
@@ -166,8 +227,15 @@ export function marketShop(mass, panes, f, l, r, i) {
       shopPier(mass, f, j * r, j * r + l, j > 0 && j < shopAprons.length);
     }
   }
-  copperHood(mass, f, l, r);
-  hoodReturns(mass, f, l, r);
+  // Pair the green hoods on the architectural grid, independently
+  // of the offset doors. Suspend the centre joint above the transom.
+  const centre = (l + r) / 2;
+  f.band(l, r, 3.58, 3.78, 0.72, slate);
+  f.band(centre - 0.131, centre + 0.131, 3.58, 6.18, 0.692, precast);
+  for (const [a, b, side] of [[l, centre - 0.133, -1], [centre + 0.133, r, 1]]) {
+    copperHood(mass, f, a, b);
+    hoodReturns(mass, f, a, b, side);
+  }
 }
 
 // The long brick returns beside the Market porch are blind except for
@@ -567,7 +635,10 @@ export function shopParapet(mass, gate, garage) {
     const lift = (head - 1.32 - foot) / 6;
     for (let j = 0; j < 6; j++) {
       const y = foot + j * lift;
-      band(x + 0.04, x + pier - 0.04, y + 0.01, y + lift - 0.01, 0.396, lintel, 0.3);
+      // Leave two shadowed channels in the face of each shaft.
+      for (const [a, b] of [[-0.52, -0.326], [-0.244, 0.244], [0.326, 0.52]]) {
+        band(mid + a, mid + b, y + 0.01, y + lift - 0.01, 0.396, lintel, 0.3);
+      }
     }
     mass.loft(rect(x, x + pier, 0.4, 0.28), rect(x - 0.09, x + pier + 0.09, 0.56, 0.28),
       head - 1.32, head - 1.08, precast, { soffit: true });
@@ -586,6 +657,10 @@ export function shopParapet(mass, gate, garage) {
     // The open screen above each canopy has four rows of lights.
     // Recess the bars behind both lips of the projecting water table.
     for (const y of [6.6, 7.46]) band(l, r, y - 0.062, y + 0.062, -0.18, lintel, -0.46);
+    // The two vent panels share a stone mullion above the canopy split.
+    const centre = (l + r) / 2;
+    band(centre - 0.21, centre + 0.21, 6.18, foot, 0.19, precast, -0.49);
+    band(centre - 0.29, centre + 0.29, foot - 0.27, foot, 0.358, lintel, -0.22);
     band(l, r, 6.18, 6.29, 0.29, precast, -0.51);
     mass.loft(rect(l, r, 0.44, -0.51), rect(l, r, 0.31, -0.51), 6.29, 6.38, lintel, { cap: true });
     band(l, r, foot - 0.1, foot, 0.37, lintel, 0.24);
@@ -598,6 +673,14 @@ export function shopParapet(mass, gate, garage) {
 // surround. Use the six joints of the existing precast backing.
 function panelField(mass, { band, rect, panel }, l, r, sill, head) {
   const rise = (head - sill) / 6;
+  const mid = (l + r) / 2;
+  // A narrow projecting panel divides the two files of green insets.
+  band(mid - 0.44, mid + 0.44, sill, head, -0.29, cornice, -0.56);
+  for (let j = 0; j < 6; j++) {
+    const y = sill + j * rise;
+    band(mid - 0.385, mid + 0.385, y + 0.014, y + rise - 0.014, -0.154, lintel, -0.31);
+  }
+  band(mid - 0.55, mid + 0.55, sill, sill + 0.21, 0.21, precast, -0.41);
   for (const x of [l, r - 0.32]) {
     band(x, x + 0.32, sill, head, -0.16, cornice, -0.55);
     band(x + 0.055, x + 0.265, sill, head, -0.09, lintel, -0.18);
@@ -623,7 +706,22 @@ function archTrim(mass, { band, rect }, x, half, spring) {
   const rise = 2.02, innerRise = rise - 0.09;
   for (const side of [-1, 1]) {
     const jamb = x + side * (half + 0.08);
-    band(jamb - 0.17, jamb + 0.17, 8.47, spring - 0.32, 0.23, precast, -0.72);
+    // Turn the dressed blocks back to the glass, leaving a continuous
+    // backing behind the narrow horizontal mortar joints.
+    band(jamb - 0.17, jamb + 0.17, 8.47, spring - 0.32, 0.17, cornice, -0.81);
+    const course = (spring - 0.39 - 8.53) / 9;
+    for (let j = 0; j < 9; j++) {
+      const y = 8.53 + j * course;
+      band(jamb - 0.183, jamb + 0.183, y + 0.012, y + course - 0.012, 0.253, lintel, -0.795);
+    }
+    // Upright bricks finish the red spandrels at the sill and impost.
+    const brick = x + side * (half + 0.62);
+    for (const y of [8.54, spring - 0.28]) {
+      for (let j = -2; j <= 2; j++) {
+        const u = brick + j * 0.111;
+        band(u - 0.05, u + 0.05, y, y + 0.265, -0.021, FRONTAGE.masonry[j % 2 ? 0 : 2], -0.09);
+      }
+    }
     band(jamb - 0.32, jamb + 0.32, spring - 0.39, spring - 0.25, 0.35, cornice, 0.11);
     band(jamb - 0.36, jamb + 0.36, spring - 0.25, spring, 0.398, lintel, 0.11);
     const section = y => {
