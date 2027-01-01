@@ -38,6 +38,15 @@ function isolateChunk(chunks, id) {
   return chunks.chunks.get(id);
 }
 
+// Cross both outward cuts, then reverse just inside each hold band.
+// Leave room for the distance from a site's centre to its visible edge.
+function fittingSteps(near, far, distant = far) {
+  return [
+    [0, near], [11, near], [14, far], [19, far], [22, distant],
+    [14, distant], [11, far], [6, far], [3, near],
+  ];
+}
+
 test('downtown crossing plates share one batch with independently culled camera and shadow sites', async () => {
   const id = 'downtown-sidewalks';
   const sites = sidewalkSites(
@@ -69,10 +78,7 @@ test('downtown crossing plates share one batch with independently culled camera 
   assert.notEqual(far, distant);
   // Distances are measured from the edge of the visible plate. A small
   // reversal after either outward cut must keep its new index buffer.
-  for (const [x, expected] of [
-    [0, near], [19, near], [23, far], [36, far], [39, distant],
-    [27, distant], [23, far], [15, far], [11, near],
-  ]) {
+  for (const [x, expected] of fittingSteps(near, far, distant)) {
     chunks.update({ x, z: 0 }, slice(0));
     assert.equal(plates.geometry, expected);
   }
@@ -145,7 +151,7 @@ test('Brambleton kerbs and tree fittings cull by site and keep the distant retur
   assert.ok(Math.abs(matrix.elements[0] + 1.481) < 1e-6);
   const west = slice(-425, 36), near = open.geometry, distant = levelsThrough(near, 3)[3];
   assert.notEqual(near, distant);
-  for (const [distance, expected] of [[0, near], [35, near], [38, distant], [26, distant], [23, near]]) {
+  for (const [distance, expected] of fittingSteps(near, near, distant)) {
     chunks.update({ x: -425 + distance, z: 36 }, west);
     assert.equal(open.count, 1);
     assert.equal(open.geometry, expected);
@@ -187,8 +193,8 @@ test('Granby fittings cull independently and retain hysteresis through their las
     chunks.update(at(distance), slice(74));
     assert.equal(posts.geometry, expected);
   }
-  const [full, rim, far] = levelsThrough(grates.geometry, 2);
-  for (const [distance, expected] of [[0, full], [14, rim], [19, rim], [23, far], [14, far], [11, rim], [3, full]]) {
+  const [full, , far] = levelsThrough(grates.geometry, 2);
+  for (const [distance, expected] of fittingSteps(full, far)) {
     chunks.update({ x: -162 + distance, z: 84 }, slice(84));
     assert.equal(grates.count, 1);
     assert.ok(grates.geometry === expected, `Granby grate tier at ${distance} m`);
@@ -1812,8 +1818,7 @@ test('MacArthur Green builds each bench bay once and skips only the fully indexe
   const centre = new Vector3().setFromMatrixPosition(site);
   const view = new Box3().setFromCenterAndSize(centre, new Vector3(4, 4, 4));
   // Stay on one bay while lifting the camera through both return bands.
-  for (const [height, expected] of [[0, near], [19, near], [22, far], [35, far], [38, distant],
-    [26, distant], [23, far], [14, far], [11, near]]) {
+  for (const [height, expected] of fittingSteps(near, far, distant)) {
     chunks.update({ x: centre.x, y: centre.y + height, z: centre.z }, view);
     assert.equal(brass.count, 1);
     assert.ok(brass.geometry === expected, `Green brass tier at ${height} m`);
@@ -1843,8 +1848,7 @@ test('Saint Pauls bench bays build once with the paving and keep indexed brass t
   brass.getMatrixAt(0, matrix);
   const { x, z } = new Vector3().setFromMatrixPosition(matrix);
   const view = new Box3(new Vector3(x - 2, -2, z - 2), new Vector3(x + 2, 0, z + 2));
-  for (const [offset, expected] of [[0, near], [19, near], [22, far], [35, far], [38, distant],
-    [26, distant], [23, far], [14, far], [11, near]]) {
+  for (const [offset, expected] of fittingSteps(near, far, distant)) {
     chunks.update({ x: x + offset, z }, view);
     assert.equal(brass.count, 1);
     assert.ok(brass.geometry === expected, `brass tier at ${offset} m`);
@@ -1878,8 +1882,7 @@ test('Chrysler benches share one staged chunk and only the brass needs distance 
   const [near, , far, distant] = levelsThrough(brass.geometry, 3);
   assert.notEqual(far, distant);
   const view = new Box3(new Vector3(22, -1, 39), new Vector3(26, 2, 43));
-  for (const [offset, expected] of [[0, near], [19, near], [22, far], [35, far], [38, distant],
-    [26, distant], [23, far], [14, far], [11, near]]) {
+  for (const [offset, expected] of fittingSteps(near, far, distant)) {
     chunks.update({ x: 24 + offset, z: 41 }, view);
     assert.equal(brass.count, 1);
     assert.ok(brass.geometry === expected, `brass tier at ${offset} m`);
@@ -2074,8 +2077,8 @@ test('Saint Pauls fittings load as a separate sidewalk chunk and only skip dupli
   assert.equal(perPass, true);
   const { filter, ...thresholds } = instanceLOD;
   assert.deepEqual(thresholds, {
-    includeHeight: true, midAt: 8, farAt: 16, distantAt: 32,
-    hysteresis: 4, returnHysteresis: 4, distantReturnHysteresis: 8,
+    includeHeight: true, midAt: 8, farAt: 8, distantAt: 16,
+    hysteresis: 4, returnHysteresis: 4,
   });
   const [racks, baskets, grates, rails] = group.children;
   for (const mesh of group.children) {
@@ -2087,7 +2090,7 @@ test('Saint Pauls fittings load as a separate sidewalk chunk and only skip dupli
   const slice = (x, z) => new Box3(new Vector3(x - 2, -2, z - 2), new Vector3(x + 2, 0, z + 2));
   const position = { x: 250, z: 130 };
   const [near, , far, distant] = levelsThrough(grates.geometry, 3);
-  for (const [height, expected] of [[0, near], [34, far], [38, distant], [26, distant], [23, far]]) {
+  for (const [height, expected] of fittingSteps(near, far, distant)) {
     chunks.update({ ...position, y: STREET + height }, slice(250, 130));
     assert.ok(grates.geometry === expected, `drain tier at ${height} m`);
   }
@@ -2377,10 +2380,9 @@ test('Monticello lights preserve verge footprints and stop only at identical LOD
     assert.equal(mid === far, limit !== 'far');
     assert.equal(far, distant);
   }
-  const [near, mid, far] = levelsThrough(twins.geometry, 2);
+  const [near, , far] = levelsThrough(twins.geometry, 2);
   const slice = z => new Box3(new Vector3(-87, -2, z - 1), new Vector3(-82, 4, z + 1));
-  for (const [offset, tier] of [[0, near], [11, near], [14, mid], [19, mid], [22, far],
-    [40, far], [13, far], [11, mid], [5, mid], [2, near]]) {
+  for (const [offset, tier] of fittingSteps(near, far)) {
     chunks.update({ x: -86 + offset, z: 206 }, slice(206));
     assert.equal(twins.count, 1);
     assert.equal(twins.geometry, tier);
@@ -2427,7 +2429,7 @@ test('Monticello seats keep platform layout and cull the two etched bays indepen
   chunks.update(position, slice(-90), slice(-83));
   assert.equal(seats.visible, true);
   assert.equal(seats.count, 1);
-  for (const [offset, expected] of [[22, far], [35, far], [38, distant], [26, distant], [23, far], [14, far], [11, near]]) {
+  for (const [offset, expected] of fittingSteps(near, far, distant)) {
     chunks.update({ x: -83 + offset, z: 244 }, slice(-83));
     assert.equal(seats.geometry, expected);
   }

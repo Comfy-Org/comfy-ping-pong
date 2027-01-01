@@ -63,6 +63,15 @@ export async function installRoads(street, mass, shadows, districts) {
     hotelVerge, monticelloNorth, olneyFork, starkeRoad, boulevards,
     garageLane, greenCrossing, greenLampSites, greenPaths, greenStreets, greenTerrace, terraceLawns,
   } = downtown;
+  // These drives and aisles are shaped with their district's sidewalks.
+  // Resolve the shared layouts once before testing the road survey.
+  const districtRoads = new Set([
+    bankGarageDrive, ...marketDrives, harbourDrive, granbyDrive, granbyMainId,
+    studioApproach, yorkAisle, yorkLoadingLane, ...bankLanes, ...exchangeLanes, ...greensLanes, ...mewsLanes,
+    madisonId, wilsonId, eastWilsonId, poseyLane, assemblyDrive, warehouseDrive, garageLane,
+    westboundApproach, pressAisle, hallDrive, garageDrive, northCourt, courtDrive, hotelLoop, poseyDrive,
+    ...scopeDrives, stationDrive, hotelLaneId, collegeLaneId, starkeRoad, ...plazaFork, ...olneyFork,
+  ]);
   const kerbs = new Flat();
   const roadway = new Flat();
   for (const r of plan.roads) {
@@ -79,14 +88,7 @@ export async function installRoads(street, mass, shadows, districts) {
       arenaRoad(r, kerbs, roadway, mass);
       continue;
     }
-    if (r.id === bankGarageDrive) continue; // The crossing and garage apron are laid together on Bank.
-    if (marketDrives.has(r.id) || r.id === harbourDrive || r.id === granbyDrive || r.id === granbyMainId ||
-        r.id === studioApproach || r.id === yorkAisle || r.id === yorkLoadingLane ||
-        bankLanes.has(r.id) || exchangeLanes.has(r.id) || greensLanes.has(r.id) || mewsLanes.has(r.id) ||
-        r.id === madisonId || r.id === wilsonId || r.id === eastWilsonId ||
-        r.id === poseyLane || r.id === assemblyDrive || r.id === warehouseDrive || r.id === garageLane) continue; // shaped with the sidewalks
-    if (r.id === westboundApproach || r.id === pressAisle || r.id === hallDrive || r.id === garageDrive || r.id === northCourt || r.id === courtDrive || r.id === hotelLoop || r.id === poseyDrive || scopeDrives.has(r.id) || r.id === stationDrive || r.id === hotelLaneId || r.id === collegeLaneId) continue; // laid with their sidewalks
-    if (r.id === starkeRoad || plazaFork.has(r.id) || olneyFork.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
+    if (districtRoads.has(r.id) || paveApproach(r, kerbs, roadway)) continue;
     // (A driveway or a car park's aisle has no kerb of its own.)
     if (r.kind !== 'service') kerbs.ribbon(r.pts, r.width + 0.56);
     roadway.ribbon(r.pts, r.width);
@@ -120,10 +122,10 @@ export async function installRoads(street, mass, shadows, districts) {
     ['monticello-track', platform.track],
     ['monticello-overhead', platform.overhead],
     ['monticello-windbreaks', platform.windbreaks],
+    ['lamps-monticello', platform.lamps],
+    ['benches-monticello', platform.seats],
   ]);
   colliders.push(...platform.colliders);
-  await chunks.preloadId('lamps-monticello', platform.lamps);
-  await chunks.preloadId('benches-monticello', platform.seats);
   monticelloNorth(plan, avenues, kerbs, roadway, mass, shrubs, shadows);
   boulevardIslands(plan.roads, avenues, kerbs, mass, shadows, roadway, turf);
   const ramp = hallApproach(plan.roads, avenues, roadway, kerbs, mass, shadows, turf);
