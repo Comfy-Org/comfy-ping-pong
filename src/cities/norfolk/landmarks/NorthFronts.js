@@ -1,5 +1,5 @@
 import { FRONTAGE } from '../materials.js';
-import { courtBays, shopLayout, tazewellLane, tazewellTrim } from './Tazewell.js';
+import { courtBays, shopLayout, tazewellLane } from './Tazewell.js';
 import { paintedFront, stoneFront } from './TazewellPair.js';
 import { entranceLights, visitorFront } from './CityHallDetails.js';
 import { civicBay, civicEntry, hotelTrim } from './CityHallFronts.js';
@@ -9,16 +9,11 @@ import { bronzeScreen } from './WellsEntrance.js';
 import { arcadeRoof } from './WellsRoof.js';
 import { wellsBlock, wellsFront } from './WellsTheatre.js';
 import { edgeFrame } from './Frontage.js';
-import { face, lights, sash, canopy, windowBay } from './StreetFront.js';
+import { face, lights, canopy, windowBay } from './StreetFront.js';
 
 const { cornice, lintel, bronze, slate, precast, windows, stone, patina } = FRONTAGE;
 
-// Street faces in ring order. The first carries the entrance. Keep
-// shopfronts off the party walls and the loading courts behind them.
-const fronts = new Map([
-  [408624582, [3]], [408624581, [2]],
-  [408624579, [0]], [408624580, [0]],
-]);
+const shopLots = new Set([408624582, 408624581, 408624579, 408624580]);
 
 // A few complete OSM polygons continue beyond the survey circle.
 // Retain the distant treatment there. Fit each run of new bays to
@@ -67,26 +62,6 @@ function storefront(mass, glass, f, id, entry) {
   for (const x of [0, w - 0.23]) band(x, x + 0.23, 0, 3.9, 0.16, trim);
   band(0, w, 3.58, 3.97, 0.24, trim);
   band(0, w, 3.96, 4.08, 0.34, lintel);
-  return { count, trim };
-}
-
-function street(mass, glass, f, id, top, entry, edge) {
-  const { length: w, band } = f;
-  const { count, trim } = storefront(mass, glass, f, id, entry);
-  const floors = Math.max(1, Math.round((top - 4.1) / 3.63)), h = (top - 4.1) / floors;
-  const n = Math.max(1, Math.round(w / (id % 2 ? 2.86 : 3.44))), pitch = w / n;
-  for (let j = 0; j < n; j++) {
-    const x = (j + 0.5) * pitch, half = Math.min(0.89, pitch * 0.31);
-    for (let i = 0; i < floors; i++) {
-      const y = 4.1 + i * h, sill = y + h * 0.19, head = y + h * 0.76;
-      sash(glass, f, x, half * 2, sill, head, id + j + i * 2);
-      band(x - half - 0.12, x + half + 0.12, sill - 0.17, sill - 0.04, 0.19, lintel);
-      if (i === floors - 1 || id % 2) band(x - half - 0.13, x + half + 0.13, head, head + 0.17, 0.16, trim);
-    }
-    if (id % 3 === 1) band(x - 0.17, x + 0.17, top - 0.81, top - 0.29, 0.33, trim);
-  }
-  tazewellTrim(mass, f, id, edge, top, entry, count, n, floors);
-  coping(f, top, trim);
 }
 
 // Segmented round heads use the same wall frame as the straight jambs.
@@ -193,7 +168,6 @@ function podium(mass, glass, f, id, i, top) {
 // continue past either end of the detailed bays.
 export function northFronts(mass, glass, bricks, ring, id, top, base = 0, floors = 0) {
   const spans = ring.map((p, i) => frontage(mass, p, ring[(i + 1) % ring.length]));
-  const shops = fronts.get(id);
   spans.forEach((span, i) => {
     if (!span) return;
     const { wall: f } = span;
@@ -202,7 +176,8 @@ export function northFronts(mass, glass, bricks, ring, id, top, base = 0, floors
     else if (id === 408624577) {
       // The two Granby storefronts sit below a single wraparound upper facade.
       if (i === 4) storefront(mass, glass, f, id, true);
-    } else if (shops) {
+    } else if (shopLots.has(id)) {
+      if (i === 0 && (id === 408624579 || id === 408624580)) return;
       if (id === 408624581 && i === 2) paintedFront(mass, glass, f, top);
       else if (id === 408624582 && i === 3) stoneFront(mass, glass, bricks, f, top);
       else if ((id === 408624581 && i === 3) || (id === 408624582 && i === 2)) {
@@ -213,8 +188,7 @@ export function northFronts(mass, glass, bricks, ring, id, top, base = 0, floors
         courtBays(mass, bricks, glass, f, top, { bays: 2, floors: 3, tone: FRONTAGE.paint[3] });
       } else if (id === 408624579 && i === 1) {
         courtBays(mass, bricks, glass, f, top, { bays: 2, tone: FRONTAGE.masonry[2] });
-      } else if (shops.includes(i)) street(mass, glass, f, id, top, shops[0] === i, i);
-      else if (f.length > 4) coping(f, top, cornice);
+      } else if (f.length > 4) coping(f, top, cornice);
     } else podium(mass, glass, f, id, i, top);
   });
   return spans;
