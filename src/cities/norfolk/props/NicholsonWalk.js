@@ -1,4 +1,5 @@
 import { edgeFrame } from '../frame.js';
+import { FRONTAGE } from '../materials.js';
 import { inletApron } from './BoulevardFrontage.js';
 import { forkPans } from './ChurchVerges.js';
 import { eastGutter } from './EastCorners.js';
@@ -11,7 +12,8 @@ import { banks, panels } from './WalkRuns.js';
 function bank(surfaces, mass, line, width = 0, raised = true) {
   const { borders, drains, shadows, walks } = surfaces;
   banks(mass, borders, line, width, [1], raised);
-  const { stations } = borders.at(-1);
+  const border = borders.at(-1);
+  const { stations } = border;
   for (let i = 1; i < stations.length; i++) {
     const a = stations[i - 1], b = stations[i];
     const first = drains.length;
@@ -21,6 +23,7 @@ function bank(surfaces, mass, line, width = 0, raised = true) {
     forkPans(mass, a, b, 1, inlets);
     for (const inlet of inlets) inletApron(mass, inlet);
   }
+  return border;
 }
 
 // Addison meets Granby on a skew. Fit the two warning strips to
@@ -233,6 +236,55 @@ export function terraceLane(surfaces, mass, { pts, width }, rear, opposite) {
   return plates;
 }
 
+// Both halves of the resurfaced road meet along this seam.
+const nicholsonAxis = [[222.4, -544.45], [125.58, -545.39]];
+
+// The curb and gutter follow the change in road width opposite
+// Saint Paul. Keep the granite flush while the footway runs close
+// to the bank, then raise it where the grass opens out to the east.
+function nicholsonBank(surfaces, mass, roads, cornerEnd) {
+  const bend = [235.3, -544.64];
+  const east = edgeFrame([291, -547.39], bend);
+  const half = roads.get(399820334).width / 2;
+  const west = edgeFrame(...nicholsonAxis).point(0, roads.get(20613035).width / 2);
+  const drop = east.point(44, half);
+  bank(surfaces, mass, [east.point(0, half), drop]);
+  const taper = [east.point(east.length, half), [227, -540.82], west];
+  const border = bank(surfaces, mass, [drop, ...taper, cornerEnd], 0, false);
+  // Cut the asphalt back to the road side of the gutter.
+  const { stations } = border;
+  const channel = stations.slice(1).map(at => at(-0.42));
+  surfaces.crossingBed.shape([...channel, ...nicholsonAxis.slice().reverse(), bend]);
+
+  // Share the gutter mitres and put the brick behind the low stones.
+  const width = 0.31;
+  border.width = width;
+  for (let i = 1; i < stations.length; i++) {
+    const a = stations[i - 1], b = stations[i];
+    const { length } = edgeFrame(a(0), b(0));
+    const count = Math.round(length / 1.55), pitch = length / count;
+    const point = (t, d) => {
+      const [x, z] = a(d), [u, v] = b(d);
+      return [x + t * (u - x) / length, z + t * (v - z) / length];
+    };
+    for (let j = 0; j < count; j++) {
+      const l = j * pitch, r = l + pitch;
+      const rim = d => [point(l + d, width - d), point(r - d, width - d), point(r - d, d), point(l + d, d)];
+      mass.loft(rim(0.006), rim(0.016), 0, 0.018, FRONTAGE.lintel, { cap: true });
+    }
+  }
+}
+
+// The Whitaker ladder is skew to both curbs. Narrow the gutter at
+// each ramp toe so the concrete stops short of the first paint bar.
+function whitakerSill(mass, ramp, before, after) {
+  const { at, width, length } = ramp;
+  const toe = side => d => at(length - d * 0.55, side * width / 2);
+  const edge = edgeFrame(before, after);
+  const cuts = [d => edge.point(0, d), toe(-1), toe(1), d => edge.point(edge.length, d)];
+  for (let i = 1; i < cuts.length; i++) forkPans(mass, cuts[i - 1], cuts[i], 1, []);
+}
+
 // Whitaker meets Nicholson on a skew, with different tangents on
 // either side. Cut back the asphalt and cast the return on one arc.
 function corner({ crossingBed }, a, tip, b) {
@@ -363,7 +415,7 @@ export function saintPaulWalk(surfaces, mass, road, path, gardens) {
   const front = [[125.58, -549.14], [168.5, -548.31], [207.6, -547.74], ...near];
   bank(surfaces, mass, front);
   bank(surfaces, mass, [...far, [276, -548.92]]);
-  crossingBed.shape([...front, [225.52, -544.44], [222.4, -540.7], [125.58, -541.64]]);
+  crossingBed.shape([...front, [225.52, -544.44], ...nicholsonAxis]);
   crossingBed.shape([...far, [276, -548.92], [276, -546.67], [231, -544.41]]);
 
   // Beyond the ramps the mapped west footway runs against the
@@ -381,7 +433,7 @@ export function saintPaulWalk(surfaces, mass, road, path, gardens) {
     sideRamp(surfaces, frame, -half, [east[2], east[1], east[0]])];
 }
 
-export function nicholsonWalk(surfaces, mass, roads, path, nicholson, branches, whitaker) {
+export function nicholsonWalk(surfaces, mass, roads, path, nicholson, branches, whitaker, eastWalk) {
   const { downtown, grass, walks } = surfaces;
   const flags = (pts) => {
     const start = downtown.length;
@@ -394,7 +446,7 @@ export function nicholsonWalk(surfaces, mass, roads, path, nicholson, branches, 
   flags([...south, [114.6, -551.22], ...path(1304464023).slice(1, 3)]);
   const turn = edgeFrame(path(1304456997)[2], path(1304456997)[1]).point(-3.22);
   const bend = [122.46, -533.12];
-  flags([turn, bend, court[2], court[3], [133.14, -539.25]]);
+  flags([turn, bend, court[2], ...eastWalk]);
   // Join the open ends of the east court to both Whitaker landings.
   if (whitaker) {
     walks.ribbon([turn, whitaker[0]], 1.54, false);
@@ -407,14 +459,22 @@ export function nicholsonWalk(surfaces, mass, roads, path, nicholson, branches, 
   // Both curbs continue to the ramp reveals across the lane.
   bank(surfaces, mass, [[1.13, -537.44], [6.65, -534.55], [22.51, -535.58],
     [114.62, -549.25], [125.58, -549.14]]);
+  const west = [[112.99, -533.3], [112.31, -537.58]];
+  const east = [[119.85, -537.78], [120.5, -533.64]];
+  const join = [125.5, -541.64];
   bank(surfaces, mass, [
-    ...corner(surfaces, [112.31, -537.58], [111.76, -541.24], [107.92, -540.67]),
+    ...corner(surfaces, west[1], [111.76, -541.24], [107.92, -540.67]),
     [23.31, -528.13], [5.04, -526.92], [0.42, -529.35],
   ]);
-  bank(surfaces, mass, [[125.5, -541.64],
-    ...corner(surfaces, [123.22, -541.66], [119.26, -541.7], [119.85, -537.78])]);
-  bank(surfaces, mass, [[122.19, -474.96], [112.99, -533.3]]);
-  bank(surfaces, mass, [[120.5, -533.64], [129.89, -474.2]]);
+  bank(surfaces, mass, [join, ...corner(surfaces, [123.22, -541.66], [119.26, -541.7], east[0])]);
+  bank(surfaces, mass, [[122.19, -474.96], west[0]]);
+  bank(surfaces, mass, [east[1], [129.89, -474.2]]);
+  for (const ramp of surfaces.landings) {
+    if (ramp.crossing !== 1304464025) continue;
+    const fromWest = ramp.at(0, 0)[0] < ramp.at(ramp.length, 0)[0];
+    whitakerSill(mass, ramp, ...(fromWest ? west : east));
+  }
+  nicholsonBank(surfaces, mass, roads, join);
   walks.shape([[111.02, -536.74], [107.4, -539.7], [102.34, -538.51], [110.89, -534.23]]);
   return whitakerCrossings(surfaces, roads, path, turn);
 }
