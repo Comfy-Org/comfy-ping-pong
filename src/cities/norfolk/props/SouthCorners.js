@@ -3,8 +3,8 @@ import { STREET } from '../landmarks/Podium.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { shopEntry } from '../landmarks/SouthFronts.js';
 import { turfWell } from './SalterCorners.js';
-import { bank } from './NicholsonWalk.js';
-import { banks } from './WalkRuns.js';
+import { bank, nicholsonBend } from './NicholsonWalk.js';
+import { banks, panels } from './WalkRuns.js';
 
 // The footways cross short service lanes as well as public streets.
 // Use each lane's actual width to split the paint and ramp landings.
@@ -112,6 +112,18 @@ function meet(run, a, b, start = false) {
     run.length = t;
     run.endCut = cut;
   }
+}
+
+// The surveyed path joins the centrelines of two through walks.
+// Cut its panels back to the lawn side of each double file.
+export function boulevardCutThrough(downtown, path) {
+  const through = path(1304464032);
+  panels(downtown, through, 2.4);
+  const run = downtown.at(-1);
+  const [a, b, c] = path(1304464028);
+  const [d, e, f] = nicholsonBend(path);
+  meet(run, edgeFrame(b, a).point(1.2, 1.2), edgeFrame(b, c).point(1.2, -1.2), true);
+  meet(run, edgeFrame(e, d).point(1.2, -1.2), edgeFrame(e, f).point(1.2, 1.2));
 }
 
 // The Wilson footway turns away from the curb at Monticello. Keep
