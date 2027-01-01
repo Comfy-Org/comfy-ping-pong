@@ -7,3 +7,7 @@ export * from './EastDistrict.js';
 export * from './GranbyDistrict.js';
 export * from './MarketDistrict.js';
 export * from './TownPointDistrict.js';
+
+// The west and north sidewalks meet the other approaches in the same
+// paint pass. Prefetch their fittings here, then install by district.
+export * from './props/SidewalkFittings.js';

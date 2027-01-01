@@ -1,5 +1,5 @@
 import { Box3, BufferAttribute, BufferGeometry, DynamicDrawUsage, Matrix4, Object3D, Vector3 } from 'three';
-import { distanceToBox, levelAt, rangeMatcher } from './DistanceLOD.js';
+import { distanceToBox, levelAt, rangeMatcher, staticCornerIndices } from './DistanceLOD.js';
 import { queueUpload, slotArray } from './BufferUpdates.js';
 import { ALL_PLANES, clipMask, clipperFor, rejectingPlane, runBounds, transformedBounds } from './RunBounds.js';
 
@@ -88,15 +88,20 @@ export function nearbyTriangleRanges(xyz, radius, maxTriangles = Infinity, indic
 
 /**
  * CityChunks rangeSize callback for indexed or expanded surfaces.
- * For indexed parts, splitDisconnected also starts a new range when
- * the next triangle shares no vertex with the current run. Keep the
- * original proximity cuts so a split can only tighten the bounds.
+ * splitDisconnected starts a new range when the next triangle shares
+ * no corner with the current run. Use vertex IDs when indexed and a
+ * bounded search for coincident positions on expanded surfaces. Keep
+ * the original proximity cuts so a split can only tighten the bounds.
  */
 export function meshTriangleRanges(radius, maxTriangles, { splitDisconnected = false } = {}) {
   return ({ geometry: { attributes: { position }, index } }) => {
-    const indices = index?.array;
-    const sizes = nearbyTriangleRanges(position.array, radius, maxTriangles, indices);
-    if (!splitDisconnected || !indices || !sizes) return sizes;
+    const sizes = nearbyTriangleRanges(position.array, radius, maxTriangles, index?.array);
+    if (!splitDisconnected || !sizes) return sizes;
+
+    // The temporary lookup only determines bounds. Leave expanded
+    // attributes intact for per-range LOD, including UV and normal seams.
+    const indices = index?.array ?? staticCornerIndices({ position }, Uint32Array, true, 3);
+    if (!indices) return 1;
 
     // Stamp vertices with the run's first index (one-based). No sets
     // or per-part clearing, even for thousands of adjacent panels.

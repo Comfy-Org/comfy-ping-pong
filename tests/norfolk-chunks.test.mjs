@@ -228,6 +228,8 @@ test('Freemason paving shares the sidewalk download and compacts each surface in
   const chunks = streetChunks(street, shadows, []);
   const sidewalk = chunks.chunks.get('downtown-sidewalks');
   const layout = await chunks.prefetchId('downtown-sidewalks');
+  assert.equal(await chunks.prefetchId('street-kerbs'), layout);
+  assert.equal(street.group.children.length, 0);
   const west = layout.westWalks(plan, boulevards(plan, PLAZA), new Massing(), new Parts(), shadows);
   const layers = new Map([
     ['historic-walks', west.clay], ['freemason-setts', west.setts],
@@ -242,7 +244,8 @@ test('Freemason paving shares the sidewalk download and compacts each surface in
     assert.ok(group.receiveShadow && !group.castShadow);
   }
   assert.deepEqual(street.group.children.filter(m => m.visible).map(m => m.renderOrder), [-81, -80, -79, -78]);
-  const corner = new Box3(new Vector3(-516, -2, 288), new Vector3(-488, 0, 324));
+  // Keep even the corners within the initial 16 m near tier.
+  const corner = new Box3(new Vector3(-512, -2, 295), new Vector3(-492, 0, 317));
   const all = new Box3().setFromObject(street.group);
   const position = { x: -502, z: 306 };
   chunks.update(position, corner, all);
@@ -258,8 +261,10 @@ test('Freemason paving shares the sidewalk download and compacts each surface in
     ['freemason-trim', -428, 164, true], ['historic-walks', -418, 175, false],
     ['brick-crossings', -490, 366, false], ['freemason-setts', -502, 306, true],
   ]) {
-    const view = new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
-    checkPavingTiers(chunks, chunks.get(id).group, view, { reuseMid });
+    // At 1 m height the entire view must be inside the 4 m return cut.
+    const view = new Box3(new Vector3(x - 2.5, -2, z - 2.5), new Vector3(x + 2.5, 0, z + 2.5));
+    assert.deepEqual(chunks.chunks.get(id).rangeLOD, promenadeLOD);
+    checkPavingTiers(chunks, chunks.get(id).group, view, { reuseMid, lod: promenadeLOD });
   }
   // A shadow-only view must not keep any of this paving in the camera pass.
   chunks.update(position, new Box3(new Vector3(400, -2, 0), new Vector3(410, 0, 10)), all);
@@ -269,6 +274,25 @@ test('Freemason paving shares the sidewalk download and compacts each surface in
     const { group } = chunks.get(id);
     assert.ok(group.visible, id);
     assert.equal(group.geometry.drawRange.count, flat.at.length / 3, id);
+  }
+});
+
+test('Freemason clips adjacent disconnected stones independently within a single paving run', async t => {
+  stubStreetCanvas(t);
+  const chunks = streetChunks({ group: new Group() }, new Shadows(), []);
+  const id = 'freemason-setts';
+  isolateChunk(chunks, id);
+  const paving = new Flat();
+  // Both stones fit inside the two-metre proximity cut.
+  for (const x of [-502, -501]) paving.shape([[x, 306], [x + 0.8, 306], [x + 0.8, 307], [x, 307]]);
+  const { group } = await chunks.preloadId(id, paving);
+  const view = new Box3(new Vector3(-500.9, -2, 306), new Vector3(-500.4, 0, 307));
+  const { drawRange, index } = group.geometry;
+  assert.equal(index.count, 12);
+  for (const y of [0, 26, 42, 18, 0]) {
+    chunks.update({ x: -500.6, y, z: 306.5 }, view);
+    assert.equal(drawRange.count, 6);
+    assert.ok(index.array.subarray(0, 6).every(i => i >= 6));
   }
 });
 
@@ -974,7 +998,7 @@ test('Young Terrace, south walks and Boush share the street layout and tier each
   for (const [id, flat] of layers) {
     const chunk = chunks.chunks.get(id);
     assert.ok(chunk.cameraOnly && chunk.compact);
-    assert.deepEqual(chunk.rangeLOD, slabLOD);
+    assert.deepEqual(chunk.rangeLOD, id === 'historic-walks' ? promenadeLOD : slabLOD);
     await chunks.preloadId(id, flat);
   }
   const view = (x, z) => new Box3(new Vector3(x - 6, -2, z - 6), new Vector3(x + 6, 0, z + 6));
