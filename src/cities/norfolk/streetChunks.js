@@ -797,6 +797,9 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     hall && {
       id: 'hall',
+      // Only the opaque drapes and auditorium lining still have expanded
+      // corners. Keep their ordered runs and reuse exact matches at 12 m.
+      rangeLOD: walkLOD,
       // Cut within each colonnade bay so a camera below the gallery
       // can skip the roof beam while the light still sees it.
       ...venueRanges(() => [

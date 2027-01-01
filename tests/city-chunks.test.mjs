@@ -532,8 +532,12 @@ test('paint layers share downloads, keep caller order and consume each input onc
   assert.equal(load.mock.callCount(), 0);
   await chunks.prefetchId('lines');
   await chunks.preloadId('kerb', 1);
-  await chunks.preloadLayers([['kerb'], ['road', 2], ['lines', 3], ['road', 4]]);
-  await chunks.preloadLayers([['lines']]);
+  const layers = await chunks.preloadLayers([['kerb'], ['road', 2], ['lines', 3], ['road', 4]]);
+  for (const [i, id] of ['kerb', 'road', 'lines', 'road'].entries()) {
+    assert.equal(layers[i], chunks.get(id));
+  }
+  const [lines] = await chunks.preloadLayers([['lines']]);
+  assert.equal(lines, layers[2]);
   assert.deepEqual(visible(parent), ['kerb', 'road', 'lines']);
   assert.deepEqual(built, [['kerb', 'layout', 1], ['road', 'layout', 2], ['lines', 'layout', 3]]);
   assert.equal(load.mock.callCount(), 1);

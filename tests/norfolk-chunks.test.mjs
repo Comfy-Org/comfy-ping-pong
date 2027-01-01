@@ -1488,7 +1488,7 @@ test('downtown landmarks share one download and keep separate glazing and granit
 
 const walkLOD = { midAt: 8, farAt: 8, includeHeight: true, hysteresis: 4, returnHysteresis: 4 };
 
-function checkPavingCorners(attributes, corners, expected) {
+function checkOrderedCorners(attributes, corners, expected) {
   assert.equal(corners.length, expected.length);
   // Computed face normals can contain either sign of zero. Match the
   // corner search's numeric equality for every component, without rounding.
@@ -1520,7 +1520,7 @@ function checkPavingTiers(chunks, group, view, mixedReturn = false) {
       continue;
     }
     tiers[tier] = corners;
-    checkPavingCorners(attributes, corners, tiers[0]);
+    checkOrderedCorners(attributes, corners, tiers[0]);
   }
   const [near, far, mixed] = tiers.map(indices => new Set(indices).size);
   assert.ok(far < near);
@@ -1587,6 +1587,39 @@ test('venue surfaces pack disjoint camera and shadow cuts in one ordered draw', 
     chunks.update(point, chunks.chunks.get(id).box);
     assert.ok(mesh.visible && drawRange.start === 0 && drawRange.count === index.count, id);
     assert.deepEqual(index.array, original);
+  }
+});
+
+test('hall drapes and lining reuse exact corners across camera and shadow reversals', async t => {
+  stubStreetCanvas(t);
+  const chunks = streetChunks({ group: new Group() }, new Shadows(), []);
+  const { group } = await chunks.preloadId('hall');
+  assert.deepEqual(isolateChunk(chunks, 'hall').rangeLOD, walkLOD);
+  for (const name of ['Pool entrance stair drapes', 'Auditorium lining']) {
+    const mesh = group.getObjectByName(name);
+    const { attributes, index, drawRange } = mesh.geometry;
+    const view = new Box3().setFromObject(mesh);
+    const point = mesh.localToWorld(new Vector3().fromBufferAttribute(attributes.position, 0));
+    const above = point.clone().setY(view.max.y + 30);
+    chunks.update(above, view);
+    assert.equal(drawRange.count, index.count, name);
+    assert.ok(new Set(index.array).size < index.count, name);
+    checkOrderedCorners(attributes, index.array, Uint32Array.from({ length: index.count }, (_, i) => i));
+
+    const cut = new Box3(point.clone(), point.clone()).expandByScalar(.05);
+    chunks.update(point, cut);
+    assert.ok(drawRange.count > 0 && drawRange.count < index.count, name);
+    const near = index.array.slice(0, drawRange.count);
+    chunks.update(point.clone().setY(point.y + 10), cut);
+    assert.deepEqual(index.array.slice(0, drawRange.count), near, name);
+    chunks.update(above, new Box3(), cut);
+    const far = index.array.slice(0, drawRange.count);
+    checkOrderedCorners(attributes, far, near);
+    assert.ok(new Set(far).size < new Set(near).size, name);
+    chunks.update(point.clone().setY(view.max.y + 6), cut);
+    assert.deepEqual(index.array.slice(0, drawRange.count), far, name);
+    chunks.update(point, cut);
+    assert.deepEqual(index.array.slice(0, drawRange.count), near, name);
   }
 });
 
@@ -3120,7 +3153,7 @@ test('Market court installs once before sidewalk fittings and trims real sites f
   assert.deepEqual(atHeight(11), near);
   const mid = atHeight(13);
   assert.ok(new Set(mid).size < new Set(near).size);
-  checkPavingCorners(mesh.geometry.attributes, mid, near);
+  checkOrderedCorners(mesh.geometry.attributes, mid, near);
   assert.deepEqual(atHeight(100), mid);
   assert.deepEqual(atHeight(5), mid);
   assert.deepEqual(atHeight(3), near);

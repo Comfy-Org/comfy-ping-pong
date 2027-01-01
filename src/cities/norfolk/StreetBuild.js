@@ -13,34 +13,39 @@ import { streetChunks } from './streetChunks.js';
 // limits and the gardens finish the bench rows before the fittings are cast.
 async function installPlaza(street) {
   const { chunks } = street;
-  const { PLAZA } = layout;
   await chunks.preloadIds(['arena', 'pavilion', 'hall']);
   street.arena = chunks.get('arena');
   street.hall = chunks.get('hall');
   street.colliders.push(...chunks.get('pavilion').colliders);
-  if (PLAZA) {
-    street.podium = await chunks.preloadId('plaza-podium', street.hall?.box);
-    street._plaza = (await chunks.preloadId('plaza-paving')).group;
-  }
   const { arena } = street;
-  street.gardens = PLAZA && (await chunks.preloadId('plaza-gardens', arena)).gardens;
+  if (layout.PLAZA) {
+    const [podium, paving, plaza] = await chunks.preloadLayers([
+      ['plaza-podium', street.hall?.box],
+      ['plaza-paving'],
+      ['plaza-gardens', arena],
+    ]);
+    street.podium = podium;
+    street._plaza = paving.group;
+    street.gardens = plaza.gardens;
+  } else street.gardens = null;
   const { gardens } = street;
-  await chunks.preloadId('benches-chrysler');
+  const layers = [['benches-chrysler']];
   if (gardens) {
-    await chunks.preloadLayers([
+    layers.push(
       ['plaza-lawns', gardens.lawns],
       ['plaza-bands', gardens.bands],
       ['pool-apron', gardens.paving.brick],
-    ]);
+    );
   }
   // Both landings paint their stone before the joints, in footprint order.
   if (gardens || arena) {
     const paving = gardens?.paving;
-    await chunks.preloadLayers([
+    layers.push(
       ['plaza-stone', Flat.join(paving?.slabs, arena?.apron)],
       ['plaza-joints', Flat.join(paving?.seams, arena?.joints)],
-    ]);
+    );
   }
+  await chunks.preloadLayers(layers);
 }
 
 // Bring the plan and chart in with the builders at ready(). A stream
