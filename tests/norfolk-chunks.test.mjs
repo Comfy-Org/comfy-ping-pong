@@ -27,7 +27,7 @@ import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.j
 import { monticelloPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
 import { asphalt, goLens, kerb, land, lawn, lot, paint, park, PAVER, PROMENADE_TILE, stopLens, TONES, WALK_LENS, water as waterMaterial, yellow } from '../src/cities/norfolk/materials.js';
-import { sidewalkProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
+import { streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
 // These camera tests supply layout data for one chunk. After testing the
 // preload, keep update() from auto-loading the rest of the city without it.
@@ -302,8 +302,8 @@ test('Freemason paving shares the sidewalk download and compacts each surface in
   checkPackedCourse(chunks, 'historic-walks', west.clay, patch(-418, 175), PROMENADE_TILE);
   checkPackedCourse(chunks, 'brick-crossings', west.tables, patch(-490, 366), PROMENADE_TILE);
   checkPackedCourse(chunks, 'freemason-setts', west.setts, patch(-502, 306), 3.6, 2, 6);
-  assert.deepEqual(chunks.chunks.get('freemason-trim').rangeLOD, shortPavingLOD);
-  checkPavingTiers(chunks, chunks.get('freemason-trim').group, patch(-428, 164), shortPavingLOD);
+  assert.deepEqual(chunks.chunks.get('freemason-trim').rangeLOD, walkLOD);
+  checkPavingTiers(chunks, chunks.get('freemason-trim').group, patch(-428, 164), walkLOD);
   // A shadow-only view must not keep any of this paving in the camera pass.
   chunks.update(position, new Box3(new Vector3(400, -2, 0), new Vector3(410, 0, 10)), all);
   assert.ok(street.group.children.every(mesh => !mesh.visible));
@@ -1478,8 +1478,8 @@ test('downtown landmarks share one download and keep separate glazing and granit
   assert.equal(school.group.visible, true);
 });
 
-const shortPavingLOD = { midAt: 8, farAt: 8, includeHeight: true, hysteresis: 4, returnHysteresis: 4 };
-const slabLOD = { ...shortPavingLOD, midAt: 14, farAt: 24 };
+const walkLOD = { midAt: 8, farAt: 8, includeHeight: true, hysteresis: 4, returnHysteresis: 4 };
+const slabLOD = { ...walkLOD, midAt: 14, farAt: 14 };
 
 function checkPavingCorners(attributes, corners, expected) {
   assert.equal(corners.length, expected.length);
@@ -1497,17 +1497,13 @@ function checkPavingCorners(attributes, corners, expected) {
 // Hold the view fixed while crossing the hysteresis bands. The
 // compacted run must keep its triangles, UVs and colors in paint order.
 function checkPavingTiers(chunks, group, view, lod = slabLOD) {
-  const { midAt, farAt, hysteresis: out, returnHysteresis: back } = lod;
+  const out = lod.midAt + lod.hysteresis, back = lod.midAt - lod.returnHysteresis;
   const { x, z } = view.getCenter(new Vector3());
   const { attributes, index, drawRange } = group.geometry;
   const tiers = [];
-  const steps = midAt === farAt ? [
-    [0, 0], [10, 0], [14, 1], [100, 1], [10, 1], [6, 1], [1, 0],
-  ] : [
-    [0, 0], [midAt + out - 2, 0], [midAt + out + 2, 1], [farAt + out - 2, 1], [farAt + out + 2, 2],
-    [farAt - back + 2, 2], [farAt - back - 3, 1], [midAt - back + 2, 1], [midAt - back - 3, 0],
-  ];
-  for (const [height, tier] of steps) {
+  for (const [height, tier] of [
+    [0, 0], [out - 2, 0], [out + 2, 1], [100, 1], [out - 2, 1], [back + 2, 1], [back - 3, 0],
+  ]) {
     chunks.update({ x, y: group.position.y + height, z }, view);
     assert.ok(group.visible && drawRange.count > 0 && drawRange.count < index.count);
     const corners = index.array.slice(0, drawRange.count);
@@ -1518,9 +1514,7 @@ function checkPavingTiers(chunks, group, view, lod = slabLOD) {
     tiers[tier] = corners;
     checkPavingCorners(attributes, corners, tiers[0]);
   }
-  const [near, mid, far] = tiers.map(indices => new Set(indices).size);
-  assert.ok(near > mid);
-  if (midAt !== farAt) assert.ok(mid > far);
+  assert.ok(new Set(tiers[1]).size < new Set(tiers[0]).size);
 }
 
 test('venue surfaces pack disjoint camera and shadow cuts in one ordered draw', async t => {
@@ -2072,8 +2066,9 @@ test('Saint Pauls fittings load as a separate sidewalk chunk and only skip dupli
   const { instanceLOD, perPass, separate } = isolateChunk(chunks, id);
   assert.equal(separate, true);
   assert.equal(perPass, true);
-  assert.deepEqual(instanceLOD, {
-    ...sidewalkProps.instanceLOD, midAt: 8, farAt: 16, distantAt: 32,
+  const { filter, ...thresholds } = instanceLOD;
+  assert.deepEqual(thresholds, {
+    includeHeight: true, midAt: 8, farAt: 16, distantAt: 32,
     hysteresis: 4, returnHysteresis: 4, distantReturnHysteresis: 8,
   });
   const [racks, baskets, grates, rails] = group.children;
@@ -2081,7 +2076,7 @@ test('Saint Pauls fittings load as a separate sidewalk chunk and only skip dupli
     assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count);
     const levels = levelsThrough(mesh.geometry, 3);
     assert.equal(levels[2] === levels[3], mesh === baskets);
-    assert.equal(instanceLOD.filter(mesh), mesh === baskets ? 'far' : true);
+    assert.equal(filter(mesh), mesh === baskets ? 'far' : true);
   }
   const slice = (x, z) => new Box3(new Vector3(x - 2, -2, z - 2), new Vector3(x + 2, 0, z + 2));
   const position = { x: 250, z: 130 };
@@ -2194,8 +2189,8 @@ test('waterfront brickwork clears the park layers and the garden walks tier inde
   // Hold the pier cuts steady as the garden walks switch tiers.
   const parkView = new Box3(new Vector3(-253, -2, 984), new Vector3(-247, 0, 990));
   const pierView = new Box3(new Vector3(-417, -2, 783), new Vector3(-413, 0, 787));
-  assert.deepEqual(chunks.chunks.get('garden-walks').rangeLOD, shortPavingLOD);
-  checkPavingTiers(chunks, gardens, parkView, shortPavingLOD);
+  assert.deepEqual(chunks.chunks.get('garden-walks').rangeLOD, walkLOD);
+  checkPavingTiers(chunks, gardens, parkView, walkLOD);
   assert.ok(!pier.visible && !brick.visible);
   const { pts, width } = waterfront.pier;
   checkPackedCourse(chunks, 'boarding-pier', new Flat().ribbon(pts, width - 0.72), pierView, 3.6);

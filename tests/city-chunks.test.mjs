@@ -3300,6 +3300,32 @@ test('compact blocks share outer distance checks and keep hidden ranges at their
   check(200, 7, [...far, ...far, 0]);
 });
 
+test('a fully contained tiered batch still checks distance by block, including its short tail', () => {
+  // Eight full blocks and a final pair of triangles. Only the closest
+  // block needs per-range checks, even without any active clip planes.
+  const positions = [];
+  for (let i = 0; i < 513; i++) {
+    const x = Math.floor(i / 64) * 100;
+    positions.push(x, 0, 0, x + 1, 0, 0, x, 0, 1, x, 0, 0, x, 0, 1, x - 1, 0, 0);
+  }
+  const mesh = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(positions, 3)));
+  const chunks = new CityChunks(new Group(), []);
+  chunks.addStatic('walk', mesh, { cameraOnly: true, cullRanges: 'compact', rangeSize: 2,
+    rangeLOD: { midAt: 8, farAt: 8, hysteresis: 4, returnHysteresis: 4 } });
+  const view = new Frustum().setFromProjectionMatrix(new Matrix4().makeOrthographic(-20, 820, 20, -20, -20, 20));
+  for (const x of [0, 800, 400]) {
+    let reads = 0;
+    chunks.update({ x, get z() { reads++; return 0; } }, view);
+    assert.ok(reads <= 1 + 9 + 64, 'one batch, nine blocks and at most one near block');
+    const { index, drawRange } = mesh.geometry;
+    assert.equal(drawRange.count, 513 * 6);
+    for (let i = 0; i < 513; i++) {
+      const near = Math.floor(i / 64) * 100 === x;
+      assert.equal(index.getX(i * 6 + 3), i * 6 + (near ? 3 : 0));
+    }
+  }
+});
+
 test('range tiers require compact draws and ordered finite thresholds', () => {
   const make = (lod, cullRanges = 'compact') => new CityChunks(new Group(), [{
     id: 'road', bounds, cameraOnly: true, cullRanges, rangeLOD: { midAt: 10, farAt: 20, ...lod },

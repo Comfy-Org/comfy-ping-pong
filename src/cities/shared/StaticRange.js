@@ -862,12 +862,15 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
     const batchMask = !view ? 0 : testBatch ? clip(view, bounds, planes, false, 0, shadow) : planes;
     const limit = batchMask < 0 ? 0 : boxes.length;
     const batchBeyond = tiers && limit > 1 && tiers.beyond(bounds, camera, y);
+    // A wide view can contain the whole batch while only a few blocks
+    // are near enough to need individual distance checks.
+    const checkBlocks = blocks.length && (batchMask || (tiers && !batchBeyond));
     let blockMask = batchMask, beyond = batchBeyond;
     for (let base = 0, stop; base < limit; base = stop) {
-      if (batchMask && blocks.length && base % COMPACT_BLOCK === 0) {
+      if (checkBlocks && base % COMPACT_BLOCK === 0) {
         // A final block with only one run has the same bounds as that
         // run. Inherit the batch planes, never the previous block's mask.
-        blockMask = base + COMPACT_RUN < limit
+        blockMask = batchMask && base + COMPACT_RUN < limit
           ? clip(view, blocks[base / COMPACT_BLOCK], batchMask, false, blockHint, shadow) : batchMask;
         if (blockMask < 0) {
           blockHint = -blockMask;
@@ -876,8 +879,8 @@ function compactDraw(geometry, { bounds, boxes, groups, blocks, offsets: boundar
         }
         if (tiers && !batchBeyond) beyond = tiers.beyond(blocks[base / COMPACT_BLOCK], camera, y);
       }
-      // Test an intact, fully contained batch as one ordered run.
-      stop = batchMask ? Math.min(base + (blockMask ? COMPACT_RUN : COMPACT_BLOCK), limit) : limit;
+      // A contained batch with no remaining tier checks is one ordered run.
+      stop = batchMask || checkBlocks ? Math.min(base + (blockMask ? COMPACT_RUN : COMPACT_BLOCK), limit) : limit;
       const mask = blockMask && base < groupLimit
         ? clip(view, groups[base / COMPACT_RUN], blockMask, false, runHint, shadow) : blockMask;
       if (mask < 0) {
