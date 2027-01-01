@@ -13,7 +13,7 @@ import { belmontDeck } from './BelmontDeck.js';
 import { belmontBay, dukeBay } from './WestApartments.js';
 import { studioSpan } from './StudioTerrace.js';
 import { recreation, studioBay, studioFrame, studioScreen } from './WestCivic.js';
-import { basementGrille, corniceDrops, mewsBay, rowLight, sillBox, workshopBay, yarmouthWall } from './Yarmouth.js';
+import { basementGrille, corniceDrops, mewsBay, rowLight, sillBox, terraceHip, workshopBay, yarmouthWall } from './Yarmouth.js';
 import { historicWindow, houseEntry, houseGrid, terraceSash } from './WestHouses.js';
 
 const { bronze, cornice, lintel, masonry, precast, recess, silver, slate,
@@ -1017,4 +1017,79 @@ export function westUpper(mass, glass, outline, id, base, top) {
     band(0, w, top - 0.42, top - 0.25, 0.18, screen ? bronze : cornice);
     band(0, w, top - 0.25, top + 0.08, 0.34, screen ? slate : lintel, -0.38);
   });
+}
+
+// The narrow outbuilding between the two Yarmouth drives sits right
+// against the brick crossing. Recess the doors and all their hardware
+// inside the stone skirt. Only the roof projects over the end wall.
+export function laneStore(mass, bricks, glass, ring) {
+  const eave = 2.92, wall = masonry[2], paint = FRONTAGE.paint[4];
+  const outline = [];
+  around(mass, ring, (f, i) => {
+    const { point, band, panel, length: w } = f;
+    const brick = (l, r, base, high) => brickFace(bricks, point(l), point(r), high, wall, base,
+      { offset: w - r, rise: base });
+    outline.push(ring[i]);
+    band(0, w, eave - 0.16, eave, 0.105, lintel, -0.18);
+    if (i % 2) {
+      brick(0, w, 0, eave);
+      const x = w / 2;
+      band(x - 0.39, x + 0.39, 1.93, 2.5, 0.043, recess);
+      for (let k = 0; k < 6; k++) {
+        const y = 1.96 + k * 0.09;
+        band(x - 0.37, x + 0.37, y, y + 0.052, 0.078, slate);
+      }
+      return;
+    }
+    const door = i === 2, half = door ? 1.04 : 0.76;
+    let start = 0;
+    for (let j = 0; j < 3; j++) {
+      const x = w * (j + 0.5) / 3, l = x - half, r = x + half;
+      outline.push(point(l), point(l, -0.24), point(r, -0.24), point(r));
+      brick(start, l, 0, eave);
+      start = r;
+      band(l, r, 2.48, eave, 0, wall, -0.24);
+      brick(l, r, 2.48, eave);
+      band(l - 0.098, r + 0.098, 2.48, 2.62, 0.083, precast, -0.25);
+      const sill = door ? 2.05 : 1.52;
+      band(l, r, sill, 2.48, -0.146, lintel, -0.25);
+      for (let k = 0; k < 4; k++) {
+        const a = l + half * k / 2;
+        glass.panel(point(a + 0.035), point(a + half / 2 - 0.035), sill + 0.06, 2.42, windows[1], -0.121, FRONTAGE.sky);
+      }
+      if (!door) {
+        band(l, r, 0, sill, 0, wall, -0.24);
+        brick(l, r, 0, sill);
+        band(l - 0.06, r + 0.06, sill - 0.12, sill, 0.079, precast, -0.25);
+        continue;
+      }
+      band(l, r, 0, 0.085, 0.085, precast, -0.25);
+      band(l, r, 0.085, sill, -0.154, recess, -0.25);
+      for (const s of [-1, 1]) {
+        const mid = x + s * half / 2;
+        for (let k = 0; k < 6; k++) {
+          const a = mid + half * (k / 6 - 0.5);
+          panel(a + 0.009, a + half / 6 - 0.009, 0.1, sill, paint, -0.132);
+        }
+        for (const y of [0.22, 1.76]) {
+          band(mid - 0.487, mid + 0.487, y, y + 0.135, -0.089, paint, -0.16);
+          const pin = mid + s * 0.28;
+          band(pin - 0.206, pin + 0.206, y + 0.046, y + 0.089, -0.071, bronze, -0.101);
+        }
+        // Brace each leaf from the bottom hinge to the meeting stile.
+        const brace = u => f.rect(u - 0.062, u + 0.062, -0.098, -0.14);
+        mass.loft(brace(mid + s * 0.416), brace(mid - s * 0.416), 0.35, 1.77, paint);
+        const pull = x + s * 0.095;
+        band(pull - 0.024, pull + 0.024, 0.91, 1.17, -0.047, bronze, -0.16);
+      }
+    }
+    brick(start, w, 0, eave);
+  });
+  mass.block(outline, { top: eave, tone: wall, edges: false });
+  const f = face(mass, ring[2], ring[3]);
+  const foot = f.rect(-0.04, f.length + 0.04, 0.06, -2.25);
+  const ridge = f.rect(0.98, f.length - 0.98, -1.06, -1.13);
+  mass.loft(foot, ridge, eave, eave + 0.76, slate, { cap: true, soffit: true });
+  terraceHip(mass, foot, 1.02, 1.12, eave, 0.76);
+  f.band(0.94, f.length - 0.94, eave + 0.74, eave + 0.84, -1.003, bronze, -1.17);
 }

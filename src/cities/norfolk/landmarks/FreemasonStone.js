@@ -204,10 +204,10 @@ function mansardDoor(mass, glass, f, x) {
 
 // Cut the full height of each opening from the backing block, then
 // close the spandrels with the same brick courses as the piers.
-function houseWall(mass, bricks, glass, f, axes, top, doorX = null) {
+function houseWall(mass, bricks, glass, f, axes, top, doorX = null, tone = red) {
   const street = doorX !== null;
   const { point, length: w, band } = f, cuts = [];
-  const bond = (l, r, base, high) => brickFace(bricks, point(l), point(r), high, red, base,
+  const bond = (l, r, base, high) => brickFace(bricks, point(l), point(r), high, tone, base,
     { offset: w - r, rise: base });
   const split = street ? 4.4 : top / 2;
   let start = 0;
@@ -218,7 +218,7 @@ function houseWall(mass, bricks, glass, f, axes, top, doorX = null) {
     bond(start, l, 0, top);
     start = r;
     const fill = (a, b, low, high) => {
-      band(a, b, low, high, 0, red, -depth);
+      band(a, b, low, high, 0, tone, -depth);
       bond(a, b, low, high);
     };
     if (door) {
@@ -783,4 +783,128 @@ export function freemasonBay(mass, bricks, glass, decks, ring) {
     mass.block(stack(0.48, 0.32), { base: ridge - 1.24, top: ridge + 0.92, tone: red, edges: false });
     terraceStack(mass, bricks, stack, ridge - 0.54, ridge + 0.92);
   }
+}
+
+// The brick path on Bute meets the right-hand bay. Keep the bottom
+// tread on its head course and both columns clear of the garden bed.
+function buteEntry(mass, glass, f, x) {
+  const { band, point } = f;
+  for (let i = 0; i < 3; i++) {
+    const y = i * 0.16, d = 1.42 - i * 0.29;
+    band(x - 0.94, x + 0.94, y, y + 0.12, d - 0.04, t.masonry[2], -0.32);
+    band(x - 0.97, x + 0.97, y + 0.12, y + 0.16, d, t.precast, -0.32);
+  }
+  band(x - 0.82, x + 0.82, 0.48, 3.08, -0.24, white, -0.34);
+  const reveal = face(mass, point(0, -0.23), point(f.length, -0.23));
+  panelDoor(mass, reveal, x, 0.5, 0.48, 2.64, 0.016, t.paint[2]);
+  glass.panel(point(x - 0.71), point(x + 0.71), 2.72, 3, t.windows[1], -0.21, t.sky);
+  for (const s of [-1, 1]) {
+    const light = x + s * 0.65, post = x + s * 0.83;
+    glass.panel(point(light - 0.071), point(light + 0.071), 0.88, 2.61, t.recess, -0.21, t.sky);
+    band(x + s * 0.24 - 0.02, x + s * 0.24 + 0.02, 2.7, 3.04, -0.186, white, -0.25);
+    band(post - 0.075, post + 0.075, 0.48, 3.18, 0.08, white, -0.31);
+    band(post - 0.079, post + 0.079, 0.48, 3.18, 0.76, white, 0.6);
+    for (const y of [0.48, 3.03]) band(post - 0.116, post + 0.116, y, y + 0.16, 0.8, t.lintel, 0.56);
+  }
+  band(x - 1.01, x + 1.01, 3.08, 3.24, 0.89, white, -0.33);
+  pediment(mass, f, x, 1.08, 3.32, 0.39, 0.96, -0.04);
+}
+
+// Keep the painted upper storey over the darker brick base. Recess the
+// sashes behind both finishes and wrap the cladding around the jambs.
+function buteFacade(mass, bricks, glass, f, eave) {
+  const { band, point, length: w } = f;
+  const split = 3.63, door = 6.1, cuts = [];
+  const wall = (l, r, low, high) => {
+    if (low < split) {
+      band(l, r, low, Math.min(split, high), 0, t.masonry[2], -0.32);
+      brickFace(bricks, point(l), point(r), Math.min(split, high), t.masonry[2], low,
+        { offset: w - r, rise: low });
+    }
+    if (high <= split) return;
+    band(l, r, Math.max(low, split), high, 0.01, t.wilsonSage, -0.32);
+    for (let y = split; y < high; y += 0.2) {
+      if (y > low) f.panel(l, r, y - 0.014, y, t.cornice, 0.019);
+    }
+  };
+  let last = 0;
+  for (const x of [1.22, w / 2, door]) {
+    const half = x === door ? 0.82 : 0.58, l = x - half, r = x + half;
+    wall(last, l, 0, eave);
+    cuts.push(point(l), point(l, -0.32), point(r, -0.32), point(r));
+    if (x === door) {
+      buteEntry(mass, glass, f, x);
+      wall(l, r, 3.08, split);
+      wall(l, x - 0.58, split, eave);
+      wall(x + 0.58, r, split, eave);
+    } else {
+      wall(l, r, 0, 0.88);
+      wall(l, r, 3.01, split);
+      shutteredSash(glass, f, x, 0.88, 3.01, -0.18);
+      band(l - 0.095, r + 0.095, 3.01, 3.19, 0.096, t.lintel, -0.32);
+    }
+    wall(x - 0.58, x + 0.58, split, 4.21);
+    wall(x - 0.58, x + 0.58, 6.33, eave);
+    shutteredSash(glass, f, x, 4.21, 6.33, -0.18);
+    band(x - 0.66, x + 0.66, 6.33, 6.45, 0.103, white, -0.32);
+    last = r;
+  }
+  wall(last, w, 0, eave);
+  band(0, w, split, split + 0.13, 0.112, white, -0.09);
+  band(-0.09, w + 0.09, eave - 0.18, eave, 0.34, t.lintel, -0.1);
+  for (const x of [0.21, 2.42, 4.9, w - 0.21]) {
+    for (const d of [-0.09, 0.09]) band(x + d - 0.05, x + d + 0.05, eave - 0.46, eave - 0.17, 0.28, white);
+  }
+  return cuts;
+}
+
+// The shoulder in the mapped lot marks the end of the two-storey
+// street house. Fit a lower kitchen wing into the narrow rear strip.
+export function buteHouse(mass, bricks, glass, decks, ring) {
+  const front = face(mass, ring[2], ring[3]);
+  const { point, length: w } = front, eave = 7.12, lower = 6.18;
+  const left = face(mass, ring[2], ring[1]);
+  const shoulder = left.point(15.9);
+  const main = [ring[2], ring[3], ring[4], shoulder];
+  const wing = [ring[5], ring[0], ring[1], shoulder];
+  const walls = (loop, top, openings) => {
+    const outline = [];
+    loop.forEach((a, i) => {
+      const f = face(mass, a, loop[(i + 1) % loop.length]);
+      outline.push(a);
+      if (loop === main && i === 0) outline.push(...buteFacade(mass, bricks, glass, front, top));
+      else if (openings[i]) {
+        outline.push(...houseWall(mass, bricks, glass, f, openings[i], top, null, t.masonry[2]));
+        f.band(0, f.length, top - 0.16, top, 0.18, t.lintel, -0.16);
+      }
+    });
+    mass.block(outline, { top, tone: t.masonry[2], roof: t.slate, edges: false });
+  };
+  const bays = [1.93, 5.94, 9.96, 13.97];
+  walls(main, eave, { 1: bays, 2: [1.18], 3: bays });
+  walls(wing, lower, { 0: [2.05, 6.03], 1: [1.23, 3.68], 2: [2.04, 6.04] });
+
+  // A transverse ridge over the street rooms, with the two narrower
+  // pitches running back down the lot. Bury their heads under the ridge.
+  const side = face(mass, ring[3], point(w, -8.4));
+  gable(mass, bricks, decks, side, w, eave, 3.08, t.masonry[2], true, white);
+  gable(mass, bricks, decks, face(mass, ring[4], shoulder), 10.84, eave, 2.16, t.masonry[2], true, white);
+  const rear = face(mass, ring[0], ring[1]);
+  gable(mass, bricks, decks, rear, 8.32, lower, 1.69, t.masonry[2], false, white);
+  roundLight(mass, glass, rear, rear.length / 2, 0.32, lower + 0.29, lower + 0.81, 0.09);
+  for (const x of [1.81, w - 1.81]) {
+    const dormer = face(mass, point(x - 0.73, -0.72), point(x + 0.73, -0.72));
+    dormer.band(0, 1.46, 7.57, 9.11, 0, t.slate, -2.72);
+    dormer.band(0, 1.46, 7.57, 9.11, 0.062, white);
+    dividedSash(glass, dormer, 0.73, 0.52, 7.72, 9.03, 0.078);
+    gable(mass, bricks, decks, dormer, 2.72, 9.11, 0.43, white, false, t.lintel);
+  }
+  const stack = (a, b) => front.rect(w / 2 - a, w / 2 + a, -10.8 + b, -10.8 - b);
+  mass.block(stack(0.48, 0.32), { base: 8.46, top: 10.14, tone: red, edges: false });
+  terraceStack(mass, bricks, stack, 9.02, 10.14);
+  for (const x of [w / 2 - 0.23, w / 2 + 0.23]) {
+    front.band(x - 0.13, x + 0.13, 10.15, 10.46, -10.67, t.masonry[1], -10.93);
+    front.band(x - 0.15, x + 0.15, 10.46, 10.55, -10.65, t.masonry[2], -10.95);
+  }
+  for (const x of [0.12, w - 0.12]) rainLeader(mass, front, x, eave, 0.31, t.bronze);
 }
