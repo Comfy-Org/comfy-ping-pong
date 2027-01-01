@@ -365,7 +365,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Use a single wide remap like the garden walks. The longer junction
     // cuts keep their 18 m outward and 10 m return boundaries.
     roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
-      chunkBounds(-598, 593, -618, 1082, STREET - 0.01),
+      chunkBounds(-609, 593, -618, 1082, STREET - 0.01),
       { rangeSize: meshTriangleRanges(12, 48), rangeLOD: { ...rimLOD, midAt: 14, farAt: 14 } }),
     // A rail groove can pass through several junctions. Clip each face
     // independently, including the folded divider and boarding paint.
@@ -393,9 +393,9 @@ export function streetChunks(street, shadows, benches, mass) {
     roadLayer('shop-aprons', 'Brick walks and shop aprons', granbyPavers, 1.92,
       chunkBounds(-583, 576, -619, 965)),
     roadLayer('walk-verges', 'Medians and verges', lawn, 1,
-      chunkBounds(-570, 594, -612, 980)),
+      chunkBounds(-609, 594, -612, 980)),
     roadLayer('crossing-beds', 'Downtown crossing beds', asphalt, 1,
-      chunkBounds(-595, 574, -608, 987)),
+      chunkBounds(-609, 574, -608, 987)),
     // The west walk batches also collect distant crossings and aprons.
     // Keep brick and stone packed up close. Tier the scored gutters per run.
     roadLayer('historic-walks', 'Historic brick walks', promenadeBrick, PROMENADE_TILE,
@@ -405,7 +405,7 @@ export function streetChunks(street, shadows, benches, mass) {
     roadLayer('brick-crossings', 'Brick crossings', promenadeBrick, PROMENADE_TILE,
       chunkBounds(-576, -66, 144, 753), courseRanges),
     roadLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
-      chunkBounds(-593, 256, 89, 600, STREET - 0.01),
+      chunkBounds(-609, 256, 89, 600, STREET - 0.01),
       { ...courseRanges, rangeLOD: walkLOD }),
     // The market apron clears both water surfaces and the Green. Keep
     // it last in the solid draw and clip each face independently.

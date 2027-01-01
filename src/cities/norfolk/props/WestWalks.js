@@ -1,5 +1,6 @@
 import { farragutPark } from '../landmarks/FarragutPark.js';
 import { Flat } from '../geometry.js';
+import { sidewalkCurb } from '../PlazaApproach.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { forkPans } from './ChurchVerges.js';
 import { freemasonGardens } from './FreemasonGardens.js';
@@ -53,6 +54,7 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   };
   const paths = new Map(plan.paths.map(p => [p.id, p]));
   const road = id => plan.roads.find(r => r.id === id);
+  let belmontWalk;
   for (const id of [
     400602397, 400602398, 400602402, 400602386, // York and Belmont
     1304304269, 1492961057, // short Yarmouth return at York
@@ -60,6 +62,7 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   ]) {
     const { pts, width } = paths.get(id);
     panels(downtown, pts, width);
+    if (id === 1304304269) belmontWalk = downtown.at(-1);
     if (id === 400602386 || id === 1304304269) downtown.at(-1).promenade = true;
   }
 
@@ -434,7 +437,10 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   yorkWalk({ mass, borders, paving, grass, clay, tables, crossingBed, landings },
     york, parkDrive, road(400602399), paths.get(400602402), paths.get(400602392));
   const shop = footprint(407401934);
-  belmontLandings({ mass, landings, walks, bars, paving, gardens }, road(1493522560), paths.get(1304304266), shop);
+  const belmontCorner = { mass, landings, paving, gardens, crossingBed };
+  belmontLandings({ ...belmontCorner, walks, bars }, road(1493522560), paths.get(1304304266), shop, belmontWalk);
+  belmontRefuge({ ...belmontCorner, grass, borders }, paths.get(1304304267));
+  belmontShop({ mass, landings, trees, gardens }, shop, paths.get(1304304269), road(20587631));
   yorkApproach({ mass, borders, paving, clay, gardens, trees, landings, walks }, paths, hall, shop);
   const yorkEnd = dukeYork({ mass, borders, downtown, landings, clay, grass, gardens, trees, paving, bars, crossingBed },
     paths, york, road(408753401));
@@ -658,33 +664,120 @@ function pairedRamps(paving, incoming, outgoing) {
   return angle;
 }
 
-// The traffic island and the Yarmouth ramp lie just beyond the
-// historic brick field. Carry the concrete up to the street and
-// lay one continuous ladder between the two dropped edges.
-function belmontLandings({ mass, landings, walks, bars, paving, gardens }, avenue, crossing, shop) {
+// The two carriageways meet the short median path at different angles.
+// Split the flags at its midpoint, with a square warning panel facing
+// each ladder. The short nose stops inside the survey circle.
+function belmontRefuge({ mass, grass, borders, paving, landings, gardens, crossingBed }, link) {
+  const { length, point } = edgeFrame(...link.pts);
+  for (const side of [-1, 1]) {
+    const ramp = { length: length / 2, width: 3.2,
+      at: (t, d) => point(length / 2 + side * t, side * d) };
+    landings.push(ramp);
+    warning(paving, ramp);
+    // The paths have round end caps. Square the asphalt off at each
+    // granite sill, completely under the first stripe of each ladder.
+    const toe = (t, d) => ramp.at(ramp.length + t, d);
+    crossingBed.shape([toe(0, -1.78), toe(1.52, -1.78), toe(1.52, 1.78), toe(0, 1.78)]);
+  }
+
+  // Follow the bend on the long side. Keep the channel outside the
+  // granite, with a full inlet on each of the long straight runs.
+  function island(points) {
+    const rim = points.map(([x, d]) => point(x, d));
+    grass.shape(rim);
+    banks(mass, borders, [...rim, rim[0]], 0, [1], false);
+    const curb = borders.at(-1);
+    curb.width = 0.31;
+    sidewalkCurb(mass, curb.stations, curb.width, false, false);
+    paving.gutter(curb, { frameInlets: true, fitEnds: true });
+  }
+  island([[3.32, -2.32], [1.97, -2.32], [1.35, -3.09], [5.21, -20.36],
+    [6.12, -21.07], [9.16, -21.07], [9.84, -20.23], [6.04, -3.05], [5.17, -2.32]]);
+  island([[2.61, 2.36], [3.89, 2.36], [4.3, 2.92], [3.97, 4.03],
+    [3.26, 4.57], [-0.32, 4.57], [-0.72, 4.03], [-0.34, 2.87], [0.34, 2.36]]);
+  gardens.bed(point(4.14, -5.74), point(5.22, -10.61));
+  gardens.bed(point(5.79, -13.02), point(7.06, -18.68));
+}
+
+// The shop threshold is parallel to the displays. Taper the outer
+// file to the promenade and keep a clear opening opposite the doors.
+function belmontShop({ mass, landings, trees, gardens }, shop, walk, street) {
+  const { point, length } = edgeFrame(shop[2], shop[3]);
+  const mid = length / 2, [a, b] = walk.pts;
+  const inner = edgeFrame(a, b).point(0, walk.width / 2);
+  const [x, z] = point(0), [u, v] = point(1);
+  const depth = t => {
+    const [i, j] = point(t);
+    return ((inner[0] - i) * (b[1] - a[1]) - (inner[1] - j) * (b[0] - a[0])) /
+      ((u - x) * (b[0] - a[0]) + (v - z) * (b[1] - a[1]));
+  };
+  const span = depth(mid) - 0.13;
+  landings.push({ length: span, width: 3.54, files: 3,
+    at: (t, d) => point(mid - d, 0.13 + (depth(mid - d) - 0.13) * t / span) });
+
+  // The brick strip narrows towards the corner. Set the root wells
+  // back from the two dropped curbs and clear of the existing inlet.
+  const bank = edgeFrame(street.pts[3], street.pts[4]);
+  const at = (t, d) => bank.point(t, street.width / 2 + d);
+  for (const [id, center] of [[13043042690, 1.93], [13043042691, 12.83]]) {
+    gardens.treeStrip(at, center, () => 1.58);
+    trees.push({ id, at: at(center, 0.97), size: 0.77, clearance: 4.67, spreading: true });
+  }
+  for (const t of [6.87, 15.54]) hallLantern(mass, at(t, 0.96));
+}
+
+// Meet the Yarmouth ramp on a mitre. Cut the end of the shop walk
+// against its outside edge, so the three panels have no overlap.
+function belmontLandings({ mass, landings, walks, bars, paving, gardens, crossingBed }, avenue, crossing, shop, walk) {
   const [heel, centre, island] = crossing.pts;
   const approach = edgeFrame(heel, centre);
   const { point } = edgeFrame(avenue.pts[2], avenue.pts[1]);
   const half = avenue.width / 2;
   const [u, v] = point(1);
   const depth = (heel[0] - centre[0]) * (v - centre[1]) - (heel[1] - centre[1]) * (u - centre[0]);
-  const length = approach.length * (1 - half / depth);
+  // Bring the sill out to the edge of the channel so the two
+  // warning surrounds fit on their own sides of the diagonal joint.
+  const length = approach.length * (1 - half / depth) + 0.46;
   const lip = d => approach.point(length, d);
+  const ramp = { width: crossing.width, at: approach.point, length };
+  const side = landings.find(l => l.crossing === 1492961056 && edgeFrame(l.at(0, 0), heel).length < 0.01);
+  const [a, b] = side.at(0, 1);
+  const offset = ([x, z]) => (x - heel[0]) * (a - heel[0]) + (z - heel[1]) * (b - heel[1]);
+  const rate = offset(walk.at(walk.length, 0)) - offset(walk.at(walk.length - 1, 0));
+  walk.endCut = -offset(walk.at(walk.length, 1)) / rate;
+  walk.length -= side.width / 2 / rate;
+  landings.push(ramp);
+  const angle = pairedRamps(paving, ramp, side);
+  const reach = (side.length - length * Math.cos(angle)) / Math.sin(angle);
+  const arc = paving.returnGutter(lip(-crossing.width / 2 - 0.24), lip(reach),
+    side.at(side.length, side.width / 2 + 0.24));
+  banks(mass, [], arc, 0, [-1]);
+  crossingBed.shape([...arc, approach.point(length + 0.81, reach - 0.89),
+    approach.point(length + 0.81, -crossing.width / 2)]);
+
   const start = lip(crossing.width / 2 + 0.52);
   const line = [start, point(5.6, half), point(12.4, half)];
-  walks.shape([...line, point(13.1, 10.83), shop[2], heel, approach.point(0, -crossing.width / 2),
-    lip(-crossing.width / 2)]);
+  walks.shape([...line, point(13.1, 10.83), shop[2], walk.at(walk.length, walk.half), heel, ...arc.slice().reverse()]);
   bars.stripes([approach.point(length + 0.16), centre.map((v, i) => v + 0.93 * (island[i] - v))], crossing.width);
 
-  // Only the street mesh reaches the outermost section. Keep the
-  // dropped stone and gutter on the same mitre outside the crossing.
+  // Cut the short walk between the hedge and the channel.
+  // The first joint follows the ramp, the last follows the avenue.
+  const inner = d => approach.point(0.38 - d, crossing.width / 2);
+  const outer = d => point(12.32, half + 1.65 + d);
+  const run = edgeFrame(inner(0), outer(0));
+  landings.push({ length: run.length, width: 2, at(t, d) {
+    const a = inner(d), b = outer(d);
+    return a.map((x, i) => x + (b[i] - x) * t / run.length);
+  } });
+
+  // Keep the short bank and gutter on the same mitre near the rim.
   const curbs = [];
   banks(mass, curbs, line, 0, [1]);
   const { stations } = curbs[0];
   for (let i = 1; i < stations.length; i++) forkPans(mass, stations[i - 1], stations[i], 1, []);
   gardens.bed(point(7.3, 9.36), point(11.63, 9.36));
   for (const ramp of landings) {
-    if (ramp.crossing !== 1492961056 && ramp.crossing !== 400602403) continue;
+    if (ramp === side || (ramp.crossing !== 1492961056 && ramp.crossing !== 400602403)) continue;
     warning(paving, ramp);
     const { at, length, width } = ramp;
     if (ramp.crossing === 400602403) paving.sill(at(length, -width / 2), at(length, width / 2));
