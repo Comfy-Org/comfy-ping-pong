@@ -9,7 +9,7 @@ import { STREET } from './landmarks/Podium.js';
 import { garageBays, garageMouth, garageRamp } from './landmarks/ScopeGarage.js';
 import { cornerStair, garageStair, exhibition } from './landmarks/ExhibitionCanopy.js';
 import { sidewalkCurb, terraceCurb } from './PlazaApproach.js';
-import { FRONTAGE, leafTints } from './materials.js';
+import { FRONTAGE, flagColors, leafTints } from './materials.js';
 import { within } from './plan.js';
 import { arenaGutter, medianIsland, medianSection, carriagewayEdges } from './Median.js';
 
@@ -569,6 +569,55 @@ function plantedMedian(from, to, section, turf, walks, kerbs, mass, asphalt) {
   }
 }
 
+// Low drifts of strap leaves. The same local frame places the mulch,
+// folded blades and shade, whether the bed follows a curb or a walk.
+function vergePlanting(mass, shadows, point, half, radius, seed) {
+  const rim = d => Array.from({ length: 24 }, (_, i) => {
+    const a = i * Math.PI / 12;
+    return point((half + d) * Math.cos(a), -(radius + d) * Math.sin(a));
+  });
+  mass.loft(rim(0), rim(-0.036), 0, 0.022, FRONTAGE.hotelGlass[0], { cap: true });
+  shadows.patch(0, STREET, 0, 0, [[rim(-0.08), 0.42], [rim(-0.01), 0.29], [rim(0.09), 0]], 0.024);
+
+  const size = Math.min(0.36, radius * 0.77);
+  const count = Math.ceil(half / (size * 0.64));
+  for (let i = 0; i < count; i++) {
+    const t = 2 * i / (count - 1) - 1;
+    const phase = seed + i * 2.4;
+    const x = (half - size) * t;
+    const z = (i % 2 ? 1 : -1) * (radius - size) * 0.62 * Math.sqrt(1 - t * t);
+    const r = size * (0.88 + 0.12 * Math.sin(phase));
+    const [u, v] = point(x, z);
+    const spread = Math.min(radius * 0.82, r * 1.38);
+    shadows.disc(u, STREET, v, spread * 0.48, spread * 0.82, 0.68, 10, 0.026);
+    for (let j = 0; j < 14; j++) {
+      const a = phase + j * 2.4, c = Math.cos(a), s = Math.sin(a);
+      // Broad outer leaves arch back down over the mulch. Alternate
+      // their lengths to break the edge where two tufts meet.
+      const low = j >= 8;
+      const reach = low ? spread * (0.93 + 0.15 * c) : r * (0.42 + 0.09 * j);
+      const height = r * ((low ? 0.74 : 1.49 - 0.085 * j) + 0.16 * Math.cos(3 * a));
+      const blade = (along, w) => {
+        const at = (d, side) => point(x + d * c - side * s, z + d * s + side * c);
+        return [at(along, w), at(along, -w), at(along - w * 0.59, 0)];
+      };
+      const fold = blade(reach * (low ? 0.58 : 0.45), r * (low ? 0.23 : 0.11));
+      const bend = height * (low ? 1 : 0.75);
+      const tip = blade(reach, 0.002);
+      mass.loft(blade(0.012, r * 0.048), fold, 0.018, bend, leafTints[4]);
+      if (low) mass.loft(tip, fold, height * 0.43, bend, leafTints[i % 3]);
+      else mass.loft(fold, tip, bend, height, leafTints[(i + j) % 4]);
+      // A few pale seed spikes stand just proud of the darker leaves.
+      if (j < 3 && Math.cos(phase) > 0) {
+        const stem = r * (1.3 + 0.27 * Math.sin(a));
+        mass.loft(blade(0, 0.006), blade(reach, 0.004), 0.018, stem, leafTints[3]);
+        mass.loft(blade(reach, r * 0.065), blade(reach * 1.19, 0.003),
+          stem, stem + r * 0.22, flagColors[4], { cap: true, soffit: true });
+      }
+    }
+  }
+}
+
 // The carriageways run diagonally past the brick courts. Set out the
 // two half-rounds normal to the local tangent, returning each side to
 // its own surveyed bank. The narrow end has a shorter, blunter nose.
@@ -593,6 +642,14 @@ function courtMedian(section, turf, walks, kerbs, mass, asphalt, shadows) {
     shadows.patch(0, STREET, 0, 0, [[strip(0.012), 0.6], [strip(0.089), 0.2], [strip(0.18), 0]], 0.014);
   };
   const [west, east] = medianIsland(106, 216, across, turf, kerbs, mass, channel);
+  // Keep both paved noses open. Stagger the beds about the centre
+  // line as the grass widens, holding the outer leaves off the kerb.
+  for (const [i, z] of [124, 139, 153, 165, 178, 191, 202].entries()) {
+    const { point, length } = edgeFrame(...across(z, 1));
+    const radius = Math.min(0.84, length * 0.21);
+    const mid = length * (i % 2 ? 0.59 : 0.41);
+    vergePlanting(mass, shadows, (t, d) => point(mid - d, t), 2.4 + radius * 1.7, radius, i);
+  }
   for (const south of [false, true]) {
     const tip = south ? west.length - 1 : 0;
     medianFan(mass, walks, joints, tip);
@@ -1516,7 +1573,9 @@ function vergePanel({ paving, shadows }, point, mid, half, left, right, grate) {
   shadows.patch(0, STREET, 0, 0, [[rim(0.021), 0.52], [rim(-0.046), 0]], 0.014);
 }
 
-function courtVerge(walk, bank, corners, crossing) {
+const courtTreeStations = [[], [14, 35], [8.6, 30]];
+
+function courtVerge(walk, bank, corners, crossing, mass) {
   // Follow the mitres at the back of the curb with a continuous
   // contact line. End it before both dropped crossing stones.
   for (let i = 2; i < bank.length - 1; i++) {
@@ -1540,6 +1599,19 @@ function courtVerge(walk, bank, corners, crossing) {
       const [a, b] = border[i - 1], [c, d] = border[i];
       return b + (d - b) * (t - a) / (c - a);
     };
+    // Flank the elliptical wells with short planting strips. Leave
+    // the stone headers and the last stretch by the ramp unobstructed.
+    for (const station of courtTreeStations[j]) {
+      for (const side of [-1, 1]) {
+        const t = station + side * 2.48;
+        const reach = 1.14;
+        if (t + reach > length - 3.62) continue;
+        if (headers.some(k => Math.abs(t - (k * step + 0.18)) < reach + half)) continue;
+        const width = Math.min(depth(t - reach), depth(t + reach)) - 0.1;
+        vergePlanting(mass, corners.shadows, (s, d) => point(t + s, 1.3 + width / 2 + d),
+          reach, Math.min(0.34, width / 2 - 0.05), t);
+      }
+    }
     // A narrow stone edge retains the brick against the grass. Stop
     // it at each panel cheek and leave the corner flares at grade.
     const edging = (start, end) => {
@@ -1617,7 +1689,7 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
   // mapped corner gives adjacent courses the same mitred cuts.
   const curve = paths.find(p => p.id === 1477357007).pts;
   pave([...walk, ...curve], walk.length - 1);
-  courtVerge(walk, bank, corners, paths.find(p => p.id === 1477357009));
+  courtVerge(walk, bank, corners, paths.find(p => p.id === 1477357009), mass);
   brick.ribbon(curve, 3.78, false);
   // Join the flared end of the crossing to the bend. The last
   // 2.68 metres already belong to the dropped pedestrian apron.
@@ -1749,7 +1821,7 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
     const edge = edgeFrame(walk[j], walk[j + 1]);
     // Plant in the curb strip, clear of the full sidewalk and the
     // crossing flare at Freemason. Stagger the crowns off the entries.
-    const sites = j === 1 ? [14, 35] : [8.6, 30];
+    const sites = courtTreeStations[j];
     // At the tightest site the trunk centre is 36 cm from the kerb
     // and 61 cm from the flags. Align the beds to the walk and turn
     // the two longest roots down the strip, clear of the metal edge.
