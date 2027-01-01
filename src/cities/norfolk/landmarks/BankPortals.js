@@ -1,5 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { bar as strut, roundel } from './NorthTrim.js';
+import { tube } from './NauticusSteel.js';
 
 const { cornice, lintel, recess, silver, slate, tires, theatreBlock: amber, windows, roofs } = FRONTAGE;
 
@@ -22,6 +23,34 @@ export function exitPair({ band, panel }, centre, half, depth, head) {
       depth + 0.065, slate, 0.052);
     band(handle - 0.024, handle + 0.024, 0.78, 1.6, depth + 0.099, silver, depth + 0.06);
     band(x - 0.18, x + 0.18, head - 0.098, head - 0.041, depth + 0.103, silver, depth + 0.05);
+  }
+}
+
+// Return the canopy soffit into the recess. Two shielded lamps sit
+// over the sidelights, clear of the louvre and the closer arms.
+function entryFittings(mass, f, mid, leaf) {
+  const { band, point, rect } = f;
+  for (const side of [-1, 1]) {
+    const lamp = mid + side * leaf * 1.44;
+    const trim = r => rect(lamp - r, lamp + r, .86 + r, .86 - r);
+    mass.loft(trim(.153), trim(.19), 3.681, 3.768, slate, { soffit: true });
+    mass.loft(trim(.117), trim(.128), 3.667, 3.681, lintel, { soffit: true });
+
+    // The keeper is on the fixed head, the closer body on the leaf.
+    const pivot = mid + side * (leaf - .034), handle = mid + side * .158;
+    for (const y of [.27, 1.53, 2.39]) {
+      band(pivot - .045, pivot + .045, y, y + .137, .209, slate, .105);
+      tube(mass, point(pivot, .212), y + .01, point(pivot, .212), y + .127, .023, silver);
+    }
+    for (const y of [.886, 1.486]) {
+      roundel(mass, f, handle, y, .049, .16, slate, 10);
+      roundel(mass, f, handle, y, .036, .182, silver, 10);
+    }
+    const keeper = mid + side * leaf * .81;
+    const hinge = point(mid + side * leaf * .54, .411);
+    band(keeper - .072, keeper + .072, 2.743, 2.799, .27, slate, .158);
+    tube(mass, point(keeper, .25), 2.77, hinge, 2.706, .016, silver);
+    tube(mass, hinge, 2.706, point(mid + side * (leaf / 2 - .12), .27), 2.646, .018, windows[3]);
   }
 }
 
@@ -50,6 +79,7 @@ export function bankLobby(mass, glass, f) {
     panel(x - 0.015, x + 0.015, 0.34, 3.42, silver, 0.196);
   }
   exitPair(f, mid, leaf, 0.184, 2.71);
+  entryFittings(mass, f, mid, leaf);
   band(0, w, 2.71, 2.83, 0.17, FRONTAGE.bronze);
   band(0, w, 2.71, 2.736, 0.209, silver, 0.143);
   for (const x of [left, mid, right]) band(x - 0.05, x + 0.05, 2.83, 3.42, 0.179, slate, 0.08);
