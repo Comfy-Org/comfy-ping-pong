@@ -18,6 +18,20 @@ export function splitLanePaint(chunks, { yellow, white }) {
   return { early, late };
 }
 
+// Keep the original order if a lane marking ever reaches the track bed.
+// Otherwise move the markings past the brickwork into the rail draw.
+export function trackLayers(chunks, ramp, avenues, tracks) {
+  const overlap = [];
+  for (const layer of [ramp, avenues.yellow, avenues.white]) {
+    chunks.partitionGround(layer.at, ['track-paving'], overlap, []);
+  }
+  const bed = ['track-paving', tracks.bed];
+  const empty = new Flat();
+  const lines = ['lane-lines', { ramp, avenues, grooves: overlap.length ? empty : tracks.grooves }];
+  const rails = ['rail-grooves', overlap.length ? tracks.grooves : empty];
+  return overlap.length ? [lines, bed, rails] : [bed, lines, rails];
+}
+
 // Assemble the shared road surfaces behind the street download. Districts
 // contribute geometry and colliders in survey order before the paint pass.
 export async function installRoads(street, mass, shadows, districts) {
@@ -162,13 +176,10 @@ export async function installRoads(street, mass, shadows, districts) {
   ]);
   // Paint the boarding lanes just above the asphalt, below its markings.
   transit.group.renderOrder = chunks.get('street-asphalt').group.renderOrder + .5;
-  // Lay the sloping divider first in the lane paint, directly above its slab.
+  // The sloping divider and boarding stripes stay above their slabs.
   await chunks.preloadLayers([
     ['scope-garage-ramp', ramp.slab],
-    ['lane-lines', { ramp: ramp.paint, avenues: late }],
-    // Keep the complete track bed under the grooves, between lane paint and walks.
-    ['track-paving', tracks.bed],
-    ['rail-grooves', tracks.grooves],
+    ...trackLayers(chunks, ramp.paint, late, tracks),
     ['edge-walks', avenues.walks],
     ['historic-walks', west.clay],
     // Finish the lamp and bench collars and both courts before installing the paving.
