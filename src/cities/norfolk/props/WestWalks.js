@@ -18,6 +18,8 @@ import {
 } from './DukeWalk.js';
 import { banks, panels } from './WalkRuns.js';
 
+const lanePadLength = 1.84;
+
 // Cut the ladders at the actual service lane, including drives
 // outside the walk square, before fitting the stone landing panels.
 export const westDrives = new Map([
@@ -179,8 +181,14 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   brickWalk([north[0], north[1], north[2]]);
   const terraceWalk = [south[0], [-451.87, 279.62]];
   brickWalk([...terraceWalk, south[2]]);
-  brickWalk([south[5], south[6], [-485.4, 327.5]]);
-  brickWalk([[-488.5, 321.65], south[0]]);
+  // Stop both brick headers at the stone heels of the alley crossing.
+  const alley = road(927005854), alleyAxis = edgeFrame(alley.pts[0], alley.pts[1]);
+  const heel = alley.width / 2 + lanePadLength;
+  const alleyTable = {
+    axis: alleyAxis, half: alley.width / 2, start: alleyAxis.length - 1.27, end: alleyAxis.length + 1.27,
+  };
+  brickWalk([south[5], south[6]]);
+  brickWalk([alleyAxis.point(alleyAxis.length - 0.02, heel), south[0]]);
   // Fill the tapered strips left between the straight mapped walks
   // and the kerbs. Keep the front garden edge on the stoop side.
   const row = edgeFrame(f[5], f[4]);
@@ -204,7 +212,7 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   brickWalk([[-486.14, 364.83], [-489.69, 364.46]], 1.36);
   clay.shape([[-477.46, 363.08], [-472, 363.37], [-474.95, 367.24], [-477.57, 367.12]]);
   banks(mass, borders, [[-486.14, 364.6], [-489.69, 364.23]], 0, [1], false);
-  const alley = road(927005854), lane = road(20597647);
+  const lane = road(20597647);
   const footprint = id => plan.buildings.find(b => b.id === id).ring;
   const housesCorner = footprint(407401933);
   mewsLane({ mass, borders, paving, gardens, clay, grass, crossingBed }, lane, south[5], laneWalk, {
@@ -247,7 +255,7 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   // each door bay. Fit the long terrace separately below.
   const stoops = [
     [407401926, 10, 8.51, 3.54],
-    [407403066, 0, 8.76, 1.68], [407401918, 2, 1.75, 1.94], [407401937, 12, 1.57, 2.35],
+    [407403066, 0, 8.76, 1.68], [407401918, 2, 1.75, 1.94],
     [407401941, 8, 1.52, 6.88],
     [407401933, 10, 1.21, 3.22], [407401933, 12, 1.23, 3.54], [407401933, 14, 1.52, 4.85],
     [407401933, 16, 1.22, 4.21], [407401933, 18, 1.26, 5.26],
@@ -370,8 +378,12 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   const workshop = plan.buildings.find(b => b.id === 407401931);
   freemasonFronts({ ...surfaces, mass, borders, grass, gardens }, westBlock, service, workshop);
   const drive = road(400685133);
+  const approaches = {
+    south: eastBend.stations.at(-1)(0), north: bendCurbs[0].stations[0](0),
+    opposite: [westBend.stations.at(-1), bendCurbs[1].stations[0]],
+  };
   const garageReturns = laneMouths({ ...surfaces, mass, borders },
-    { drive, alley, lane, y, m, exit: exitCurbs[0].stations.at(-1)(0) });
+    { drive, alley, alleyTable, alleyCurbs, approaches, lane, y, m, exit: exitCurbs[0].stations.at(-1)(0) });
   workshopWalk(surfaces, paths.get(400685114), workshop.ring, sharedBank);
   const tableWidth = 2.54, distance = 6.34;
   for (const along of [f[4], f[6]]) {
@@ -402,9 +414,9 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   droppedCurbs(surfaces, atBute, [courtCurb.stations.at(-1), shopCurb.stations.at(-1)]);
   buteCorners(surfaces, y, landings);
 
-  mewsCrossings({ ...surfaces, mass }, mouth, upper, lane, eastBend, bendLip);
+  laneCrossings({ ...surfaces, mass }, mouth, upper, lane, eastBend, bendLip, alleyTable);
   mewsVerge({ clay, paving, gardens, trees }, eastBend, courtWall, south);
-  cross(alley.pts[0], alley.pts[1], 7.27, 5.7, 2.3);
+  alleyVerge({ mass, paving, clay, trees, gardens }, eastBend, bendCurbs[0], footprint(407401937));
 
   crossingBed.ribbon(drive.pts, drive.width, false);
   garageWalk({ mass, borders, landings, bars, crossingBed, clay, paving }, paths.get(1215394611), garageReturns);
@@ -464,10 +476,10 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   return { clay, setts, tables, trim, drains, plates, gutter: paving.gutter };
 }
 
-// The three Mews tables run between the actual ends of the curved
+// The Yarmouth tables run between the actual ends of the curved
 // channels. The bay projects into the west arm, so its two banks are
 // at different offsets. Keep the paint off the granite at either end.
-function mewsCrossings({ mass, paving, tables, bars }, mouth, bend, lane, east, bendLip) {
+function laneCrossings({ mass, paving, tables, bars }, mouth, bend, lane, east, bendLip, alley) {
   const table = ({ point }, start, end, left, right, shiftLeft, shiftRight) => {
     const middle = (start + end) / 2, width = end - start;
     const low = left + 0.32, high = right - 0.32;
@@ -480,7 +492,7 @@ function mewsCrossings({ mass, paving, tables, bars }, mouth, bend, lane, east, 
       paving.sill(point(middle + side * width / 2, edge), point(middle - side * width / 2, edge));
       // Flare the brick approaches into stone pads. Offset the two
       // adjacent warning beds away from the inside of the tight turn.
-      const length = 1.84, pad = 2.92;
+      const length = lanePadLength, pad = 2.92;
       const at = (t, d) => {
         const flare = Math.min(1, (length - t) / 0.3);
         const across = d * (width + (pad - width) * flare) / pad;
@@ -495,6 +507,7 @@ function mewsCrossings({ mass, paving, tables, bars }, mouth, bend, lane, east, 
   table(bend, 5.68, bendLip, -3.75, 3.75, 0, 0.56);
   const along = edgeFrame(lane.pts[0], lane.pts[1]);
   table(along, 4.78, 7.02, -lane.width / 2, lane.width / 2, 0, 0);
+  table(alley.axis, alley.start, alley.end, -alley.half, alley.half, 0.08, -0.02);
 
   // Meet the first standing stone on the longer, outside return.
   const stations = [d => bend.point(bendLip, -3.75 - d), east.stations[0]];
@@ -505,6 +518,34 @@ function mewsCrossings({ mass, paving, tables, bars }, mouth, bend, lane, east, 
   for (const [axis, t, d] of [[bank, 1.8, -0.88], [mouth, 11.4, -4.51], [along, 9.15, -3.17]]) {
     paving.trim.landing({ at: (u, v) => axis.point(t + u - 0.34, d + v), length: 0.68, width: 0.68, files: 1 });
     hallLantern(mass, axis.point(t, d));
+  }
+}
+
+// Follow the two different Yarmouth bearings. Each lantern sits on
+// the curb side of the brick header, clear of the turn into the lane.
+function alleyVerge({ mass, paving, clay, trees, gardens }, bend, straight, bay) {
+  const approach = edgeFrame(bend.stations.at(-1)(0), bend.stations.at(-2)(0));
+  const row = edgeFrame(straight.stations[1](0), straight.stations[0](0));
+  for (const [bank, center, light, id] of [
+    [approach, 6.32, 1.94, 206049011], [row, row.length - 7.48, row.length - 2.13, 206049012],
+  ]) {
+    gardens.treeStrip(bank.point, center, () => 1.82);
+    trees.push({ at: bank.point(center, 1.08), id, size: 0.8, clearance: 4.28 });
+    const at = (t, d) => bank.point(light + t - 0.34, 0.94 + d);
+    paving.trim.landing({ at, length: 0.68, width: 0.68, files: 1 });
+    hallLantern(mass, at(0.34, 0));
+  }
+
+  // The gabled house steps back at its side door. Take the stone
+  // landing from the bottom tread to the brick walk, then return
+  // the border along the two wall lines instead of across the gate.
+  const { point } = edgeFrame(bay[10], bay[11]);
+  const at = (t, d) => point(13.57 - d, t - 0.78);
+  paving.trim.landing({ at, length: 1.34, width: 1.9 });
+  clay.shape([point(0, -1.3), point(12, -1.3), point(12, -0.91), point(21.34, -0.91),
+    point(21.34, 0.95), point(0, 0.95)]);
+  for (const [l, r, depth] of [[0, 12, -1.3], [12, 12.62, -0.91], [14.52, 21.34, -0.91]]) {
+    paving.sill(point(l, depth), point(r, depth));
   }
 }
 
