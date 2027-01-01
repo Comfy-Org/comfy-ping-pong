@@ -1,4 +1,4 @@
-import { FRONTAGE } from '../materials.js';
+import { FRONTAGE, leafTints } from '../materials.js';
 import { brickFace } from './StreetFront.js';
 
 const { masonry, tires, silver, recess, slate, cornice, roofs, theatreBlock } = FRONTAGE;
@@ -8,8 +8,23 @@ export const drumBrick = masonry[0];
 
 // Recess the paved strips and their iron screens between the brick
 // returns. The adjoining entrance and the continuous walk stay open.
-export function windowCourt(mass, bricks, { length: w, point, rect, band }, depth, scale) {
+export function windowCourt(mass, bricks, { length: w, point, rect, band }, depth, scale, screened) {
   const back = 0.35 - depth;
+  if (!screened) {
+    // Continue the granite beneath the equipment pads. Line up the
+    // joints with the glazing bars, shading the returns at the wall.
+    const cuts = [0.13, w / 4, w / 2, w * 0.75, w - 0.13];
+    for (let i = 1; i < cuts.length; i++) {
+      const l = cuts[i - 1], r = cuts[i];
+      const tile = d => rect(l + d, r - d, 0.46 - d, back);
+      mass.loft(tile(0), tile(0.009), 0, 0.023, cornice, { cap: true });
+      const left = l + (i === 1 ? 0.116 : 0.009);
+      const right = r - (i === 4 ? 0.116 : 0.009);
+      mass.loft(rect(left, right, 0.454, back + 0.085), rect(left, right, 0.453, back + 0.12),
+        0.023, 0.027, FRONTAGE.precast, { cap: true });
+    }
+    return;
+  }
   band(0.12, w - 0.12, 0, 0.094, 0.38, recess, back);
   const pitch = (w - 0.26) / 4;
   for (let i = 0; i < 4; i++) {
@@ -39,6 +54,58 @@ export function windowCourt(mass, bricks, { length: w, point, rect, band }, dept
       const t = w / 2 + side * run * j / count;
       band(t - 0.012, t + 0.012, 0.184, 1.631, 0.302, tires, 0.278);
     }
+  }
+}
+
+// Follow the circular walk across the planted wedge on the boulevard.
+// Taper the bed short of the parking turn and the through sidewalk.
+export function vergeGarden(mass, shadows, at, street) {
+  const start = 1.52, span = 2.34, count = 14;
+  const edge = (t, offset) => at(start + span * t, offset);
+  const width = t => 0.28 + 1.91 * Math.sin(Math.PI * t);
+  const inner = 1.96;
+  for (let i = 0; i < count; i++) {
+    const a = i / count, b = (i + 1) / count;
+    const bed = [edge(a, inner + width(a)), edge(b, inner + width(b)), edge(b, inner), edge(a, inner)];
+    mass.block(bed, { top: 0.017, tone: FRONTAGE.bronze, roof: FRONTAGE.bronze, edges: false });
+    const stone = (joint, bevel) => [edge(a + joint, inner + 0.145 - bevel), edge(b - joint, inner + 0.145 - bevel),
+      edge(b - joint, inner + bevel), edge(a + joint, inner + bevel)];
+    const lip = stone(0.0007, 0);
+    mass.loft(lip, lip, 0, 0.064, roofs[1]);
+    mass.loft(lip, stone(0.002, 0.014), 0.064, 0.078, cornice, { cap: true });
+  }
+  // Overlap the crowns in short groups, leaving the mulch visible
+  // at the ends. Keep the base dark beneath the lighter young growth.
+  function shrub([x, z], size, seed) {
+    shadows.disc(x, street, z, 0.31 * size, 0.74 * size, 0.57, 10, 0.026);
+    for (let j = 0; j < 4; j++) {
+      const a = seed + j * 2.09, spread = j ? 0.29 * size : 0;
+      const cx = x + spread * Math.cos(a), cz = z + spread * Math.sin(a);
+      const radius = (j ? 0.32 : 0.46) * size;
+      const ring = r => Array.from({ length: 7 }, (_, k) => {
+        const angle = a + k * 2 * Math.PI / 7;
+        const reach = radius * r * (0.93 + 0.07 * Math.sin(k * 2.7 + a));
+        return [cx + reach * Math.cos(angle), cz + reach * Math.sin(angle)];
+      });
+      const h = size * (j ? 0.59 + 0.16 * Math.cos(a) : 0.84 + 0.13 * Math.sin(seed));
+      mass.loft(ring(0.52), ring(1), 0.017, h * 0.47, leafTints[4]);
+      mass.loft(ring(1), ring(0.73), h * 0.47, h * 0.85, leafTints[(seed + j) % 3]);
+      mass.loft(ring(0.73), ring(0.22), h * 0.85, h, leafTints[(seed + j) % 4], { cap: true });
+      // Small, tilted tips break up the clipped outline in close views.
+      for (let k = 0; k < 4; k++) {
+        const angle = a + k * Math.PI / 2, u = Math.cos(angle), v = Math.sin(angle);
+        const tip = (r, w) => [[r, -w], [r + w, 0], [r, w]].map(([s, t]) =>
+          [cx + radius * (s * u - t * v), cz + radius * (s * v + t * u)]);
+        mass.loft(tip(0.38, 0.21), tip(0.66, 0.056), h * 0.83, h * (1 + 0.086 * Math.sin(angle)),
+          leafTints[(seed + j + k) % 4], { cap: true });
+      }
+    }
+  }
+  for (let i = 1; i < count; i++) {
+    const t = i / count;
+    const size = Math.min(0.89 + 0.11 * Math.sin(i * 3.7), (width(t) - 0.15) / 1.28);
+    shrub(edge(t, inner + 0.15 + size * 0.61), size, i);
+    if (i >= 5 && i <= 9) shrub(edge(t, inner + width(t) - 0.43), 0.68, i + 8);
   }
 }
 

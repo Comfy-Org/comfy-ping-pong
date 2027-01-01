@@ -1,7 +1,7 @@
 import { Color } from 'three';
 import { roofSheets } from './parts.js';
 import { tube } from './NauticusSteel.js';
-import { drumBrick, courtShade, drumSill, entryPaving, pierLights, windowCourt } from './RotundaBase.js';
+import { drumBrick, courtShade, drumSill, entryPaving, pierLights, vergeGarden, windowCourt } from './RotundaBase.js';
 import { STREET } from './Podium.js';
 import { FRONTAGE } from '../materials.js';
 import { brickFace, face } from './StreetFront.js';
@@ -12,9 +12,9 @@ const { tires, recess, slate, windows, officeGlass, sky, silver, cornice, masonr
 // The later exterior views show graphite floor bands and a softer
 // grey on the round piers. Keep the cast texture under the blue finish.
 const graphite = new Color(paint[6]).lerp(new Color(roofs[1]), 0.31);
-const pierFinish = graphite.clone().lerp(new Color(paint[1]), 0.13);
+const pierFinish = graphite.clone().lerp(new Color(paint[1]), 0.22);
 const soffit = graphite.clone().lerp(new Color(slate), 0.47);
-const stucco = new Color(FRONTAGE.rotundaPanel).lerp(new Color(officeGlass[0]), 0.26);
+const stucco = new Color(FRONTAGE.rotundaPanel).lerp(new Color(officeGlass[0]), 0.14);
 const shadow = paint[6];
 const slabLip = pierFinish.clone().lerp(new Color(silver), 0.31);
 
@@ -68,8 +68,8 @@ function drumWindows(mass, glass, { length: w, point, panel, band }, bottom, top
   // tier, with a shared reflection across the two lights of each sash.
   const reflections = [0, 1].map(i => {
     const tint = new Color(officeGlass[(seed + i) % officeGlass.length]);
-    const low = new Color(tires).lerp(tint, exposure);
-    const high = new Color(FRONTAGE.lancet).lerp(stucco, exposure);
+    const low = new Color(tires).lerp(tint, 0.12 + 0.88 * exposure);
+    const high = new Color(officeGlass[0]).lerp(new Color(sky), exposure);
     return [low, high];
   });
   const panes = [[0.063, side - 0.036], [side + 0.036, mid - halfPost]];
@@ -479,6 +479,7 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
   const shoulder = 8.36, rim = top - 4.04;
   shadows.disc(x, STREET, z, radius - 0.1, 1.48, 0.48, 64, 0.007);
   courtShade(shadows, at, STREET);
+  vergeGarden(mass, shadows, at, STREET);
   // Behind the two deep entrances the drum is cut back to the
   // vestibule. Close the opening overhead beneath the mezzanine.
   course(-2.67, 0, 4.62, recess);
@@ -554,13 +555,14 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
     else if (i % 2 === 0) {
       const f = chord(i, 1.32, -0.48);
       const { length: w, band, point } = f;
-      // Set back the two window courts on either side of the boulevard
-      // entrance. Keep their front rails inside the original wall line.
-      const depth = i >= 26 || i <= 2 ? 1.36 : 0;
+      // The boulevard has screened patios. On the parking court the
+      // returns are shorter, with open paved recesses under the beams.
+      const screened = i >= 26 || i <= 2;
+      const depth = screened ? 1.36 : i >= 10 && i <= 18 ? 0.91 : 0;
       const opening = depth ? face(mass, point(0, -depth), point(w, -depth)) : f;
       brickWindows(mass, glass, opening, i, false);
       drumSill(mass, bricks, opening, i);
-      if (depth) windowCourt(mass, bricks, f, depth, scale);
+      if (depth) windowCourt(mass, bricks, f, depth, scale, screened);
       band(0, w, 4.54, 4.62, 0.41, tires, -0.55 - depth);
       // Turn the brick into each reveal. Seat the glazing bars in a
       // continuous dark frame from the sill up to the stepped head.
@@ -633,7 +635,7 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
   const spring = rim - 0.67;
   course(-1.48, shoulder, rim, tires);
   for (let i = 0; i < bays; i++) {
-    shaft(i, -0.202, 0.306, shoulder, spring);
+    shaft(i, -0.202, 0.344, shoulder, spring);
     const f = chord(i, 1, -0.544);
     const w = f.length, inset = 0.083;
     const frame = face(mass, f.point(inset), f.point(w - inset));
@@ -670,13 +672,13 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
 
   // The terrace slab flares from a tight throat into a much wider
   // bell. The shadow under the projecting edge reads across the drum.
-  const sill = rim + 0.34, head = top - 0.67, projection = 1.68;
+  const sill = rim + 0.34, head = top - 0.67, projection = 1.42;
   course(0.14, spring, spring + 0.095, shadow);
   profile([[0.14, spring + 0.095], [0.21, rim - 0.505, soffit], [0.29, rim - 0.348, graphite],
     [0.47, rim - 0.204, graphite], [0.73, rim - 0.082, graphite],
     [projection - 0.1, rim + 0.146, graphite], [projection, rim + 0.192, shadow],
-    [projection, rim + 0.27, graphite]]);
-  course(projection, rim + 0.27, sill, pierFinish, shadow);
+    [projection, rim + 0.27, graphite], [projection - 0.035, rim + 0.293, slabLip]]);
+  course(projection - 0.035, rim + 0.293, sill, slabLip, shadow);
 
   // A pair of recessed terraces flanks each broad glazed bow.
   // Run the wall continuously around the returns, well behind the
@@ -722,9 +724,9 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
   // Roll the projecting eave back under the parapet. The narrow
   // shadow below the coping separates it from the broad curved face.
   course(0.14, head, head + 0.09, soffit);
-  profile([[0.14, head + 0.09], [0.31, head + 0.16, soffit], [0.395, head + 0.22, graphite],
-    [0.435, head + 0.288, graphite], [0.411, head + 0.344, pierFinish],
-    [0.348, head + 0.38, soffit], [0.33, head + 0.422, shadow], [0.36, head + 0.46, pierFinish]]);
+  profile([[0.14, head + 0.09], [0.38, head + 0.124, soffit], [0.517, head + 0.19, graphite],
+    [0.567, head + 0.274, graphite], [0.56, head + 0.338, pierFinish],
+    [0.519, head + 0.389, slabLip], [0.43, head + 0.428, shadow], [0.36, head + 0.46, soffit]]);
   // A narrow coping turns over the raised edge of the membrane.
   // Keep the roof close to the posts above the wider terrace.
   const well = circle(-0.08);
@@ -733,7 +735,9 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
   mass.block(circle(0.405), { holes: [circle(-0.12).reverse()], base: top - 0.065,
     top, tone: soffit, roof: graphite, edges: false, soffit: true });
   mass.block(well, { base: head + 0.09, top: top - 0.31, tone: slate, edges: false });
-  roofSheets(decks, well, top - 0.29, 0, 0.4);
+  // The later aerial shows a light recoated membrane inside the
+  // graphite rim, with a matching finish on the raised centre.
+  roofSheets(decks, well, top - 0.29, 0, 3.42);
   rotundaRoof(mass, decks, at, circle, radius, top);
 }
 
@@ -741,25 +745,42 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
 // the boulevard. Leave a service gap between banks of condensers.
 function rotundaRoof(mass, decks, at, circle, radius, top) {
   const drum = circle(7.63 - radius);
-  mass.block(drum, { base: top - 0.31, top: top + 0.54, tone: slate, edges: false });
-  mass.block(circle(7.76 - radius), { base: top + 0.54, top: top + 0.63, tone: roofs[1], edges: false });
-  roofSheets(decks, drum, top + 0.645, 0, 0.36);
+  mass.block(drum, { base: top - 0.31, top: top + 0.54, tone: roofs[1], edges: false });
+  mass.loft(circle(7.81 - radius), drum, top - 0.3, top - 0.07, slate);
+  mass.block(circle(7.76 - radius), { base: top + 0.54, top: top + 0.63, tone: silver, edges: false });
+  roofSheets(decks, drum, top + 0.645, 0, 3.18);
+  for (const [i, r] of [[3, 4.8], [10, 4.44], [17, 0.4], [23, 5.36], [25, 4.14]]) {
+    const p = at(i, r - radius);
+    tube(mass, p, top + 0.64, p, top + 0.74, 0.37, roofs[1], 0.24, 12);
+    tube(mass, p, top + 0.74, p, top + 0.93, 0.18, slate);
+    tube(mass, p, top + 0.93, p, top + 1.04, 0.32, silver, 0.12, 12);
+  }
 
   const radial = (station, r, width) => {
     const a = station - width / 2, b = station + width / 2;
     return face(mass, at(a, r - radius), at(b, r - radius));
   };
+  // Each dark rectangle in the aerial spans a pair of terrace bays.
+  // Set the glass down inside the upstand and fold a narrow cap
+  // over its edge. The centre bar follows the divider below it.
   for (let i = 0; i < 8; i++) {
-    const light = radial(i * 4 + 1, 16.45, 0.58);
+    const light = radial(i * 4 + 1.5, radius - 0.57, 1.25);
     const w = light.length;
-    mass.loft(light.rect(0, w, 0, -1.44), light.rect(0.19, w - 0.19, -0.52, -1.23),
-      top - 0.31, top + 0.085, roofs[1], { cap: true });
-    // Split the raised rooflights at a central glazing bar.
-    for (const u of [0.23, w / 2 + 0.035]) {
-      light.band(u, u + w / 2 - 0.265, top + 0.085, top + 0.119, -0.577, windows[1], -1.17);
-    }
-    for (let j = -2; j <= 2; j++) {
-      const unit = radial(i * 4 + j * 0.65, 10.75, 0.55);
+    const frame = d => light.rect(d, w - d, -d, -2.16 + d);
+    mass.loft(frame(0), frame(0.12), top - 0.3, top - 0.125, roofs[1], { cap: true });
+    mass.block(frame(0.12), { base: top - 0.125, top: top - 0.078, tone: tires, roof: recess, edges: false });
+    mass.block(frame(0.095), { holes: [frame(0.21).reverse()], base: top - 0.078,
+      top: top + 0.043, tone: slate, roof: graphite, edges: false, soffit: true });
+    light.band(w / 2 - 0.044, w / 2 + 0.044, top - 0.078, top + 0.025, -0.21, graphite, -1.95);
+  }
+
+  // Vary bank lengths around the access gaps. The second rank only
+  // fills the longer arcs, leaving the middle of the deck open.
+  function bank(centre, count, r) {
+    const pitch = 0.64 * 10.47 / r, width = 0.55 * 10.47 / r;
+    for (let j = 0; j < count; j++) {
+      const station = centre + (j - (count - 1) / 2) * pitch;
+      const unit = radial(station, r, width);
       const span = unit.length;
       unit.band(-0.04, span + 0.04, top - 0.31, top - 0.19, 0.04, tires, -1.32);
       unit.band(0, span, top - 0.19, top + 0.48, 0, paint[1], -1.19);
@@ -777,5 +798,9 @@ function rotundaRoof(mass, decks, at, circle, radius, top) {
         unit.band(span / 2 - half, span / 2 + half, top + 0.54, top + 0.572, d + 0.016, roofs[1], d - 0.016);
       }
     }
+  }
+  [6, 4, 5, 6, 4, 6, 5, 4].forEach((count, i) => bank(i * 4, count, 10.47));
+  for (const [centre, count] of [[4.4, 3], [12.1, 4], [16.4, 3], [20.2, 4], [27.5, 3]]) {
+    bank(centre, count, 12.15);
   }
 }
