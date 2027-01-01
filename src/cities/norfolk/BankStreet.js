@@ -433,10 +433,86 @@ function rearLane(roads, areas, { brick, grass, landings, white, borders }, asph
   landings.push({ length: 25, width: 1.82, files: 1, at: (t, d) => [124.82 + d, 184.64 + t] });
 }
 
+// The joints of the stone landing line up with the two leaves. Cut
+// the outer flags back to the brick walk, then drain across its width.
+function hallLanding(mass, { length, band, point }) {
+  const { tires, slate, cornice, precast, roofs } = FRONTAGE;
+  const mid = length / 2;
+  const rows = [0.025, 0.7, 1.38, 1.93];
+  const half = 1.29, pitch = 0.92;
+  const chamfer = pitch * 2 - half;
+  for (let j = 1; j < rows.length; j++) {
+    const back = rows[j - 1], front = rows[j];
+    for (let i = -2; i < 2; i++) {
+      const left = mid + i * pitch, right = left + pitch;
+      const flag = gap => {
+        const cut = j === rows.length - 1 ? chamfer - 2 * gap : 0;
+        const a = left + gap, b = right - gap;
+        return [point(i === -2 ? a + cut : a, front - gap), point(i === 1 ? b - cut : b, front - gap),
+          point(b, back + gap), point(a, back + gap)];
+      };
+      mass.loft(flag(0.004), flag(0.011), 0, 0.016, (i + j) % 3 ? precast : cornice, { cap: true });
+    }
+  }
+  const panel = half / 2;
+  band(mid - half, mid + half, 0, 0.008, 2.08, tires, 1.93);
+  for (let i = -2; i <= 2; i++) {
+    const x = mid + i * panel;
+    band(x - 0.015, x + 0.015, 0.008, 0.016, 2.08, slate, 1.93);
+    if (i === 2) break;
+    for (let k = 0; k < 6; k++) {
+      const d = 1.93 + k * 0.027;
+      band(x + 0.015, x + panel - 0.015, 0.008, 0.016, d + 0.015, k === 0 || k === 5 ? roofs[1] : slate, d);
+    }
+  }
+}
+
+// The two beds stop inside the end walls. Cut the stone joints on
+// the bisectors of the chamfers and keep the returns off the landing.
+function hallBed(mass, { point, length, band }, side, { shrubs, shadows, street }) {
+  const at = (u, d) => point(length / 2 + side * u, d);
+  const end = length / 2 - 0.24;
+  const cut = 0.42, depth = 1.86, start = 1.86;
+  const bevel = Math.SQRT2 - 1;
+  const rim = [
+    d => at(start + d, 0.02),
+    d => at(start + d, depth - cut - bevel * d),
+    d => at(start + cut + bevel * d, depth - d),
+    d => at(end - cut - bevel * d, depth - d),
+    d => at(end - d, depth - cut - bevel * d),
+    d => at(end - d, 0.02),
+  ];
+  sidewalkCurb(mass, rim, 0.16, false, false);
+  const bed = rim.map(p => p(0.12));
+  if (side < 0) bed.reverse();
+  mass.loft(bed, bed, 0, 0.056, FRONTAGE.bronze, { cap: true });
+  const [x, z] = at((start + end) / 2, depth / 2);
+  shadows.pad(x, street, z, depth - 0.1, end - start - 0.18, 0, 0.39, 0.39);
+  // Sleeve the downpipe at the first bay joint, behind the hedge.
+  const pipe = length * (0.5 + side * 0.1);
+  band(pipe - 0.077, pipe + 0.077, 0.056, 0.245, 0.184, FRONTAGE.tires);
+  band(pipe - 0.089, pipe + 0.089, 0.245, 0.283, 0.198, FRONTAGE.slate);
+
+  const pitch = (end - start - 0.38) / 10;
+  for (let j = 0; j < 10; j++) {
+    const u = start + 0.19 + (j + 0.5) * pitch;
+    const [a, b] = at(u, 0.87 + 0.1 * Math.sin(j * 2.1 + side));
+    const h = 0.35 + 0.095 * Math.cos(j * 2.7 + side);
+    shrubs.add(new IcosahedronGeometry(1, 1).scale(0.55, h, 0.64), a, street + 0.056 + h * 0.73, b, b);
+    shadows.disc(a, street + 0.056, b, 0.34, 0.61, 0.52);
+    // Lower sprays in the gaps between the clipped shrubs.
+    if (j === 9 || j % 3 === 1) continue;
+    const [c, d] = at(u + pitch / 2, 1.35);
+    shrubs.add(new IcosahedronGeometry(1, 0).scale(0.29, h * 0.53, 0.33), c, street + 0.056 + h * 0.32, d, u);
+    shadows.disc(c, street + 0.056, d, 0.18, 0.35, 0.49);
+  }
+}
+
 // The low hall faces Bank across two lawns. Keep the clay approach
 // centred on the door and terminate its headers at the public walk.
-function hallWalk(hall, drive, { brick, grass, landings, borders, trees }, { shrubs, shadows, street }) {
-  const front = edgeFrame(hall.ring[7], hall.ring[0]);
+function hallWalk(mass, hall, drive, { brick, grass, landings, borders, trees }, garden) {
+  const front = face(mass, hall.ring[7], hall.ring[0]);
+  hallLanding(mass, front);
   const walk = section([[90.65, 184.34], [91.5, 204], [91.72, 221]], 1);
   const near = z => walk(z, 1.23);
   const line = section(drive.pts.slice(-2).reverse(), 0);
@@ -452,8 +528,17 @@ function hallWalk(hall, drive, { brick, grass, landings, borders, trees }, { shr
   const [door, z] = front.point(centre);
   // Both shade trees stand well inside the lawn. Keep the smaller
   // crown beside the festival drive and the larger one by the church.
-  trees.push({ id: -70210, at: [97.38, 184.7], size: 0.73, clearance: 2.96, spreading: true },
-    { id: -70211, at: [99.06, 204.17], size: 1.04, clearance: 3.35, spreading: true });
+  const shade = [{ id: -70210, at: [97.38, 184.7], size: 0.73, clearance: 2.96, spreading: true },
+    { id: -70211, at: [99.06, 204.17], size: 1.04, clearance: 3.35, spreading: true }];
+  for (const tree of shade) {
+    trees.push(tree);
+    const { at: [x, z], size } = tree;
+    const ring = treeRings(x, z);
+    mass.loft(ring(1.19 * size, 0, 0, 24), ring(1.06 * size, 0, 0, 24), 0, 0.074, FRONTAGE.bronze, { cap: true });
+    // Taper the root flare into the existing instanced trunk.
+    mass.loft(ring(0.38 * size, 0, 0, 9), ring(0.18 * size, 0, 0, 9), 0.074, 0.37, FRONTAGE.bronze);
+    garden.shadows.disc(x, garden.street + 0.074, z, 0.33 * size, 0.94 * size, 0.68);
+  }
   brick.shape([[92, 178.43], [104.34, 178.43], [104.34, 207.12], [117.47, 207.12],
     line(117.47, -half), line(92, -half)]);
   for (const side of [-1, 1]) {
@@ -462,13 +547,8 @@ function hallWalk(hall, drive, { brick, grass, landings, borders, trees }, { shr
     grass.shape([near(edge), [x, edge], [x, end - side * 0.59], [x - 0.59, end],
       near(end), near(side > 0 ? 204 : 184.34)]);
     const start = near(edge);
-    borders.push({ stations: [start[0], door].map(u => d => [u, edge - d * side]), width: 0 });
-    for (let j = 0; j < 10; j++) {
-      const v = z + side * (2.29 + 0.98 * j);
-      const h = 0.35 + 0.095 * Math.cos(j * 2.7 + side);
-      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.55, h, 0.64), x - 0.45, street + h * 0.73, v, v);
-      shadows.disc(x - 0.45, street, v, 0.34, 0.61, 0.52);
-    }
+    borders.push({ stations: [start[0], door - 2.08].map(u => d => [u, edge - d * side]), width: 0 });
+    hallBed(mass, front, -side, garden);
   }
 }
 
@@ -571,7 +651,7 @@ export function bankStreet({ roads, paths, buildings, areas }, avenues, kerbs, a
   brick.shape([[77, 279], [159, 279], [160, 291], [105, 292], [86, 308], [77, 305]]);
   const parish = roads.find(r => r.id === 20587469);
   rearLane(roads, areas, avenues, asphalt, mass);
-  hallWalk(buildings.find(b => b.id === 407402071), parish, avenues, garden);
+  hallWalk(mass, buildings.find(b => b.id === 407402071), parish, avenues, garden);
   walks.ribbon([[91.72, 221], [92.19, 269.24]], 2.46, false);
   walks.shape([[102.5, 261.8], [114.6, 261.8], [114.6, 266.7], [118.7, 272.94],
     [98.4, 272.5], [102.5, 266.7]]);
