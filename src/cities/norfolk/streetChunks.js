@@ -282,9 +282,8 @@ export function streetChunks(street, shadows, benches, mass) {
   // Share corners sooner on the way out and hold them longer on return.
   // The broad ground layers have a 24 m band for camera reversals.
   const rangeLOD = { midAt: 48, farAt: 128, includeHeight: true, hysteresis: 8, returnHysteresis: 16 };
-  const walkRanges = { radius: 6, cap: 24, rangeLOD };
   const slabLOD = { ...rangeLOD, midAt: 32, farAt: 80, returnHysteresis: 12 };
-  const slabRanges = { ...walkRanges, rangeLOD: slabLOD };
+  const slabRanges = { radius: 6, cap: 24, rangeLOD: slabLOD };
   // The western brick courses and recessed borders are only a few
   // metres wide. Use the closer slab cuts even on long approaches.
   const brickRanges = { radius: 4, cap: 12, rangeLOD: slabLOD };
@@ -299,8 +298,9 @@ export function streetChunks(street, shadows, benches, mass) {
   const courtLayer = pavingLayer(loadDowntown);
   // A single survey fan can span several streets. Pack its corners once
   // and cull each face independently. The Green has its own turf.
+  const faceRanges = { cap: 1, pack: true };
   const mapped = kind => ({
-    cap: 1, pack: true,
+    ...faceRanges,
     areas: ({ GREEN }) => plan.areas.filter(a => a.kind === kind && a.id !== GREEN),
   });
   const garageLayer = pavingLayer(loadBlocks);
@@ -402,7 +402,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Keep more shared sidewalk corners together for the far tier.
     // The painted bars can drop out in shorter runs of three stripes.
     roadLayer('edge-walks', 'sidewalks', sidewalk, 2.25,
-      { minX: -710, maxX: 767, minZ: -676, maxZ: 1076 }, { ...walkRanges, radius: 9, cap: 36 }),
+      { minX: -710, maxX: 767, minZ: -676, maxZ: 1076 }, { radius: 9, cap: 36, rangeLOD }),
     roadLayer('crossing-bars', 'crossings', paint, 1,
       { minX: -613, maxX: 556, minZ: -599, maxZ: 1032 }, { ...paintRanges, radius: 2, cap: 6 }),
     // Let each shop apron choose its slab tier independently of the
@@ -442,30 +442,30 @@ export function streetChunks(street, shadows, benches, mass) {
     // The small lawn can share its exact corners once at every distance.
     courtLayer('green-turf', 'MacArthur Green', plazaTurf, 96,
       { minX: -71, maxX: 11, minZ: 283, maxZ: 372 },
-      { radius: 6, pack: true, areas: ({ GREEN }) => plan.areas.filter(a => a.id === GREEN) }),
+      { ...faceRanges, areas: ({ GREEN }) => plan.areas.filter(a => a.id === GREEN) }),
     // Keep the indexed terrace borders and diagonal walk in paint order.
     // Cap a run at the ten triangles of a bevelled four-sided paver.
     courtLayer('green-paths', 'MacArthur Green paths', greenAggregate, 3,
       { minX: -73, maxX: 13, minZ: 280, maxZ: 415, minY: -1.66, maxY: -1.61 },
       { radius: 1, cap: 10 }),
-    // Keep each broad apron together across its 17 m width. The Green
-    // and the distant hotel court share a draw but use local slab tiers.
+    // Clip across the broad aprons and the curved mosaic border without
+    // drawing the rest of a fan when only its outer edge is visible.
     courtLayer('green-terraces', 'MacArthur Green terraces', greenFlags, 4.8,
-      { minX: -68, maxX: -8, minZ: -235, maxZ: 371 }, { radius: 18, cap: 6, rangeLOD: slabLOD }),
+      { minX: -68, maxX: -8, minZ: -235, maxZ: 371 }, faceRanges),
     courtLayer('brambleton-mosaic', 'Brambleton court mosaic', poolMosaic, 2.4,
-      { minX: -43, maxX: -15, minZ: -222, maxZ: -195 }, { radius: 0.5, pack: true }),
+      { minX: -43, maxX: -15, minZ: -222, maxZ: -195 }, faceRanges),
     // Keep the slope, tint and paint order. Tier each concrete pour
     // independently and share the stripe corners at every distance.
     garageLayer('scope-garage-ramp', 'Scope garage ramp', garageConcrete, 1,
       { minX: 37, maxX: 123, minZ: 3, maxZ: 30, minY: -3.1, maxY: STREET },
-      { ...walkRanges, radius: 5, cap: 20 }),
+      { radius: 5, cap: 20, rangeLOD: slabLOD }),
     garageLayer('scope-garage-divider', 'Scope garage divider', yellow, 1,
       { minX: 53, maxX: 122, minZ: 9, maxZ: 24, minY: -3.1, maxY: STREET },
       { ...paintRanges, cap: 4 }),
     // The verge collects islands and courts far beyond the plaza itself.
     lawnLayer('scope-verge', 'Scope verge', greenTurf, 8,
       { minX: -610, maxX: 616, minZ: -606, maxZ: 1073 },
-      { ...walkRanges, radius: 16, cap: 48 }),
+      { radius: 16, cap: 48, rangeLOD: slabLOD }),
     // Clip the bed and grooves in shorter runs through both bends.
     // Use the same lossless index tiers as the brick crossings.
     walkLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds, brickRanges),
@@ -538,7 +538,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // diagonal faces individually, sharing their corners at every distance.
     walkLayer('parking-areas', 'car parks', lot, 1,
       { minX: -627, maxX: 806, minZ: -699, maxZ: 946 },
-      { cap: 1, pack: true, areas: () => plan.areas.filter(a => a.kind === 'parking') }),
+      { ...faceRanges, areas: () => plan.areas.filter(a => a.kind === 'parking') }),
     // Each textured bay reuses both diagonal corners even up close.
     // Pack once and cull whole bays independently of the hardware.
     {
@@ -676,7 +676,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Clip the broad approach roads by face too. Keep the scored
     // garden walks and boarding pier on the closer slab tiers.
     roadLayer('waterfront-drives', 'Waterfront drives', asphalt, 1,
-      { minX: -570, maxX: 41, minZ: 788, maxZ: 1047 }, { cap: 1, pack: true }),
+      { minX: -570, maxX: 41, minZ: 788, maxZ: 1047 }, faceRanges),
     roadLayer('river-walk', 'River walk', granbyPavers, 1.92,
       { minX: -454, maxX: 148, minZ: 785, maxZ: 1085 }, paintRanges),
     roadLayer('garden-walks', 'Town Point garden walks', avenuePaving, 1,
@@ -716,7 +716,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Plaza paint sits at zero except for the lawn at the foot of the stairs.
     // Keep the broad base triangles separate from the short curves and seams.
     PLAZA && plazaLayer('plaza-paving', 'Scope Plaza', plaza, PAVER * 16, plazaBounds,
-      { ...plazaRanges, radius: 36, cap: 12, areas: () => [PLAZA] }),
+      { ...faceRanges, areas: () => [PLAZA] }),
     PLAZA && plazaGardens(shadows, benches),
     hasGardens && lawnLayer('plaza-lawns', 'Monticello lawns', greenTurf, 8,
       { minX: -80, maxX: -61, minZ: 75, maxZ: 96 }, { ...plazaRanges, radius: 2 }),

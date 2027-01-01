@@ -24,7 +24,7 @@ import { stationSeats } from '../src/cities/norfolk/props/MonticelloSeats.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
 import { monticelloPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
-import { goLens, stopLens, TONES, WALK_LENS } from '../src/cities/norfolk/materials.js';
+import { goLens, PAVER, stopLens, TONES, WALK_LENS } from '../src/cities/norfolk/materials.js';
 import { sidewalkProps, streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
 // These camera tests supply layout data for one chunk. After testing the
@@ -309,10 +309,10 @@ test('north approaches share the walk layout and keep a single gutter draw acros
 
 // Recover the original survey from the shared corners, then cut through
 // a footprint. The same faces must survive in order at every height.
-function checkMappedFaces(chunks, id, source, view) {
+function checkMappedFaces(chunks, id, source, view, tile = 1) {
   const { group } = chunks.get(id);
   const { index, attributes, drawRange } = group.geometry;
-  const survey = source.geometry();
+  const survey = source.geometry(tile);
   const packed = group.geometry.toNonIndexed();
   assert.equal(chunks.chunks.get(id).rangeSize, 1);
   assert.ok(attributes.position.count < index.count);
@@ -401,11 +401,11 @@ test('MacArthur Green and Brambleton share one download and cull their flagstone
   }
   const [lawn, stones, terrace, pool] = street.group.children.filter(m => m.visible);
   assert.deepEqual(street.group.children.map(m => m.renderOrder), [-84, -83, -82, -81]);
-  const original = turf.geometry(96), expanded = lawn.geometry.toNonIndexed();
-  assert.ok(lawn.geometry.attributes.position.count < original.attributes.position.count);
-  for (const [name, attr] of Object.entries(original.attributes)) {
-    assert.deepEqual(expanded.attributes[name].array, attr.array, name);
-  }
+  const patch = (x, z) => new Box3(new Vector3(x - 2, -2, z - 1), new Vector3(x + 2, 0, z + 1));
+  checkMappedFaces(chunks, 'green-turf', turf, patch(-30, 340), 96);
+  chunks.update({ x: 0, z: 0 });
+  const faces = checkMappedFaces(chunks, 'green-terraces', flags, patch(-60, 334), 4.8);
+  checkMappedFaces(chunks, 'brambleton-mosaic', mosaic, patch(-31, -209), 2.4);
   const park = new Box3(new Vector3(-80, -3, 270), new Vector3(20, 0, 420));
   const court = new Box3(new Vector3(-80, -3, -250), new Vector3(0, 0, -170));
   const position = { x: -30, z: 340 };
@@ -416,12 +416,10 @@ test('MacArthur Green and Brambleton share one download and cull their flagstone
   chunks.update(position, court, park);
   assert.ok(!lawn.visible && !stones.visible && terrace.visible && pool.visible);
   assert.equal(terrace.geometry.drawRange.count, flags.at.length / 3 - greenCount);
-  assert.equal(terrace.geometry.index.getX(0), greenCount);
+  assert.deepEqual(terrace.geometry.index.array.subarray(0, faces.length - greenCount), faces.subarray(greenCount));
   chunks.update(position, park.clone().union(court));
   assert.equal(terrace.geometry.drawRange.count, flags.at.length / 3);
-  assert.equal(terrace.geometry.index.getX(0), 0);
-  const apron = new Box3(new Vector3(-62, -2, 333), new Vector3(-58, 0, 335));
-  checkPavingTiers(chunks, terrace, apron, { lod: slabLOD });
+  assert.deepEqual(terrace.geometry.index.array, faces);
   const index = lawn.geometry.index;
   for (const offset of [0, 94, 234, 205, 65]) {
     chunks.update({ x: position.x + offset, z: position.z }, park);
@@ -473,7 +471,9 @@ test('garage approach shares the block download and culls the divider separately
   chunks.update(position, chunks.chunks.get(ramp).box);
   assert.equal(concrete.geometry.drawRange.count, slab.at.length / 3);
   assert.equal(stripe.geometry.drawRange.count, paint.at.length / 3);
-  checkPavingTiers(chunks, concrete, drive);
+  // Keep the sloping surface within one return band at the test heights.
+  const slope = new Box3(new Vector3(80, -4, 9), new Vector3(90, 0, 18));
+  checkPavingTiers(chunks, concrete, slope, { lod: slabLOD });
 });
 
 test('edge blocks share one roof and one masonry draw while culling each block separately', async t => {
@@ -1320,15 +1320,14 @@ test('Scope stages the podium and paving in order while all stair heights surviv
     assert.equal(group.position.y, y);
     if (flat) assert.equal(group.geometry.index.count, flat.at.length / 3);
     assert.ok(chunk.compact && chunk.cameraOnly);
-    if (id === 'plaza-stone' || id === 'plaza-joints') {
+    if (id === 'plaza-paving' || id === 'plaza-stone' || id === 'plaza-joints') {
       assert.equal(chunk.rangeLOD, undefined);
       assert.ok(group.geometry.index.count > group.geometry.attributes.position.count);
     } else assert.deepEqual(chunk.rangeLOD, slabLOD);
     return group;
   }
-  const plaza = await install('plaza-paving', undefined, -45);
+  await install('plaza-paving', undefined, -45);
   const paving = new Flat().shape(PLAZA.ring, PLAZA.holes);
-  assert.deepEqual(plaza.geometry.attributes.position.array, Float32Array.from(paving.at));
   const { gardens } = await chunks.preloadId('plaza-gardens', arena);
   await install('plaza-lawns', gardens.lawns, -44, STREET);
   await install('plaza-bands', gardens.bands, -43);
@@ -1344,6 +1343,10 @@ test('Scope stages the podium and paving in order while all stair heights surviv
     }
   }
   for (const [id, chunk] of chunks.chunks) if (!chunk.result) chunks.chunks.delete(id);
+
+  const view = new Box3(new Vector3(-73, -2, -19), new Vector3(-63, 1, -9));
+  checkMappedFaces(chunks, 'plaza-paving', paving, view, PAVER * 16);
+  chunks.update({ x: 0, z: 0 });
 
   // Disjoint camera and shadow patches should skip the middle in one
   // draw, reuse the same union on reversal and restore every face on reset.
@@ -1374,7 +1377,6 @@ test('Scope stages the podium and paving in order while all stair heights surviv
     assert.deepEqual(index.array, original);
   }
 
-  const view = new Box3(new Vector3(-73, -2, -19), new Vector3(-63, 1, -9));
   const away = view.clone().translate(new Vector3(300, 0, 0));
   chunks.update({ x: 232, z: -14 }, away, view);
   assert.ok(!inlays.visible && podium.group.visible);
@@ -2074,7 +2076,7 @@ test('Monticello paints the full rail corridor in order and tiers both turns ind
   }
   assert.equal(chunks.get('scope-verge').group.visible, false);
   const verge = new Box3(new Vector3(-80, -2, 117), new Vector3(-78, 0, 123));
-  checkPavingTiers(chunks, chunks.get('scope-verge').group, verge);
+  checkPavingTiers(chunks, chunks.get('scope-verge').group, verge, { lod: slabLOD });
   assert.equal(chunks.get('scope-verge').group.visible, true);
 });
 
