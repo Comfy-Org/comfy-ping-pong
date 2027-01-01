@@ -3,14 +3,16 @@ import { FRONTAGE, roofDeck } from '../materials.js';
 import { ROOF } from './HallColonnade.js';
 import { casting } from './parts.js';
 
-export const STAGE_TOP = 28.65;
+// The stage house clears the auditorium even from the low side
+// approaches. The highest points are the ridges of the smoke vents.
+export const STAGE_TOP = 30.85;
 const TERRACE = ROOF - 0.31;
 // Bury the rear return of the auditorium inside the stage walls.
 // Only the two short shoulders remain exposed beside the fly loft.
 const LAP = 0.84;
 // The centre leaf bears on the stage wall below. The shoulders
 // project beyond it, with a straight beam spanning the gap above.
-const RECESS = 1.86, SPLAY = 0.94;
+const RECESS = 1.86, SPLAY = 1.14;
 const metal = new THREE.Color(FRONTAGE.patina).lerp(new THREE.Color(FRONTAGE.silver), 0.29);
 
 // Fold the patinated sheet over the outer beam and turn it down to
@@ -81,13 +83,13 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
   // The lower walk follows the folds at the foot of the loft. Return
   // the centre bay to the line of the shoulders under the head beam.
   const head = top - 0.15;
-  const bearing = THREE.MathUtils.lerp(head, TERRACE + 1.44, 0.25);
+  const bearing = head - 2.18;
   const inner = b / 3 - SPLAY, outer = b / 3 + SPLAY;
   const folds = [-outer, -inner, inner, outer];
   const fold = v => THREE.MathUtils.clamp((outer - Math.abs(v)) / (outer - inner), 0, 1);
-  // Return the recess beneath the cap on the same rake as the
-  // folded stage wall. The coping itself runs straight across.
-  const setback = (v, y) => RECESS * fold(v) * (1 - THREE.MathUtils.smoothstep(y - bearing, 0.1, 1.16));
+  // The battered foot continues vertically to the head of the
+  // recess. Fold the soffit out beneath a straight full-width beam.
+  const setback = (v, y) => RECESS * fold(v) * (1 - THREE.MathUtils.smoothstep(y - bearing, 0, 0.52));
   const span = (u, v, y = top) => {
     if (bow) return u - sweepAt(v) * THREE.MathUtils.smoothstep(a - u, 0, w - 1.6);
     return u - setback(v, y) * THREE.MathUtils.clamp(u / (a - 1.39), 0, 1);
@@ -114,13 +116,33 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
     batch.add(g, x, 0, z);
   }
 
-  function rim(batch, width, offset, base, head, curved, tint) {
-    const outer = offset + width / 2;
-    for (const side of [-1, 1]) {
-      const u = side * (a + offset), v = side * (b + offset);
-      piece(batch, u - width / 2, u + width / 2, -b - outer, b + outer, base, head, curved, curved, tint);
-      piece(batch, -a - outer + width, a + outer - width, v - width / 2, v + width / 2, base, head, curved, curved, tint);
+  // Sweep one folded coping from the inner upstand round the drip
+  // and back under the stone. Shared mitres keep the end of the
+  // barrel closed where the sweep in plan meets its curved section.
+  function coping(side, end) {
+    const profile = [
+      [-0.54, -0.41, 0.31], [-0.54, -0.17, 0.47], [-0.42, -0.09, 0.73],
+      [-0.36, -0.06, 0.93], [0.28, 0, 1.21], [0.35, -0.03, 0.91],
+      [0.35, -0.16, 0.62], [0.32, -0.2, 0.39], [0.26, -0.2, 0.24],
+      [0.26, -0.29, 0.28], [0.15, -0.29, 0.19],
+    ];
+    const n = bow && end ? Math.ceil(d / 0.56) : 1;
+    const g = new THREE.PlaneGeometry(1, 1, n, profile.length - 1);
+    const { position, uv } = g.attributes, tint = [];
+    for (const [out, level, light] of profile) {
+      for (let i = 0; i <= n; i++) {
+        const t = 2 * i / n - 1;
+        const u = side * (a + out) * (end ? 1 : t);
+        const v = side * (b + out) * (end ? -t : 1);
+        const j = tint.length / 3;
+        position.setXYZ(j, span(u, v), top + crownAt(v) + level, v);
+        uv.setXY(j, (end ? v : u) / 4, out - level);
+        tint.push(light * metal.r, light * metal.g, light * metal.b);
+      }
     }
+    g.setAttribute('color', new THREE.Float32BufferAttribute(tint, 3));
+    g.computeVertexNormals();
+    panels.add(g, x, 0, z);
   }
 
   // Continuous stone around the auditorium, with the same bowed
@@ -135,35 +157,39 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
   const section = [
     [head, 0.19, 0.39], [head - 0.14, 0.19, 0.65], [head - 0.23, 0.16, 1],
   ];
-  // Carry the shadow bed around both shoulders and across the recess.
+  // A continuous lintel spans the three folded leaves. Closely
+  // spaced courses either side of the soffit keep its shadow off
+  // the two shoulders. Set the tall panels below on equal beds.
   const face = bow ? 0.16 : 0.08;
-  if (!bow) section.push([head - 0.32, 0.04, 0.51], [head - 0.39, face, 0.91],
-    [bearing + 1.2, face, 1], [bearing + 1.16, face, 1, 0.82], [bearing + 0.63, face, 1, 0.47],
-    [bearing + 0.1, face, 1, 0.43], [bearing + 0.06, face, 1, 0.72]);
-  // Long upright stones wrap the bowed auditorium. Retain horizontal
-  // beds on the taller fly loft and let the barrel rise uninterrupted.
-  const courses = bow ? 1 : 4;
-  for (let i = 1; i < courses; i++) {
-    const y = THREE.MathUtils.lerp(head, TERRACE + 1.44, i / courses);
-    section.push([y + 0.04, face, 1], [y, face - 0.022, 0.53], [y - 0.04, face, 0.95]);
+  if (!bow) {
+    section.push([head - 0.32, 0.04, 0.51], [head - 0.39, face, 0.91],
+      [bearing + 0.65, face, 1], [bearing + 0.52, face, 1, 0.83],
+      [bearing + 0.43, face, 1, 0.46], [bearing + 0.09, face, 1, 0.36],
+      [bearing, face, 1, 0.53], [bearing - 0.12, face, 1, 0.82]);
+    for (let i = 1; i < 3; i++) {
+      const y = THREE.MathUtils.lerp(bearing, TERRACE + 1.44, i / 3);
+      section.push([y + 0.09, face, 1], [y + 0.023, face, 0.96],
+        [y, face - 0.017, 0.6], [y - 0.023, face, 0.88], [y - 0.09, face, 1]);
+    }
   }
   if (bow) {
     // Roll the metal skirt out onto the terrace, following the bow
     // through the toe and both returns to the edge of the slab walk.
     section.push([head - 0.53, face, 0.91], [head - 1.29, face, 1], [head - 2.54, face, 1],
-      [TERRACE + 1.44, face, 1], [TERRACE + 0.89, face, 0.95],
+      [head - 3.76, face, 1], [TERRACE + 1.44, face, 1], [TERRACE + 0.89, face, 0.95],
       [TERRACE + 0.83, plinth, 0.76], [TERRACE + 0.79, plinth, 0.54],
       [TERRACE + 0.76, 0.12, 0.35], [TERRACE + 0.58, 0.12, 0.48],
       [TERRACE + 0.24, 0.46, 0.82], [TERRACE + 0.135, 0.68, 0.92],
       [TERRACE - 0.06, 0.68, 0.41]);
   } else {
     section.push([TERRACE + 1.44, face, 1], [TERRACE + 0.74, plinth, 0.93],
-      [TERRACE + 0.42, plinth, 0.67], [TERRACE + 0.31, 0.04, 0.42]);
+      [TERRACE + 0.42, plinth, 0.67], [TERRACE + 0.31, 0.04, 0.42],
+      [TERRACE - 0.1, 0.04, 0.28]);
   }
 
   function screen(side, end) {
     const half = end ? b : a;
-    // A single split faces the pool. On the street side the two
+    // A single sweep faces the pool. On the street side the two
     // shoulders flank a recessed bay over the lower entrance.
     const street = !bow && end && side > 0;
     const leaves = bow ? 1 : street ? 3 : 2;
@@ -177,7 +203,8 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
       if (bow && end) stations.push([t - pitch * 0.67, 0, 1], [t - pitch * 0.33, 0, 1]);
       if (i === count) break;
       if (i % panelsPerLeaf) {
-        stations.push([t - 0.031, 0, 1], [t, 0.006, 0.68], [t + 0.031, 0, 1]);
+        stations.push([t - 0.11, 0, 1], [t - 0.023, 0, 0.97], [t, 0.012, 0.63],
+          [t + 0.023, 0, 0.94], [t + 0.11, 0, 1]);
       } else if (street) {
         // Closely spaced cuts either side of each arris keep the
         // bevels crisp without smoothing the entire return.
@@ -229,8 +256,8 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
         // Keep the mineral bands vertical through the arch. The two
         // end walls take a little more sky than the long side returns.
         const cut = Math.floor(count * (t / half + 1) / 2);
-        const wash = (end && bow ? 1.02 : 0.91) + 0.085 * Math.cos(cut * 4.1)
-          + 0.045 * Math.sin(y * 2.1 + t * 0.32);
+        const wash = (end && bow ? 0.96 : 0.91) + 0.047 * Math.cos(cut * 4.1)
+          + 0.033 * Math.sin(y * 2.1 + t * 0.32);
         const foot = THREE.MathUtils.smoothstep(y, TERRACE, TERRACE + 1.85);
         const reveal = street ? setback(v, y) / RECESS : 0;
         // Shade the underside of the projection only within the fold.
@@ -254,15 +281,9 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
   for (const side of [-1, 1]) {
     screen(side, true);
     screen(side, false);
+    coping(side, true);
+    coping(side, false);
   }
-  if (!bow) rim(trim, 0.41, -0.14, TERRACE - 0.1, TERRACE + 0.32, false);
-  // Turn down the inner face to meet the membrane on both falls.
-  rim(shade, 0.32, -0.19, top - 0.36, head, true);
-  rim(shade, 0.56, -0.045, head, top - 0.103, true);
-  // Fold the outside of the cap down over the top stone, clear of
-  // its face. The dark lip carries the shallow curve against the sky.
-  rim(panels, 0.66, -0.025, top - 0.103, top, true, metal);
-  rim(panels, 0.091, 0.259, top - 0.27, top - 0.103, true, FRONTAGE.slate);
   if (bow) {
     for (const side of [-1, 1]) {
       const v = side * (b - 0.34);
@@ -270,7 +291,6 @@ function enclosure({ panels, shade, trim }, decks, shadows, { x, z, w, d, top, b
         TERRACE + 0.32, top - 0.074, false, true, FRONTAGE.slate);
     }
   }
-  rim(shade, 0.25, -0.43, top - 0.37, top - 0.12, true);
 
   // Lay the rolls on the curved surface itself. A graduated edge band
   // follows the parapet, so the perimeter stays the same width even
@@ -385,14 +405,14 @@ export function hallRoof(structure, { x, z, w, d, stageInset }, shadows) {
   // The loft takes about a fifth of the roof length in the aerial
   // view. Hold its projecting shoulders over the street wall and
   // let the wider auditorium wrap behind it at the pool end.
-  const sw = w * 0.204, sd = d * 0.48;
+  const sw = w * 0.211, sd = d * 0.49;
   const face = x + w / 2 - stageInset + RECESS - sw;
-  // From the pool the ends of the screen stand clear of the beam.
-  // Keep the plan bow towards the pool independent of the shallow
-  // barrel between the two spring lines.
-  const front = x - w * 0.274, joint = face + LAP;
-  const width = joint - front, depth = d * 0.69;
-  const crown = ROOF + 5.22, rise = 0.52, bow = w * 0.041;
+  // From the pool the ends stand above the beam, with only a
+  // shallow rise to the centre. The plan bow also lifts the apparent
+  // crown in perspective. Set the spring line independently of it.
+  const front = x - w * 0.28, joint = face + LAP;
+  const width = joint - front, depth = d * 0.695;
+  const crown = ROOF + 6.06, rise = 0.42, bow = w * 0.037;
   const sx = face + sw / 2, top = STAGE_TOP - 0.18;
   const sweep = barrelSection(depth / 2, bow);
 
