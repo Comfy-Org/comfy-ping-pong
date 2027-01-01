@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Float32BufferAttribute, Group, LOD, Mesh } from 'three';
-import { indexStaticRanges } from '../src/cities/shared/IndexedRanges.js';
+import { indexMaterialRanges, indexStaticRanges } from '../src/cities/shared/IndexedRanges.js';
 import { indexStaticSegments, indexStaticTriangles, StaticColorTriangles } from '../src/cities/shared/StaticTriangles.js';
 
 function panels(n) {
@@ -109,6 +109,31 @@ test('indexed ranges measure selected static draws once before packing', () => {
   assert.deepEqual(measured, [fixed]);
   assert.deepEqual(size(plain), [2, 2]);
   for (const mesh of [plain, dynamic, glass, nested]) assert.equal(mesh.geometry.index, null);
+});
+
+test('material ranges measure each fixed mesh before packing and leave unlisted draws untouched', () => {
+  const group = new Group(), first = new Mesh(panels(2)), second = new Mesh(panels(4), first.material);
+  const steps = new Mesh(panels(3)), other = new Mesh(panels(1));
+  group.add(first, second, steps, other);
+  let calls = 0;
+  const size = indexMaterialRanges(group, [
+    [first.material, mesh => {
+      calls++;
+      assert.equal(mesh.geometry.index, null);
+      return [2, mesh.geometry.attributes.position.count / 3 - 2];
+    }],
+    [steps.material, 2],
+  ], mesh => {
+    assert.equal(mesh, other);
+    return 12;
+  });
+  assert.deepEqual(size(first), [2, 2]);
+  assert.deepEqual(size(second), [2, 6]);
+  assert.equal(size(steps), 2);
+  assert.equal(calls, 2);
+  for (const mesh of [first, second, steps]) assert.ok(mesh.geometry.index);
+  assert.equal(size(other), 12);
+  assert.equal(other.geometry.index, null);
 });
 
 test('invalid range sizes leave all selected batches untouched', () => {

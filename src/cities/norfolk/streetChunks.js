@@ -1,6 +1,6 @@
 import { BufferAttribute, CircleGeometry, Group, Mesh } from 'three';
 import { quality } from '../../render/Quality.js';
-import { indexedCameraLayer, indexStaticRanges } from '../shared/IndexedRanges.js';
+import { indexedCameraLayer, indexMaterialRanges } from '../shared/IndexedRanges.js';
 import { indexStaticTriangles } from '../shared/StaticTriangles.js';
 import { chunkBounds, StagedCityChunks } from '../shared/CityChunks.js';
 import { connectedTriangleRanges, meshTriangleRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
@@ -37,14 +37,8 @@ function venueRanges(surfaces, build) {
     rangeSize: mesh => size(mesh),
     build(module) {
       const venue = build(module);
-      const ranges = new Map();
-      for (const row of surfaces()) ranges.set(row[0], row);
-      size = indexStaticRanges(venue.group, ranges, ({ geometry, material, castShadow }) => {
-        const range = ranges.get(material);
-        if (range) {
-          const [, radius, maxTriangles] = range;
-          return nearbyTriangleRanges(geometry.attributes.position.array, radius, maxTriangles, geometry.index?.array);
-        }
+      const ranges = surfaces().map(([material, radius, cap]) => [material, meshTriangleRanges(radius, cap)]);
+      size = indexMaterialRanges(venue.group, ranges, ({ geometry, material, castShadow }) => {
         // Test remaining small glass batches a pane at a time.
         const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
         if (material.transparent && !castShadow) return triangles <= 512 ? 2 : 48;
@@ -173,7 +167,9 @@ function plazaGardens(shadows, benches) {
   return {
     id: 'plaza-gardens',
     bounds: chunkBounds(-85, 99, -130, 97, -4, 13),
-    ...lowFittings,
+    // Seat rows switch to far at 12 m and distant at 20 m. On approach
+    // they return to far at 12 m and to the original index at 4 m.
+    cullInstances: 'separate', instanceLOD: { ...walkLOD, distantAt: 16, filter: castingLimit },
     load: loadDowntown,
     build: ({ buildScopePlaza, gardenRanges }, arena) => {
       const gardens = buildScopePlaza(PLAZA, arena, shadows, benches);
@@ -283,7 +279,6 @@ export function streetChunks(street, shadows, benches, mass) {
   const hasGardens = PLAZA?.holes.some(h => h.length === 4);
   const plazaBounds = chunkBounds(-85, 126, -126, 96);
   const arenaBounds = chunkBounds(-85, 55, -107, 33);
-  // Adjacent ribbons may have overlapping bounds but separate corners.
   const entranceRanges = { rangeSize: panelRanges(2) };
   return new StagedCityChunks(street.group, [
     // Market adds curb returns and drains before the Green paths are laid.
@@ -688,14 +683,14 @@ export function streetChunks(street, shadows, benches, mass) {
     fountain('north-gate-fountain', gate, ({ northGate }, site) => northGate(site)),
     fountain('waterside-landing-fountain', landing, ({ watersideLanding }, site) => watersideLanding(site)),
     PLAZA && plazaPodium(shadows),
-    // Plaza paint sits at zero except for the lawn at the foot of the stairs.
-    // Pack the lawns, bands and brick apron once. Clip the short runs in paint order.
+    // Clip the small lawns and the bands by face. Keep adjacent apron,
+    // stone and joint triangles together until each disconnected stroke.
     PLAZA && plazaLayer('plaza-paving', 'Scope Plaza', plaza, PAVER * 16, plazaBounds,
       { areas: () => [PLAZA] }),
     PLAZA && plazaGardens(shadows, benches),
     hasGardens && courtLayer('plaza-lawns', 'Monticello lawns', greenTurf, 8,
-      chunkBounds(-80, -61, 75, 96), entranceRanges),
-    hasGardens && plazaLayer('plaza-bands', 'Plaza bands', inlay, 1, arenaBounds, entranceRanges),
+      chunkBounds(-80, -61, 75, 96)),
+    hasGardens && plazaLayer('plaza-bands', 'Plaza bands', inlay, 1, arenaBounds),
     hasGardens && plazaLayer('pool-apron', 'Pool apron', terraceBrick, PAVER * 16, plazaBounds, entranceRanges),
     (hasGardens || arena) && plazaLayer('plaza-stone', 'Plaza stone bands', entranceStone, 1, plazaBounds, entranceRanges),
     (hasGardens || arena) && plazaLayer('plaza-joints', 'Plaza control joints', entranceInlay, 1, plazaBounds, entranceRanges),

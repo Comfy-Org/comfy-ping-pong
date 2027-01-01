@@ -20,6 +20,19 @@ export function indexStaticRanges(group, materials, rangeSize) {
   return mesh => sizes.get(mesh)?.size ?? rangeSize(mesh);
 }
 
+/**
+ * Give each fixed surface a triangle count or a rangeSize(mesh) function.
+ * Only listed materials are candidates for packing. Unlisted materials
+ * use the fallback without changing their attributes.
+ */
+export function indexMaterialRanges(group, entries, fallback) {
+  const rules = new Map(entries);
+  return indexStaticRanges(group, rules, mesh => {
+    const size = rules.get(mesh.material) ?? fallback;
+    return typeof size === 'function' ? size(mesh) : size;
+  });
+}
+
 /** A single static camera surface can measure its runs before packing
  * at installation. Only use with a fresh root mesh and no child draws. */
 export function indexedCameraLayer(rangeSize) {

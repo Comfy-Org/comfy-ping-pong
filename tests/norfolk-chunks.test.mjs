@@ -1685,6 +1685,12 @@ test('Scope stages the podium and paving in order while all stair heights surviv
   const sizes = meshTriangleRanges(2, 24, { splitDisconnected: true })(apron);
   assert.ok(sizes.some(count => count > 1));
   checkMappedFaces(chunks, 'pool-apron', gardens.paving.brick, pool, PAVER * 16, sizes);
+  for (const [id, layer, tile] of [['plaza-bands', gardens.bands, 1], ['plaza-lawns', gardens.lawns, 8]]) {
+    chunks.update({ x: 0, z: 0 });
+    const [x, , z] = layer.at;
+    const patch = new Box3(new Vector3(x - 0.1, -2, z - 0.1), new Vector3(x + 0.1, 1, z + 0.1));
+    checkMappedFaces(chunks, id, layer, patch, tile);
+  }
 });
 
 test('Scope gardens share the arena download and preserve animated bounds and seat tiers', async t => {
@@ -1728,8 +1734,8 @@ test('Scope gardens share the arena download and preserve animated bounds and se
   const [near, , far, distant] = levelsThrough(slats.geometry, 3);
   const view = new Box3().setFromObject(slats);
   for (const [offset, expected] of [
-    [0, near], [19, near], [22, far], [35, far], [38, distant],
-    [25, distant], [23, far], [13, far], [10, near],
+    [0, near], [11, near], [13, far], [19, far], [21, distant],
+    [13, distant], [11, far], [5, far], [3, near],
   ]) {
     chunks.update({ x: view.max.x + offset, z: 90 }, view);
     assert.ok(slats.geometry === expected, `seat tier at ${offset} m`);
