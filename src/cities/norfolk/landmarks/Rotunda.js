@@ -24,9 +24,38 @@ const reflectedShade = new Color(slate);
 const shadow = paint[6];
 const slabLip = pierFinish.clone().lerp(new Color(silver), 0.62);
 
+// A narrow track under each sliding light. Mirror the pull towards
+// the divider so the two leaves slide away from one another.
+function terraceDoor(mass, glass, f, left, right, sill, head, hand) {
+  const { band, point, panel, rect } = f;
+  const a = left + 0.046, b = right - 0.046;
+  const foot = sill - 0.068;
+  band(a, b, foot, head, 0.076, tires);
+  glass.panel(point(a + 0.058), point(b - 0.058), foot + 0.144, head - 0.073,
+    windows[2], 0.084, brightSky);
+  for (const u of [a, b - 0.058]) {
+    band(u, u + 0.058, foot, head, 0.173, graphite, 0.076);
+    panel(u + 0.011, u + 0.047, foot + 0.144, head - 0.073, pierFinish, 0.175);
+  }
+  band(a, b, foot, foot + 0.144, 0.169, graphite, 0.076);
+  band(a, b, head - 0.073, head, 0.169, graphite, 0.076);
+  mass.loft(rect(left, right, 0.267, 0), rect(left, right, 0.235, 0),
+    foot - 0.05, foot, pierFinish, { cap: true });
+  band(left, right, foot, foot + 0.009, 0.211, tires, 0.187);
+  panel(a + 0.02, b - 0.02, foot + 0.022, foot + 0.051, silver, 0.171);
+  const latch = hand > 0 ? b - 0.03 : a + 0.03;
+  const grip = point(latch - hand * 0.045, 0.254);
+  const low = sill + 0.84, high = low + 0.31;
+  for (const y of [low, high]) {
+    tube(mass, point(latch, 0.17), y, grip, y, 0.016, graphite, 0.016, 6);
+  }
+  tube(mass, grip, low - 0.022, grip, high + 0.022, 0.017, silver);
+}
+
 // A projecting transom separates the tall storefront glass from the
 // recessed lights under the eaves. Carry it around both terrace returns.
-function terraceGlass(mass, glass, { length: w, point, panel, band, rect }, bottom, top, seed, kind) {
+function terraceGlass(mass, glass, f, bottom, top, seed, kind, hand = 0) {
+  const { length: w, point, panel, band, rect } = f;
   const side = kind === 'return', shaded = kind !== 'bow';
   const rail = top - 0.58, sill = bottom + 0.157;
   const cuts = side ? [0, w / 2, w] : [0, 0.29 * w, 0.71 * w, w];
@@ -36,7 +65,9 @@ function terraceGlass(mass, glass, { length: w, point, panel, band, rect }, bott
     const tint = officeGlass[(seed + i) % officeGlass.length];
     const low = shaded ? recess : blue;
     const high = shaded ? tint : i === 2 ? brightSky : sky;
-    glass.panel(a, b, sill, rail - 0.052, low, 0.064, high);
+    if (hand && i === 2) {
+      terraceDoor(mass, glass, f, cuts[1], cuts[2], sill, rail - 0.052, hand);
+    } else glass.panel(a, b, sill, rail - 0.052, low, 0.064, high);
     glass.panel(a, b, rail + 0.052, top - 0.11, high, 0.032, shaded ? slate : blue);
   }
   for (const u of cuts) {
@@ -47,8 +78,11 @@ function terraceGlass(mass, glass, { length: w, point, panel, band, rect }, bott
   band(0, w, rail - 0.052, rail + 0.052, 0.151, tires);
   band(0, w, top - 0.11, top, 0.163, recess);
   // Pitch the sill away from the glass and fold it over the deck panels.
-  band(0, w, bottom + 0.038, sill - 0.042, 0.172, tires);
-  mass.loft(rect(0, w, 0.172, 0), rect(0, w, 0.077, 0), sill - 0.042, sill, windows[2], { cap: true });
+  const fixed = hand ? [[0, cuts[1]], [cuts[2], w]] : [[0, w]];
+  for (const [l, r] of fixed) {
+    band(l, r, bottom + 0.038, sill - 0.042, 0.172, tires);
+    mass.loft(rect(l, r, 0.172, 0), rect(l, r, 0.077, 0), sill - 0.042, sill, windows[2], { cap: true });
+  }
 }
 
 // The slabs close the ends of each round pier. Smooth the exposed
@@ -461,24 +495,24 @@ function mezzanineWindow(mass, bricks, glass, opening, i, scale) {
     5.2, 5.236, bronze, { cap: true });
 }
 
-// The tall outer columns take the ends of each guard. Only the long
-// runs need an intermediate post. Leave daylight under the glass shoe.
-function terraceGuard(glass, rail, sill, panels) {
-  const { length: w, point, band } = rail;
-  const pitch = w / panels;
+// Each half of the guard follows its own chord between a round
+// column and the centre stanchion. The short returns die into glass.
+function terraceGuard(mass, glass, { length: w, point, band, rect }, sill, side = 0) {
+  const l = side < 0 ? 0.17 : 0.032, r = w - (side > 0 ? 0.17 : 0.032);
   band(0, w, sill, sill + 0.077, 0.098, slate, -0.098);
-  for (let j = 0; j < panels; j++) {
-    const l = j * pitch + 0.034, r = (j + 1) * pitch - 0.034;
-    if (j) {
-      const u = j * pitch;
-      band(u - 0.039, u + 0.039, sill + 0.07, sill + 1.054, 0.064, tires, -0.064);
-      band(u - 0.088, u + 0.088, sill + 0.077, sill + 0.12, 0.087, silver, -0.087);
+  glass.panel(point(l), point(r), sill + 0.215, sill + 1.025, officeGlass[0], 0.012, blue);
+  band(l, r, sill + 0.18, sill + 0.226, 0.039, recess, -0.034);
+  if (side) {
+    for (const u of [l + 0.21, r - 0.21]) {
+      mass.loft(rect(u - 0.066, u + 0.066, 0.086, -0.086),
+        rect(u - 0.049, u + 0.049, 0.048, -0.048), sill + 0.077, sill + 0.206, pierFinish, { cap: true });
+      // Front clip overlaps the channel and grips the foot of the pane.
+      band(u - 0.047, u + 0.047, sill + 0.202, sill + 0.264, 0.046, silver, 0.011);
     }
-    glass.panel(point(l), point(r), sill + 0.215, sill + 1.025, windows[2], 0.012, blue);
-    band(l, r, sill + 0.18, sill + 0.226, 0.039, recess, -0.034);
   }
   band(0, w, sill + 1.012, sill + 1.053, 0.052, tires, -0.052);
-  band(0, w, sill + 1.053, sill + 1.109, 0.074, silver, -0.074);
+  mass.loft(rect(0, w, 0.065, -0.065), rect(0, w, 0.044, -0.044),
+    sill + 1.053, sill + 1.101, silver, { cap: true, soffit: true });
 }
 
 // Continue the radial joints from the flared slab nose to the eave.
@@ -743,20 +777,39 @@ export function rotunda(mass, bricks, glass, { box, top }, shadows, decks, formw
       // Close the short open end from the column to the adjacent bow.
       // Reverse the chord at the far end so both panes face outwards.
       const post = at(i + 0.5, column), jamb = at(i + 0.5, bow);
-      terraceGuard(glass, d === bow ? face(mass, jamb, post) : face(mass, post, jamb), sill, 1);
+      terraceGuard(mass, glass, d === bow ? face(mass, jamb, post) : face(mass, post, jamb), sill);
     }
-    terraceGlass(mass, glass, f, sill, head, 3 * i, d === terrace ? 'terrace' : 'bow');
-    if (d === bow) continue;
+    if (d === bow) {
+      terraceGlass(mass, glass, f, sill, head, 3 * i, 'bow');
+      continue;
+    }
+    const dividerAhead = depth(i + 1) === terrace;
+    terraceGlass(mass, glass, f, sill, head, 3 * i, 'terrace', dividerAhead ? 1 : -1);
     const rail = chord(i, 1, column);
-    terraceGuard(glass, rail, sill, 2);
+    for (const side of [-1, 1]) {
+      terraceGuard(mass, glass, chord(i + side / 4, 0.5, column), sill, side);
+    }
+    const mid = rail.length / 2;
+    const rise = (radius + column) * (1 - Math.cos(step / 2));
+    rail.band(mid - 0.039, mid + 0.039, sill + 0.07, sill + 1.054, rise + 0.064, tires, rise - 0.064);
+    rail.band(mid - 0.088, mid + 0.088, sill + 0.077, sill + 0.12, rise + 0.087, silver, rise - 0.087);
     // A recessed silver head spans each open bay. Fold its lower
     // edge back towards the rooflight behind the front posts.
     rail.band(0, rail.length, head - 0.43, head - 0.084, -0.16, pierFinish, -0.32);
     rail.band(0, rail.length, head - 0.46, head - 0.41, -0.13, silver, -0.38);
     rail.band(0, rail.length, head - 0.127, head - 0.073, -0.11, graphite, -0.32);
+    // Bezel and lens face down from the folded underside, clear
+    // of the rooflight reveal. The folded metal closes their backs.
+    for (const u of [0.24, 0.76]) {
+      const [x, z] = rail.point(u * rail.length, -0.255);
+      const ring = r => Array.from({ length: 10 }, (_, j) =>
+        [x + r * Math.cos(j * Math.PI / 5), z + r * Math.sin(j * Math.PI / 5)]);
+      mass.loft(ring(0.087), ring(0.097), head - 0.479, head - 0.46, graphite, { soffit: true });
+      mass.loft(ring(0.062), ring(0.067), head - 0.484, head - 0.479, FRONTAGE.lintel, { soffit: true });
+    }
     // A light return separates the paired sky balconies. Stop it in
     // the shadow of the front column, behind the glass guard.
-    if (depth(i + 1) === terrace) {
+    if (dividerAhead) {
       const divider = face(mass, at(i + 0.5, terrace), at(i + 0.5, column - 0.19));
       const reach = divider.length;
       divider.band(0, reach, sill, head, 0.084, soffit, -0.084);
