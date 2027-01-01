@@ -182,22 +182,24 @@ export function yarmouthCourt({ mass, borders, clay, grass, gardens, paving, set
 
 // Carry the brick returns and the granite channel beyond each table
 // to the first pair of standing curb stones. Keep the cut level.
-function laneEdges({ paving, clay }, { pts, width }, start, end) {
+function laneEdges({ paving, clay }, { pts, width }, start, { end, curbs }) {
   const { point } = edgeFrame(pts[0], pts[1]);
   for (const side of [-1, 1]) {
     const at = (t, d) => point(t, side * (width / 2 + d));
-    clay.shape([at(start - 2.16, 0), at(end, 0), at(end, 1.32),
+    const last = curbs ? curbs[side < 0 ? 0 : 1].stations[0] : d => at(end, d);
+    clay.shape([at(start - 2.16, 0), last(0), last(1.32),
       at(start + 0.5, 2.36), at(start - 2.16, 2.36)]);
-    paving.gutter({ stations: [start, end].map(t => d => at(t, d)) });
-    paving.trim.curbBorder({ width: 0, stations: [start, end].map(t => d => at(t, d)) });
+    const stations = [d => at(start, d), last];
+    paving.gutter({ stations });
+    paving.trim.curbBorder({ width: 0, stations });
   }
 }
 
 // At each of the narrow side streets the two existing curb runs end
 // at different distances from the centre line. Sweep the channels
 // into the lane and finish the stone before the first crossing bar.
-export function laneMouths(surfaces, { drive, alley, lane, y, m, exit }) {
-  const { paving, setts, tables, clay } = surfaces;
+export function laneMouths(surfaces, { drive, alley, alleyTable, alleyCurbs, approaches, lane, y, m, exit }) {
+  const { paving, setts, tables, clay, mass, borders } = surfaces;
   const throat = ({ pts, width }, end, left, right) => {
     const { point } = edgeFrame(pts[0], pts[1]);
     const fan = ([start, t], side) => {
@@ -214,12 +216,19 @@ export function laneMouths(surfaces, { drive, alley, lane, y, m, exit }) {
   // the garage crossing, which is closer on the row house side.
   const garageReturns = throat(drive, 5.56, [[-453.43, 270.17], 3.12], [[-462.13, 273.36], 3.81]);
 
-  // The brick crossing along Yarmouth bridges the rear lane. Carry
-  // the opposite flush gutter past the house without a raised lip.
-  throat(alley, 6.04, [[-488.52, 329.77], 3.68], [[-491.74, 323.06], 3.86]);
-  laneEdges(surfaces, alley, 8.46, 11.21);
-  const back = edgeFrame([-495.28, 333.03], [-498.52, 326.28]);
-  paving.gutter({ stations: [0, back.length].map(t => d => back.point(t, d)) });
+  // Centre the brick table on the Yarmouth footway. Sweep the two
+  // channel returns from the actual ends of the cobbled street,
+  // dropping the kerb just before the flare of each warning pad.
+  const { axis, start, end } = alleyTable;
+  const turns = throat(alley, start, [approaches.south, 3.68], [approaches.north, 3.86]);
+  turns.forEach((arc, i) => {
+    const side = i ? 1 : -1;
+    banks(mass, borders, arc.slice(0, -1), 0, [side]);
+    clay.shape([...arc, axis.point(start, side * 4.56), axis.point(4.62, side * 4.56)]);
+  });
+  laneEdges(surfaces, alley, end, { curbs: alleyCurbs });
+  // The opposite bank is a continuous flush strip beside the stoop.
+  paving.gutter({ stations: approaches.opposite });
 
   // The Mews and the narrower service lane face each other across
   // Yarmouth. Wrap the clay walks around the two offset crossings.
@@ -229,10 +238,9 @@ export function laneMouths(surfaces, { drive, alley, lane, y, m, exit }) {
   const [south, north] = throat(lane, 4.78, [exit, 3.68], [near, 3.14]);
   // The diagonal footway clips the south return. Keep its entire
   // curve flush and drop the north curb before the ramp flare.
-  const { mass, borders } = surfaces;
   banks(mass, borders, south, 0, [-1], false);
   banks(mass, borders, north.slice(0, -3), 0, [1]);
-  laneEdges(surfaces, lane, 7.02, 9.65);
+  laneEdges(surfaces, lane, 7.02, { end: 9.65 });
   const west = paving.returnGutter(mews.point(6.7, -3.75), [-485.62, 356.5], upper.point(5.68, 3.75));
   setts.shape([...west, y[3]]);
   tables.shape([...west, [-486.15, 355.76], [-487.52, 355.92]]);
