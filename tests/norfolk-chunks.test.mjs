@@ -307,7 +307,36 @@ test('north approaches share the walk layout and keep a single gutter draw acros
   }
 });
 
-test('mapped water, lawns and parks preserve survey order and tier only visible patches', async () => {
+// Recover the original survey from the shared corners, then cut through
+// a footprint. The same faces must survive in order at every height.
+function checkMappedFaces(chunks, id, source, view) {
+  const { group } = chunks.get(id);
+  const { index, attributes, drawRange } = group.geometry;
+  const survey = source.geometry();
+  const packed = group.geometry.toNonIndexed();
+  assert.equal(chunks.chunks.get(id).rangeSize, 1);
+  assert.ok(attributes.position.count < index.count);
+  for (const [name, attr] of Object.entries(survey.attributes)) {
+    assert.deepEqual(packed.attributes[name].array, attr.array, name);
+  }
+  const xyz = survey.attributes.position.array, faces = [];
+  const original = index.array.slice();
+  for (let i = 0; i < xyz.length; i += 9) {
+    const face = new Box3().setFromArray(xyz.subarray(i, i + 9)).translate(group.position);
+    if (view.intersectsBox(face)) faces.push(...original.subarray(i / 3, i / 3 + 3));
+  }
+  assert.ok(faces.length && faces.length < original.length);
+  const { x, z } = view.getCenter(new Vector3());
+  for (const y of [0, 150, 10]) {
+    chunks.update({ x, y, z }, view);
+    assert.ok(group.visible);
+    assert.equal(drawRange.count, faces.length);
+    assert.deepEqual([...index.array.subarray(0, faces.length)], faces);
+  }
+  return original;
+}
+
+test('mapped water, lawns and parks preserve survey order and cull individual faces', async () => {
   const street = { group: new Group() };
   const chunks = streetChunks(street, new Shadows(), []);
   const layout = await chunks.prefetchId('green-turf');
@@ -327,20 +356,23 @@ test('mapped water, lawns and parks preserve survey order and tier only visible 
   const [land, water, lawns, parks] = layers;
   assert.deepEqual(layers.map(m => m.name), ['land', 'water', 'lawns', 'parks']);
   assert.deepEqual(layers.map(m => m.renderOrder), [-89, -88, -87, -86]);
-  for (const [mesh, kind] of [[water, 'water'], [lawns, 'grass'], [parks, 'park']]) {
+  const view = (x, z) => new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
+  for (const [id, kind, patch] of [
+    ['map-parks', 'park', view(-467, 134)],
+    ['map-lawns', 'grass', view(-60, 351)],
+    ['map-water', 'water', view(556, 145)],
+  ]) {
     const source = new Flat();
     for (const a of plan.areas) {
       if (a.kind === kind && a.id !== layout.GREEN) source.shape(a.ring, a.holes);
     }
-    assert.deepEqual(mesh.geometry.attributes.position.array, new Float32Array(source.at));
+    const mesh = chunks.get(id).group;
     assert.equal(mesh.position.y, STREET);
+    const original = checkMappedFaces(chunks, id, source, patch);
+    for (const layer of [water, lawns, parks]) assert.equal(layer.visible, layer === mesh, layer.name);
+    chunks.update({ x: 0, z: 0 });
+    assert.deepEqual(mesh.geometry.index.array, original);
   }
-  const view = (x, z) => new Box3(new Vector3(x - 4, -2, z - 4), new Vector3(x + 4, 0, z + 4));
-  checkPavingTiers(chunks, parks, view(-467, 134), { lod: slabLOD });
-  assert.ok(!water.visible && !lawns.visible);
-  checkPavingTiers(chunks, lawns, view(-60, 351), { lod: slabLOD });
-  assert.ok(!water.visible && !parks.visible);
-  checkPavingTiers(chunks, water, view(556, 145), { lod: slabLOD, reuseMid: true });
   chunks.update({ x: 0, z: 0 }, view(0, 0), chunks.chunks.get('map-ground').box);
   assert.ok(land.visible && !water.visible && !lawns.visible && !parks.visible);
 });
@@ -925,7 +957,7 @@ test('Young Terrace, south walks and Boush share the street layout and tier each
   for (const [id, flat] of layers) {
     const chunk = chunks.chunks.get(id);
     assert.ok(chunk.cameraOnly && chunk.compact);
-    assert.deepEqual(chunk.rangeLOD, id === 'historic-walks' ? slabLOD : pavingLOD);
+    assert.deepEqual(chunk.rangeLOD, id === 'edge-walks' ? pavingLOD : slabLOD);
     await chunks.preloadId(id, flat);
   }
   const view = (x, z) => new Box3(new Vector3(x - 6, -2, z - 6), new Vector3(x + 6, 0, z + 6));
@@ -933,9 +965,9 @@ test('Young Terrace, south walks and Boush share the street layout and tier each
   for (const corner of [view(198, -375), view(100, -538), view(-318, 560)]) {
     checkPavingTiers(chunks, walks, corner);
   }
-  checkPavingTiers(chunks, chunks.get('shop-aprons').group, view(198, -375));
-  checkPavingTiers(chunks, chunks.get('walk-verges').group, view(224, -410));
-  checkPavingTiers(chunks, chunks.get('crossing-beds').group, view(100, -538), { reuseMid: true });
+  checkPavingTiers(chunks, chunks.get('shop-aprons').group, view(198, -375), { lod: slabLOD });
+  checkPavingTiers(chunks, chunks.get('walk-verges').group, view(224, -410), { lod: slabLOD });
+  checkPavingTiers(chunks, chunks.get('crossing-beds').group, view(100, -538), { lod: slabLOD, reuseMid: true });
 });
 
 test('Boush and Charlotte stage one road layout and keep both road layers in paint order', async t => {
@@ -1590,13 +1622,6 @@ test('parking surface layers preserve lot boundaries, textured bays and stripe o
   for (const area of plan.areas) {
     if (area.kind === 'parking') footprints.shape(area.ring, area.holes);
   }
-  const survey = footprints.geometry();
-  const packed = base.geometry.toNonIndexed();
-  assert.equal(chunks.chunks.get('parking-areas').rangeSize, 1);
-  assert.ok(base.geometry.attributes.position.count < base.geometry.index.count);
-  for (const [name, attr] of Object.entries(survey.attributes)) {
-    assert.deepEqual(packed.attributes[name].array, attr.array, name);
-  }
   const avenues = boulevards(plan, PLAZA);
   const { group } = await chunks.preloadId('parking-fittings', {
     avenues, turf: new Flat(), shrubs: new Parts(), kerbs: new Flat(), roadway: new Flat(),
@@ -1624,20 +1649,7 @@ test('parking surface layers preserve lot boundaries, textured bays and stripe o
     const bay = new Box3().setFromArray(original.attributes.position.array.subarray(i * 3, (i + 6) * 3));
     if (lot.intersectsBox(bay.translate(asphalt.position))) expected.push(...geometry.index.array.subarray(i, i + 6));
   }
-  // Clip through the middle of a footprint. Retain just the intersecting
-  // faces in survey order, regardless of the camera's height.
-  const xyz = survey.attributes.position.array, faces = [];
-  const originalIndex = base.geometry.index.array.slice();
-  for (let i = 0; i < xyz.length; i += 9) {
-    const face = new Box3().setFromArray(xyz.subarray(i, i + 9)).translate(base.position);
-    if (lot.intersectsBox(face)) faces.push(...originalIndex.subarray(i / 3, i / 3 + 3));
-  }
-  assert.ok(faces.length && faces.length < originalIndex.length);
-  for (const y of [0, 150, 10]) {
-    chunks.update({ x: -335, y, z: 5 }, lot);
-    assert.equal(base.geometry.drawRange.count, faces.length);
-    assert.deepEqual([...base.geometry.index.array.subarray(0, faces.length)], faces);
-  }
+  const originalIndex = checkMappedFaces(chunks, 'parking-areas', footprints, lot);
   const { index, drawRange } = geometry;
   assert.deepEqual([...index.array.subarray(0, drawRange.count)], expected);
   assert.ok(drawRange.count && drawRange.count < index.count && drawRange.count % 6 === 0);
