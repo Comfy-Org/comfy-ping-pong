@@ -134,6 +134,7 @@ export function collegeAprons({ mass, borders, trim, gutter, pave, crossingBed }
   };
   curb([...south, [-234.23, 430.52], left]);
   curb([right, [-204, 428.82]]);
+  const shopBank = borders.at(-1);
   const [, start, end] = service.pts;
   const lane = edgeFrame(start, end), half = service.width / 2;
   const a = lane.point(0.83, -half), b = lane.point(0.4, half);
@@ -149,5 +150,25 @@ export function collegeAprons({ mass, borders, trim, gutter, pave, crossingBed }
   const lip = edgeFrame(left, right);
   crossingBed.shape([a, left, right, b]);
   gutter({ stations: [d => lip.point(0, -d), d => lip.point(lip.length, -d)] });
-  pave([[-224.5, 430.98], [-204, 431.02]]);
+  const [shopWalk] = pave([[-224.5, 430.98], [-204, 431.02]]);
+  shopVerge(trim, shopBank, shopWalk);
+  return shopWalk;
+}
+
+function shopVerge(trim, bank, { at, half }) {
+  // The curb and the through walk have different bearings. Fit a file
+  // of jointed stones between the brick borders, ending at the drive.
+  const [a, b] = bank.stations.map(station => station(bank.width + 0.22));
+  const edge = edgeFrame(a, b);
+  const start = at(0, half), next = at(1, half);
+  const project = ([x, z]) => at((x - start[0]) * (next[0] - start[0]) + (z - start[1]) * (next[1] - start[1]), half);
+  const width = edgeFrame(a, project(a)).length;
+  const flag = (s, d, u, v, tone, y) => {
+    const p = edge.point(s), q = project(p);
+    return [q[0] + d / width * (p[0] - q[0]), y, q[1] + d / width * (p[1] - q[1]), u, v, tone];
+  };
+  const count = Math.round(edge.length / 1.55);
+  for (let i = 0; i < count; i++) {
+    trim.flag(flag, i * edge.length / count, (i + 1) * edge.length / count, width, 1, i % 2 ? 0.88 : 0.94);
+  }
 }

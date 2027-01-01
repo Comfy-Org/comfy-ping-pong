@@ -472,3 +472,93 @@ export function collegeFront(mass, clay, borders, { point, length }, south, verg
     }
   }
 }
+
+// The two walks around the narrow shop on College Place meet at the
+// back of the lot. Follow the wall jogs right through the passage.
+// Keep the narrow arm entirely flush between the two brick plinths.
+export function collegePassage(plan, mass, clay, trim, shopWalk, westWalk) {
+  const ring = id => plan.buildings.find(b => b.id === id).ring;
+  const shop = ring(407403303), marquee = ring(407401733), timber = ring(407401748);
+  const east = ring(408624588), side = ring(408624586), rear = ring(408624589);
+  const front = edgeFrame(shop[2], shop[3]);
+  const porch = edgeFrame(marquee[5], marquee[0]);
+  const west = edgeFrame(marquee[0], marquee[1]);
+  const { at, half, length } = shopWalk;
+  const join = p => projectToWalk(p, at, -half);
+  const apron = join(marquee[5]);
+  const back = projectToWalk(marquee[2], edgeFrame(rear[4], rear[3]).point);
+  clay.shape([apron, at(length, -half), east[1], east[0], side[1], rear[4], rear[3], back,
+    marquee[2], marquee[1], marquee[0], marquee[5]], [shop]);
+
+  // Wrap a single header around the shop. Break it for the threshold
+  // and turn two courses across the necks where the brick meets stone.
+  const border = (...stations) => trim.curbBorder({ stations, width: 0 });
+  const arm = edgeFrame(shop[3], shop[0]), narrow = edgeFrame(shop[2], shop[1]);
+  const end = edgeFrame(shop[0], shop[1]);
+  border(d => join(arm.point(0, d)), d => arm.point(arm.length + d, d),
+    d => narrow.point(narrow.length + d, -d), d => join(narrow.point(0, -d)));
+  border(d => west.point(0, d), d => west.point(west.length, d));
+
+  // Behind the brick mouth the long wall runs at a slight angle to
+  // the shop. Centre the concrete flags between the two window lines.
+  const wall = edgeFrame(side[2], side[1]);
+  const centre = s => {
+    const p = arm.point(s), q = projectToWalk(p, wall.point);
+    return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  };
+  const run = edgeFrame(centre(1.12), centre(arm.length + 1.64));
+  trim.landing({ at: run.point, length: run.length, width: 2.52 });
+  border(d => run.point(-d, -1.26), d => run.point(-d, 1.26));
+  border(d => run.point(run.length + d, -1.26), d => run.point(run.length + d, 1.26));
+  accessLid(mass, end.point, end.length / 2);
+  passageDrain(mass, trim, run);
+
+  // The display returns to an offset door. Splay its apron from the
+  // lip of the existing sill to the back edge of the through walk.
+  const pad = (f, x, depth, width, flare, lip = join) => {
+    const inner = d => f.point(x - d, depth);
+    const outer = d => lip(f.point(x - d * flare));
+    const length = edgeFrame(inner(0), outer(0)).length;
+    const at = (s, d) => {
+      const a = inner(d), b = outer(d);
+      return a.map((v, i) => v + s / length * (b[i] - v));
+    };
+    trim.landing({ at, length, width });
+  };
+  pad(front, 3.69, 0.37, 1.86, 1.52);
+  pad(porch, porch.length / 2, -2.06, 1.58, 3.14);
+  for (const x of [0.43, front.length - 0.43]) theatrePot(mass, front.point(x, 0.53));
+  // On the opposite side of the drive the walk bends between the
+  // two doors. Cut each landing square to its own run of edging.
+  const wood = edgeFrame(timber[5], timber[0]);
+  const lip = i => p => projectToWalk(p, edgeFrame(westWalk[i], westWalk[i + 1]).point, -0.97);
+  pad(wood, 1.22, -1.08, 1.22, 1.23, lip(0));
+  pad(wood, (5.14 + wood.length - 0.41) / 2, -0.56, 1.27, 1.14, lip(1));
+
+  const lamp = arm.point(-1.98, 3.66);
+  mass.loft(circle(lamp, 0.24, 12), circle(lamp, 0.21, 12), 0, 0.115, t.precast, { cap: true });
+  globeLamp(mass, lamp, t.awnings[1], t.patina);
+}
+
+// Keep the channel and both removable iron grates in the brick margin,
+// outside the two files of flags. The open end faces the rear court.
+function passageDrain(mass, trim, { point, length }) {
+  const block = stonework(mass, point);
+  const count = Math.round(length / 1.48);
+  const stone = (s, d, u, v, tone, y) => {
+    const [x, z] = point(s, 1.35 + d);
+    return [x, y, z, u, v, tone];
+  };
+  for (let i = 0; i < count; i++) {
+    const l = i * length / count + 0.008, r = (i + 1) * length / count - 0.008;
+    trim.flag(stone, l, r, 0.41, 1, 0.66);
+    const x = (l + r) / 2;
+    if (i === 1 || i === count - 2) {
+      block(x - 0.42, x + 0.42, 1.38, 1.73, 0, 0.024, t.tires);
+      for (let j = -5; j <= 5; j++) {
+        const u = x + j * 0.075;
+        block(u - 0.018, u + 0.018, 1.385, 1.725, 0.024, 0.031, t.slate);
+      }
+    } else block(l + 0.01, r - 0.01, 1.528, 1.582, 0, 0.021, t.slate);
+  }
+}
