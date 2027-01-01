@@ -127,10 +127,28 @@ export function freemasonPaving() {
   // Rows of end-on brick behind the painted bars. Set the paired
   // warning panels back from the gutter, beyond the ends of the table.
   function crossing(point, distance, span, width, sides, setback = 0.52) {
-    for (const side of [-1, 1]) {
-      const station = distance + side * (width / 2 - 0.16);
-      trim.curbBorder({ width: 0, stations: [-1, 1].map(end =>
-        d => point(station - side * d, end * span / 2)) });
+    // On the four wide tables at Freemason and Yarmouth, carry the
+    // two granite channels across the brickwork to the dropped curbs.
+    // The staggered field stops at their inner edges, inside the paint.
+    if (width >= 2.5) {
+      const curb = span / 2 - 0.31, inner = curb - 0.32;
+      const half = width / 2 - 0.16;
+      trim.brickCrossing({
+        at: (t, d) => point(distance - d, t - inner),
+        length: inner * 2, half: half + 0.19,
+      });
+      for (const side of [-1, 1]) {
+        const at = (j, d) => point(distance + (j / 2 - 1) * half, side * d);
+        for (let j = 0; j < 4; j++) {
+          flag([at(j, inner), at(j + 1, inner), at(j + 1, curb), at(j, curb)], j % 2 ? 0.58 : 0.64);
+        }
+      }
+    } else {
+      for (const side of [-1, 1]) {
+        const station = distance + side * (width / 2 - 0.16);
+        trim.curbBorder({ width: 0, stations: [-1, 1].map(end =>
+          d => point(station - side * d, end * span / 2)) });
+      }
     }
     const [x, z] = point(0), [u, v] = point(1);
     for (const side of sides) {
