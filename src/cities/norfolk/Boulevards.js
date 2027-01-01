@@ -729,6 +729,7 @@ export function boulevards(plan, plaza) {
     ...downtownCrossings,
   ]);
   for (const { road, at, length } of crossings) {
+    if (road.id === 1304304266) continue; // one ladder from Yarmouth to the island in WestWalks
     if (road.id === 1324826984) continue; // two Market ladders and a paved refuge in MarketStreet
     if (road.id === 1454030443) continue; // brick table between the Green and the station
     // NicholsonWalk separates the east service crossing from the Whitaker landing.

@@ -1,6 +1,7 @@
 import { farragutPark } from '../landmarks/FarragutPark.js';
 import { Flat } from '../geometry.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { forkPans } from './ChurchVerges.js';
 import { freemasonGardens } from './FreemasonGardens.js';
 import { freemasonPaving } from './FreemasonPaving.js';
 import { sillStones } from './EastCorners.js';
@@ -10,7 +11,7 @@ import { mewsWall } from './MewsWall.js';
 import { yarmouthAisle } from './YarmouthAisle.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
 import { belmontReturn, yorkWalk } from './YorkWalk.js';
-import { dukeBute, dukeDrives, dukeWalk, dukeYork, farragutWalk, hallApproach, warning } from './DukeWalk.js';
+import { dukeBute, dukeDrives, dukeWalk, dukeYork, farragutWalk, hallApproach, warning, yorkApproach } from './DukeWalk.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Cut the ladders at the actual service lane, including drives
@@ -34,7 +35,7 @@ export const westCrossings = [
   392769220, 392769140,
 ];
 
-export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, bars, trees, landings }, mass, shrubs, shadows) {
+export function westWalks(plan, { downtown, borders, brick, walks, grass, crossingBed, bars, trees, landings }, mass, shrubs, shadows) {
   const paving = freemasonPaving();
   const gardens = freemasonGardens(mass, shrubs, shadows);
   const clay = new Flat(), setts = new Flat(), tables = new Flat();
@@ -53,7 +54,7 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   ]) {
     const { pts, width } = paths.get(id);
     panels(downtown, pts, width);
-    if (id === 400602386) downtown.at(-1).promenade = true;
+    if (id === 400602386 || id === 1304304269) downtown.at(-1).promenade = true;
   }
 
   // The two Belmont entries face Duke and the short Yarmouth return.
@@ -409,6 +410,9 @@ export function westWalks(plan, { downtown, borders, brick, grass, crossingBed, 
   const york = road(116528464), parkDrive = road(400602389);
   yorkWalk({ mass, borders, paving, grass, clay, tables, crossingBed, landings },
     york, parkDrive, road(400602399), paths.get(400602402), paths.get(400602392));
+  const shop = footprint(407401934);
+  belmontLandings({ mass, landings, walks, bars, paving, gardens }, road(1493522560), paths.get(1304304266), shop);
+  yorkApproach({ mass, borders, paving, clay, gardens, trees, landings, walks }, paths, hall, shop);
   const yorkEnd = dukeYork({ mass, borders, downtown, landings, clay, grass, gardens, trees, paving, bars, crossingBed },
     paths, york, road(408753401));
   dukeWalk({ mass, borders, downtown, landings, clay, trees, paving, bars, crossingBed },
@@ -469,6 +473,39 @@ function pairedRamps(paving, incoming, outgoing) {
     };
   }
   return angle;
+}
+
+// The traffic island and the Yarmouth ramp lie just beyond the
+// historic brick field. Carry the concrete up to the street and
+// lay one continuous ladder between the two dropped edges.
+function belmontLandings({ mass, landings, walks, bars, paving, gardens }, avenue, crossing, shop) {
+  const [heel, centre, island] = crossing.pts;
+  const approach = edgeFrame(heel, centre);
+  const { point } = edgeFrame(avenue.pts[2], avenue.pts[1]);
+  const half = avenue.width / 2;
+  const [u, v] = point(1);
+  const depth = (heel[0] - centre[0]) * (v - centre[1]) - (heel[1] - centre[1]) * (u - centre[0]);
+  const length = approach.length * (1 - half / depth);
+  const lip = d => approach.point(length, d);
+  const start = lip(crossing.width / 2 + 0.52);
+  const line = [start, point(5.6, half), point(12.4, half)];
+  walks.shape([...line, point(13.1, 10.83), shop[2], heel, approach.point(0, -crossing.width / 2),
+    lip(-crossing.width / 2)]);
+  bars.stripes([approach.point(length + 0.16), centre.map((v, i) => v + 0.93 * (island[i] - v))], crossing.width);
+
+  // Only the street mesh reaches the outermost section. Keep the
+  // dropped stone and gutter on the same mitre outside the crossing.
+  const curbs = [];
+  banks(mass, curbs, line, 0, [1]);
+  const { stations } = curbs[0];
+  for (let i = 1; i < stations.length; i++) forkPans(mass, stations[i - 1], stations[i], 1, []);
+  gardens.bed(point(7.3, 9.36), point(11.63, 9.36));
+  for (const ramp of landings) {
+    if (ramp.crossing !== 1492961056 && ramp.crossing !== 400602403) continue;
+    warning(paving, ramp);
+    const { at, length, width } = ramp;
+    if (ramp.crossing === 400602403) paving.sill(at(length, -width / 2), at(length, width / 2));
+  }
 }
 
 // The north crossing has an extra OSM node in the east sidewalk.
