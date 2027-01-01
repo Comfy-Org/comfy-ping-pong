@@ -12,7 +12,6 @@ import {
 } from './EastWorkshop.js';
 import { edgeFrame } from './Frontage.js';
 import { kindredFootprint, kindredElevation, originDeck } from './Kindred.js';
-import { lincolnRows } from './LincolnRows.js';
 import { displayFrame, marinerLight } from './MarinerCorner.js';
 import {
   displayBay, marinerBays, marinerEntry, marinerLayout, returnBands, shopCount, woodParapet,
@@ -27,7 +26,7 @@ import { stJohns } from './StJohns.js';
 import { originStair, woodCorner } from './WoodCorner.js';
 import { chapelFront, chapelRoof, chapelWindows } from './WoodChapel.js';
 import { woodGuard, woodYard } from './WoodYard.js';
-import { eastRow, rowLayout, youngTerrace } from './YoungTerrace.js';
+import { eastRow, youngTerrace } from './YoungTerrace.js';
 
 const { masonry, cornice, lintel, roofs, slate, precast, patina, bronze } = FRONTAGE;
 
@@ -397,9 +396,7 @@ export function eastEdge(shops, surfaces, b) {
     case 407246897: works(shops, surfaces, ring); break;
     case 407247097:
     case 407247163: {
-      const row = { id, ring: eastRow(b) }, layout = rowLayout(row);
-      youngTerrace(shops.mass, shops.brick, surfaces.shingles, row, layout);
-      lincolnRows(shops.mass, surfaces.glass, layout);
+      youngTerrace(shops.mass, shops.brick, surfaces.shingles, { id, ring: eastRow(b) }, surfaces.glass);
       break;
     }
     default: return false;
