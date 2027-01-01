@@ -1629,3 +1629,14 @@ export function lampPool() {
   return basic({ color: '#ffb564', map: lampFalloff, transparent: true, depthWrite: false,
     blending: THREE.AdditiveBlending }, 'instanced');
 }
+
+// Aircraft sit beyond the street fog. The layer owns its projected
+// copies, while these neutral paints and lens colours remain shared.
+export function aircraftFinishes() {
+  return {
+    body: standard({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide, fog: false }, 'instanced'),
+    light: basic({ fog: false, toneMapped: false }, 'instanced'),
+    paint: FRONTAGE.paint[0], trim: FRONTAGE.paint[1], glass: FRONTAGE.slate,
+    port: '#ff4938', starboard: '#42efae', white: WALK_LENS,
+  };
+}

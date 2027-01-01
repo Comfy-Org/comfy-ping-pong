@@ -106,6 +106,14 @@ async function main() {
     const tick = environmentWatcher(new URL('dist/', root), publish, { cache });
     void tick();
     setInterval(tick, 20000).unref();
+
+    // Keep even module initialization off the transit and weather paths.
+    void Promise.all([import('../src/cities/shared/AircraftWatcher.js'), import('../src/cities/norfolk/Aircraft.js')])
+      .then(([{ aircraftWatcher }, { airspace }]) => {
+        const planes = aircraftWatcher(airspace, new URL('dist/', root), publish, { cache });
+        void planes();
+        setInterval(planes, 5000).unref();
+      }).catch(error => console.warn('Aircraft startup:', error.message));
   }
   const railFile = new URL('rail.json', cache), busFile = new URL('buses.json', cache);
   const busSchedule = new URL('dist/__bus-schedule.json', root);

@@ -1,10 +1,13 @@
 import * as THREE from 'three';
+import { quality } from '../../render/Quality.js';
+import { aircraftLayer } from '../shared/AircraftLayer.js';
+import { airspace } from './Aircraft.js';
 import { createEnvironment } from './Environment.js';
 import { CityMap } from '../CityMap.js';
 import { chart } from './chart.js';
 import { BEARING, WALK } from './frame.js';
 import { STREET } from './landmarks/PodiumLevels.js';
-import { pool, shopGlass, towerGlass, trafficFinishes } from './materials.js';
+import { aircraftFinishes, pool, shopGlass, towerGlass, trafficFinishes } from './materials.js';
 import { STOPS } from './tour.js';
 
 // Load the player's map and styles with the street, leaving the stream
@@ -86,6 +89,11 @@ export function enterStreet(street, haze, span) {
   g.scene.background = new THREE.Color(haze);
   if (street.daylight) street.environment ??= createEnvironment(street);
   street.environment?.update(0);
+  if (street.daylight) {
+    const limit = { low: 16, medium: 32, high: 60 }[quality.name];
+    street.aircraft = aircraftLayer(street.group, g.camera, airspace, aircraftFinishes(), limit);
+    street.aircraft.update(street.environment.state.night);
+  }
   const was = { colliders: ex.colliders, rects: ex.rects, camRects: ex.camRects, camBlocks: ex.camBlocks, spots: ex.spots, seats: ex.seats };
   Object.assign(ex, { colliders: street.colliders, rects: street.rects, camRects: street.camRects, camBlocks: street.camBlocks, spots: [...street.spots], seats: null });
   ex.world = 'lobby';
@@ -109,6 +117,7 @@ export function enterStreet(street, haze, span) {
     const w = g.players[g.localSide].walk;
     street._skyMesh.position.copy(g.camera.position);
     street.environment?.update(dt);
+    street.aircraft?.update(street.environment.state.night);
     if (street.traffic.enabled) {
       street.trafficTime += Math.min(dt, .25);
       street.trafficSignals = street.junctionPhase(street.trafficTime);
@@ -140,6 +149,8 @@ export function enterStreet(street, haze, span) {
   function leave() {
     for (const c of hidden) c.visible = true;
     leaveTide?.();
+    street.aircraft?.dispose();
+    street.aircraft = null;
     stopWatching();
     street.group.visible = false;
     g.camera.far = far;

@@ -289,6 +289,13 @@ Norfolk (`AGENTS.md` has the layout and the rules). Its map data is kept in the 
 `node scripts/fetch-norfolk-osm.mjs` fetches it again from Overpass, and `--check` reads back what's
 kept. No photograph is used anywhere in it. `?city=norfolk&stream=1` is the stream's walk, in Norfolk.
 
+Norfolk’s optional live aircraft layer uses [adsb.fi](https://adsb.fi) for personal,
+non-commercial use under its [open data terms](https://github.com/adsbfi/opendata).
+Fallback aircraft data is from [adsb.lol](https://adsb.lol) under the
+[Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+The local `node scripts/norfolk-tide.mjs --watch` process publishes only anonymous
+positions and generic aircraft shapes. Missing or expired data leaves the sky empty.
+
 `node scripts/norfolk-timelapse.mjs [--day=N]` builds the game, serves it on a port of its own, and
 takes the same three 1920×1080 pictures every time (`01-scope-hero.png`, `02-plaza-walk.png`,
 `03-aerial-overview.png`) into `timelapse/norfolk/dayN-<commit>/`, which git ignores: one set a day,
