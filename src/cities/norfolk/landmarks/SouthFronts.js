@@ -323,23 +323,27 @@ export function shopMonitor(mass, glass, bricks, f, base, top, tone, count) {
 }
 
 export function upperLights(mass, glass, ring, base, top, id, bricks, tone) {
+  const piers = id === 407402631 || id === 407402639 || id === 407401767;
   ring.forEach((p, i) => {
     const f = span(mass, p, ring[(i + 1) % ring.length])?.wall;
     if (!f) return;
     const { length: w, band } = f;
     band(0, w, top - 0.26, top, 0.22, lintel, -0.14);
-    if (id === 407402631) {
-      // The two rectangular monitors have piers on every face.
+    if (piers) {
+      // The rectangular monitors have piers on every face.
       // Turn each projecting corner once, including the sill course.
       band(-0.21, 0, base, top - 0.26, 0.21, tone);
       band(-0.245, 0, base + 0.03, base + 0.18, 0.245, lintel);
       band(-0.22, 0, top - 0.26, top, 0.22, lintel);
+      if (id !== 407402631) band(-0.28, 0, top, top + 0.15, 0.28, slate);
       brickFace(bricks, f.point(-0.21, 0.21), f.point(0, 0.21), top - 0.26, tone, base, { offset: w });
       brickFace(bricks, f.point(-0.21), f.point(-0.21, 0.21), top - 0.26, tone, base, { offset: 0 });
-    } else band(0, w, top, top + 0.15, 0.28, slate, -0.18);
+    }
+    // Close the gap between the coping and the raised roof deck.
+    if (id !== 407402631) band(0, w, top, top + 0.15, 0.28, slate, -0.18);
     if (w < 2.4) return;
     const n = Math.max(1, Math.round(w / 3.89));
-    if (id === 407402631) return shopMonitor(mass, glass, bricks, f, base, top, tone, n);
+    if (piers) return shopMonitor(mass, glass, bricks, f, base, top, tone, n);
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * w / n, width = w / n - 0.56, h = top - base - 0.86;
       if (glazedWorkshops.has(id)) {

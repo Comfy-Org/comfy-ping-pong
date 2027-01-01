@@ -4,7 +4,7 @@ import { curvedBands } from './BoulevardShops.js';
 import { edgeFrame } from './Frontage.js';
 import {
   addisonBays, boulevardDisplays, boulevardYard, brickGable, chapelGable, chapelOpenings, granbyBays, granbyRoof,
-  recessedLights, roundedShop, workshopEntry, workshopYard, yardWindows,
+  recessedLights, roundedShop, workshopCourt, workshopEntry, workshopYard, yardWindows,
 } from './SouthShops.js';
 import { gardenWalls, longRows, nicholsonPlan, nicholsonWalls, saintPaulRows, salterRows } from './NicholsonRows.js';
 import { stairRoof, stairWalls } from './SouthStairs.js';
@@ -174,7 +174,7 @@ function laneGrille({ band }, x) {
 // The two-storey workshop turns from a two-bay front to five displays.
 // Keep the side frames shallow enough to clear the entrance splay and
 // preserve the narrow brick pier below the first pair of upper sills.
-function workshopCorner(mass, glass, bricks, building, tone) {
+function workshopCorner(mass, glass, bricks, building, top, tone) {
   const front = shopEntry(building), side = shopEntry(building, 1);
   const displays = {}, cuts = {};
   for (const run of [front, side]) {
@@ -198,7 +198,8 @@ function workshopCorner(mass, glass, bricks, building, tone) {
   mass.loft(shoe, corner(0.24, 0.218), 0.41, 0.462, precast, { cap: true });
   mass.loft(post, post, 0.462, 3.41, slate);
   mass.loft(post, corner(0.25, 0.283), 3.41, 3.56, precast, { cap: true });
-  return { displays, cuts };
+  const windows = workshopCourt(mass, bricks, glass, building.ring, cuts, top, tone, workshopFoot);
+  return { displays, cuts, windows };
 }
 
 function moseleyFront(mass, glass, bricks, building, top, tone) {
@@ -312,10 +313,9 @@ function steppedShop(mass, glass, bricks, b, ring, top, tone) {
 // The Auto Row survey describes low roofs falling to the rear,
 // with brick parapets and projecting caps. Hold the coping above
 // the high edge of each run and drop it beside the service lane.
-function shopRoof(mass, bricks, decks, outline, high, tone) {
+function shopRoof(mass, bricks, decks, outline, high, tone, slope = 0.022) {
   const [a, b, c, d] = outline;
   const rear = face(mass, a, b), depth = edgeFrame(b, c).length;
-  const slope = 0.022;
   roofSheets(decks, outline, high + 0.032, 0, 0.94, slope);
   const lip = (wall, l, r, rise) => {
     const y = high + rise;
@@ -469,7 +469,8 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   let entry;
   if (id === 407402789) return slipLaneShop(mass, glass, bricks, decks, b, top, tone);
   const cornerShop = id === 407401841, laneShop = id === 407403058, garage = id === 407403164;
-  if (id === 407402639) entry = workshopCorner(mass, glass, bricks, b, tone);
+  const wilson = id === 407402639, addison = id === 407401767;
+  if (wilson) entry = workshopCorner(mass, glass, bricks, b, top, tone);
   if (cornerShop) {
     const display = brickDisplays(mass, glass, bricks, shopEntry(b), workshopFoot, tone);
     entry = boulevardYard(mass, bricks, ring, display, workshopFoot, tone);
@@ -486,9 +487,17 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     const layouts = [0, 1, 2].map(side => shopEntry(b, side));
     entry = roundedShop(mass, glass, bricks, decks, ring, layouts, top, tone);
   }
-  if (id === 407401767 || garage) {
-    const display = id === 407401767 ? workshopEntry(mass, glass, bricks, shopEntry(b), top, tone) : null;
+  if (addison || garage) {
+    const display = garage ? null : brickDisplays(mass, glass, bricks, shopEntry(b), top, tone, 0.23);
     entry = addisonBays(mass, bricks, b, display, top, tone);
+    if (display) {
+      // At the outside corner each jamb ends 0.26 m from the
+      // adjacent wall. Keep both recesses inside that distance.
+      const side = brickDisplays(mass, glass, bricks, shopEntry(b, 1), top, tone, 0.23);
+      entry.displays = { [side.edge]: side };
+      entry.cuts[side.edge] = side.returns;
+      entry.windows = workshopCourt(mass, bricks, glass, ring, entry.cuts, top, tone);
+    }
   }
   if (laneShop || garage) entry = yardWindows(mass, bricks, glass, ring, top, tone, entry, garage);
   if (granby) {
@@ -511,16 +520,21 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   if (id === 407246519) entry = chapelOpenings(mass, bricks, glass, ring, top, tone);
   const cuts = entry?.cuts ?? (entry ? { [entry.edge]: entry.returns } : null);
   const walls = cuts ? ring.flatMap((p, i) => cuts[i] ? [p, ...cuts[i]] : [p]) : ring;
-  const factory = id === 407402639 || cornerShop;
+  const factory = wilson || cornerShop;
   if (factory) workshopBlock(mass, bricks, glass, ring, top, tone, cuts, walls);
   else mass.block(walls, { top, tone, roof: row ? slate : roofs[1] });
   // The shops close up above their awnings. The coping follows the
   // original street line while the plinth turns into the doorway.
   const whole = factory || entry?.loading || id === 407401734 || laneShop || id === 407247287;
   const crown = stepped ? b.ring : whole ? ring : walls;
+  // The Addison openings already carry running bond on their
+  // piers and returns. Only the two solid wall sections need a skin.
+  if (addison) ring.forEach((a, i) => {
+    if (!cuts[i]) brickFace(bricks, a, ring[(i + 1) % ring.length], top, tone);
+  });
   walls.forEach((a, i) => {
     const end = walls[(i + 1) % walls.length];
-    if (!factory) brickFace(bricks, a, end, top, tone);
+    if (!factory && !addison) brickFace(bricks, a, end, top, tone);
     mass.panel(a, end, 0, 0.38, bronze, 0.034, stone);
     if (i < crown.length && !boulevard) {
       mass.panel(crown[i], crown[(i + 1) % crown.length], top - (row ? 0.19 : 0.34), top, cornice, 0.034, row ? bronze : lintel);
@@ -553,7 +567,9 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
     roofLight(mass, axis, axis.length / 2, top);
     return true;
   }
-  if (b.area > 180) roofSheets(decks, b.ring, top + 0.024, 0, 0.94);
+  // Keep the high side of the Wilson roof below the monitor sills.
+  if (wilson) shopRoof(mass, bricks, decks, ring, top, tone, 0.009);
+  else if (b.area > 180) roofSheets(decks, b.ring, top + 0.024, 0, 0.94);
 
   // Dimensions along a mapped wall and back into its footprint.
   const bay = (i, left, right, near, far) =>
@@ -566,7 +582,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
       mass.panel(p, q, high - 0.24, high, cornice, 0.035, lintel);
     });
     upperLights(mass, glass, outline, top, high, id, bricks, finish);
-    if (cornerShop) monitorRoof(mass, decks, outline, high, finish);
+    if (cornerShop || wilson) monitorRoof(mass, decks, outline, high, finish);
     else if (stepped) shopRoof(mass, bricks, decks, outline, high, finish);
     else roofSheets(decks, outline, high + 0.024, 0);
   };
@@ -580,7 +596,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
       step(bay(7, 1.2, 16.4, 0.8, 19.6), 8.48, buff);
       workshopRoof(mass, face(mass, ring[5], ring[6]), 8.48);
       break;
-    case 407402639: step(bay(3, 1.4, 14.7, 1.2, 8.3), 9.46, brown); break;
+    case 407402639: step(bay(3, 1.4, 17.58, 1.2, 8.3), 9.75, brown); break;
     case 407403049: moseleyRoof(mass, bricks, rowPlan(ring), top, tone); break;
     case 407247287: salterGables(mass, bricks, shingles, rowPlan(ring), top, tone); break;
     case 407246516: salterShop(mass, bricks, decks, ring, top, tone); break;
