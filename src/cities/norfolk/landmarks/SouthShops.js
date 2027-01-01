@@ -458,6 +458,66 @@ export function granbyBays(mass, bricks, glass, ring, top, tone) {
   return { ...yard, displays: {} };
 }
 
+// Wilson has a second storey with its own window rhythm above the
+// belt course. At Addison the steel lights run up to the roof fascia.
+// Keep a solid pier beside the loading tracks at the short return.
+export function workshopCourt(mass, bricks, glass, ring, cuts, top, tone, belt = top) {
+  const wilson = belt < top;
+  const windows = wilson ? [0, 1] : [7, 0, 1];
+  const profile = wilson ? { sill: 1.48, head: 3.32, margin: 0.72 } : { sill: 1.34, head: 3.74, margin: 0.8 };
+  for (const i of windows) {
+    const wall = face(mass, ring[i], ring[(i + 1) % ring.length]);
+    const { length: w, band, panel } = wall;
+    const count = Math.max(1, Math.round(w / 4.3)), pitch = w / count;
+    cuts[i] = recessedLights(mass, bricks, glass, wall, belt, tone, count, profile);
+    if (wilson) {
+      band(0, w, 3.56, 3.75, 0.122, t.cornice);
+      band(0, w, 3.75, 3.81, 0.14, t.precast);
+      for (let j = 0; j < count; j++) {
+        const x = (j + 0.5) * pitch;
+        panel(x - 0.47, x + 0.47, 0.55, 1.04, t.masonry[2], 0.057);
+        panel(x - 0.41, x + 0.41, 0.61, 0.98, t.recess, 0.069);
+        for (let k = 0; k < 4; k++) {
+          const y = 0.64 + k * 0.088;
+          panel(x - 0.41, x + 0.41, y, y + 0.035, t.slate, 0.094, t.roofs[1]);
+        }
+      }
+    }
+    if (i !== windows[0]) continue;
+    // The downpipes must pass the jambs of both rows of windows.
+    for (const x of [0.33, w - 0.33]) {
+      rainPipe(wall, x, top);
+      band(x - 0.19, x + 0.19, top - 0.26, top + 0.056, 0.35, t.bronze);
+      band(x - 0.22, x + 0.22, top + 0.056, top + 0.12, 0.38, t.slate);
+    }
+  }
+  if (wilson) wilsonApron(mass, ring);
+  return windows;
+}
+
+// Share the rear mitre and splay the last two flags to the existing
+// brick landing on Wilson. The outside edging is flush with the lot.
+function wilsonApron(mass, ring) {
+  const rear = face(mass, ring[0], ring[1]), side = edgeFrame(ring[1], ring[2]);
+  const front = edgeFrame(ring[2], ring[3]);
+  const width = 1.76, mitre = rear.point(rear.length + width, width);
+  const bay = (inside, a, b, files) => {
+    const edge = edgeFrame(a, b);
+    yardFlags(mass, u => inside.point(u * inside.length), u => edge.point(u * edge.length), files);
+  };
+  bay(rear, rear.point(0, width), mitre, 6);
+  bay(side, mitre, side.point(side.length, width), 12);
+  const corner = edgeFrame(ring[2], front.point(0.24));
+  bay(corner, side.point(side.length, width), front.point(0.24, 1.9), 1);
+  const edge = face(mass, mitre, side.point(side.length, width));
+  const count = Math.ceil(edge.length / 1.18), pitch = edge.length / count;
+  for (let j = 0; j < count; j++) {
+    const x = j * pitch;
+    edge.band(x + 0.008, x + pitch - 0.008, 0, 0.023, 0.23, t.precast);
+  }
+  for (const x of [0.97, rear.length - 0.97]) yardDrain(rear.band, x - 0.94, x + 0.94, width);
+}
+
 // The shallow Moseley shop and the Addison garage both turn a corner
 // beside a deep opening. Leave enough brick at the ends to clear the
 // splayed entrance and the shutter guides on the adjoining walls.
