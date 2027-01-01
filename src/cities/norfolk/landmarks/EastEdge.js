@@ -388,7 +388,7 @@ export function eastEdge(shops, surfaces, b) {
     case 1390753087: apartments(shops, surfaces, ring); break;
     case 1390753081: woodCourt(shops, surfaces, ring); break;
     case 407247329: {
-      const rear = stJohns(shops, surfaces.decks, ring);
+      const rear = stJohns(shops, surfaces.shingles, ring);
       buteAnnex(shops, surfaces, ring, rear);
       break;
     }

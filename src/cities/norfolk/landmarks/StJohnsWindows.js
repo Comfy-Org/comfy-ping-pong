@@ -1,4 +1,5 @@
 import { FRONTAGE as t } from '../materials.js';
+import { brickFace, face } from './StreetFront.js';
 import { bar } from './NorthTrim.js';
 
 // A slice through a round head, or all the way round a rose.
@@ -56,20 +57,98 @@ export function towerRose(mass, f, x, y) {
   rose(mass, f, x, y, 0.925, 0.12, t.stone, t.windows[1]);
 }
 
-export function bellOpening(mass, f, x) {
-  lancet(mass, f, x, 1.63, 15.51, 18.32, t.masonry[0]);
+// The large heads on the nave and belfry are cut through the face
+// brick. Follow the same chords for the soffit and raised outer ring.
+function archBay(mass, brick, f, x, half, base, sill, spring, radius, top, depth) {
+  const { point, band, rect } = f;
+  const red = t.paint[3], l = x - radius, r = x + radius;
+  const pier = (a, b, low, high) => {
+    band(a, b, low, high, 0, red, -depth);
+    brickFace(brick, point(a), point(b), high, red, low, { offset: -b, rise: low });
+  };
+  pier(x - half, l, base, top);
+  pier(r, x + half, base, top);
+  pier(l, r, base, sill);
+  pier(l, r, spring + radius, top);
+  // Concentric arcs, including a short crown above the soffit.
+  const outer = radius + 0.135;
+  const width = (r, y) => Math.sqrt(Math.max(0, r * r - y * y));
+  const steps = 8;
+  for (let j = 0; j < steps; j++) {
+    const y = radius * Math.sin(j * Math.PI / (2 * steps));
+    const h = radius * Math.sin((j + 1) * Math.PI / (2 * steps));
+    for (const s of [-1, 1]) {
+      const jamb = v => {
+        const inner = width(radius, v), edge = radius + 0.018;
+        return rect(x + (s < 0 ? -edge : inner), x + (s < 0 ? -inner : edge), 0, -depth);
+      };
+      const rim = v => [point(x + s * width(radius, v), 0.062), point(x + s * width(outer, v), 0.062)];
+      mass.loft(jamb(y), jamb(h), spring + y, spring + h, red);
+      mass.loft(rim(y), rim(h), spring + y, spring + h, t.masonry[2]);
+    }
+  }
+  const crown = v => [point(x - v, 0.062), point(x + v, 0.062)];
+  mass.loft(crown(width(outer, radius)), crown(0.004), spring + radius, spring + outer, t.masonry[2]);
+  band(l - 0.1, r + 0.1, sill - 0.13, sill, 0.146, t.masonry[2], -depth);
+  return face(mass, point(x - half, -depth), point(x + half, -depth));
+}
+
+// Three short lights under a shared round head with a circular light
+// above the centre sash, as on the east elevation in the DHR photos.
+export function naveWindow(mass, brick, f, x, half, base, top, exit) {
+  const back = archBay(mass, brick, f, x, half, base, 8.55, 9.87, 1.32, top, 0.36);
+  back.panel(0, 2 * half, 8.55, 11.19, t.stone, 0.012);
+  if (exit) {
+    back.panel(half - 0.76, half + 0.76, 8.55, 10.85, t.bronze, 0.057);
+    for (const sign of [-1, 1]) {
+      const u = half + sign * 0.36;
+      back.panel(u - 0.34, u + 0.34, 8.6, 10.79, t.precast, 0.078);
+      back.band(u - 0.3, u + 0.3, 9.51, 9.59, 0.152, t.bronze, 0.07);
+    }
+    return;
+  }
+  for (let j = -1; j <= 1; j++) {
+    const u = half + j * 0.817;
+    disc(mass, back, u, 9.58, 0.421, 0.067, t.precast, true);
+    lancet(mass, back, u, 0.334, 8.56, 9.58, t.windows[1]);
+    back.band(u - 0.4, u + 0.4, 8.55, 8.63, 0.187, t.stone);
+    for (const s of [-1, 1]) {
+      const v = u + s * 0.366;
+      back.band(v - 0.042, v + 0.042, 8.6, 9.58, 0.164, t.precast);
+    }
+    disc(mass, back, u, 9.21, 0.14, 0.16, t.paint[4]);
+    disc(mass, back, u, 9.21, 0.071, 0.18, t.shop);
+  }
+  disc(mass, back, half, 10.45, 0.512, 0.1, t.precast);
+  disc(mass, back, half, 10.45, 0.432, 0.112, t.bronze);
+  disc(mass, back, half, 10.45, 0.376, 0.124, t.paint[4]);
+  disc(mass, back, half, 10.45, 0.166, 0.138, t.sky);
+}
+
+export function bellOpening(mass, brick, f, base, top) {
+  const x = f.length / 2;
+  const back = archBay(mass, brick, f, x, x, base, 15.51, 18.32, 1.66, top, 0.52);
+  back.panel(0, x * 2, 15.51, 19.98, t.paint[3], 0.028);
   for (const s of [-1, 1]) {
     const u = x + s * 0.77;
-    lancet(mass, f, u, 0.68, 15.57, 18.07, t.recess, 0.214);
+    lancet(mass, back, u, 0.68, 15.57, 18.07, t.recess, 0.164);
+    // Tilt each louvre outwards, shortening the last two at the arch.
     for (let j = 0; j < 12; j++) {
       const h = 15.68 + j * 0.245;
-      const r = Math.sqrt(0.575 ** 2 - Math.max(h - 18.07, 0) ** 2);
-      f.panel(u - r, u + r, h, h + 0.126, t.paint[1], 0.235, t.cornice);
+      const blade = (y, d) => {
+        const r = Math.sqrt(0.58 ** 2 - Math.max(y - 18.07, 0) ** 2);
+        return back.rect(u - r, u + r, d, d - 0.045);
+      };
+      mass.loft(blade(h, 0.35), blade(h + 0.16, 0.21), h, h + 0.16, t.cornice, { soffit: true });
     }
     bar(mass, f, x, 20.85, x + s * 1.94, 19.27, 0.149, 0.197, t.masonry[2]);
   }
-  disc(mass, f, x, 19.17, 0.486, 0.192, t.bronze);
-  disc(mass, f, x, 19.17, 0.373, 0.208, t.cornice);
+  disc(mass, back, x, 19.17, 0.486, 0.164, t.cornice);
+  disc(mass, back, x, 19.17, 0.381, 0.18, t.recess);
+  for (const h of [-0.24, -0.08, 0.08, 0.24]) {
+    const r = Math.sqrt(0.36 ** 2 - h * h);
+    back.band(x - r, x + r, 19.12 + h, 19.2 + h, 0.264, t.cornice, 0.14);
+  }
 }
 
 export function greatWindow(mass, f, x) {
