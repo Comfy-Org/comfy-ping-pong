@@ -6,8 +6,8 @@ const { masonry, roofs, slate, bronze, lintel, cornice, tires, windows, sky, pai
 
 // Keep both the courses and the larger whitewash pattern in register
 // across separate strips of wall, including the heads above the shops.
-function wash(batch, f, a, b, bottom, top, depth = 0) {
-  brickFace(batch, f.point(a, depth), f.point(b, depth), top, paint[0], bottom, { offset: a, rise: bottom });
+function wash(batch, f, a, b, bottom, top, depth = 0, tone = paint[0]) {
+  brickFace(batch, f.point(a, depth), f.point(b, depth), top, tone, bottom, { offset: a, rise: bottom });
 }
 
 // The steel lights sit behind the brick reveals. The top-hung vents
@@ -16,13 +16,17 @@ function factoryLight(mass, glass, f, l, r, y, h, seed, rows, vent) {
   const { point, panel, band } = f;
   const n = 4 * Math.round((r - l) / 1.84), dx = (r - l) / n;
   panel(l, r, y, y + h, tires, -0.38);
-  glass.panel(point(l + 0.08), point(r - 0.08), y + 0.08, y + h - 0.08,
-    windows[seed % 3], -0.35, seed % 4 ? windows[3] : sky);
+  // Each four-light sash reflects a slightly different strip of sky.
+  for (let k = 0; k < n; k += 4) {
+    const tint = (seed + k / 4) % 4;
+    glass.panel(point(l + k * dx + 0.04), point(l + (k + 4) * dx - 0.04),
+      y + 0.06, y + h - 0.06, windows[tint % 3], -0.35, tint === 1 ? FRONTAGE.silver : sky);
+  }
   // Steel posts split the lights into banks of four. Keep the fine
   // glazing bars on the glass plane behind the projecting steelwork.
   for (let j = 1; j < n; j++) {
     const x = l + j * dx;
-    if (j % 4) panel(x - 0.021, x + 0.021, y, y + h, tires, -0.32);
+    if (j % 4) panel(x - 0.027, x + 0.027, y, y + h, tires, -0.29);
     else band(x - 0.046, x + 0.046, y, y + h, -0.21, tires, -0.37);
   }
   for (let j = 1; j < rows; j++) {
@@ -31,9 +35,13 @@ function factoryLight(mass, glass, f, l, r, y, h, seed, rows, vent) {
     else panel(l, r, t - 0.025, t + 0.025, tires, -0.3);
   }
   band(l, r, y + h - 0.09, y + h, -0.095, tires, -0.39);
-  band(l, r, y - 0.105, y, 0.055, cornice, -0.39);
-  if (vent) {
-    const a = l + (seed % 2 ? 2 : n - 4) * dx;
+  // Cast sill with a sloped wash from the steel frame to the drip.
+  band(l, r, y - 0.135, y - 0.045, 0.072, cornice, -0.39);
+  mass.loft(f.rect(l, r, 0.072, -0.39), f.rect(l, r, -0.31, -0.39),
+    y - 0.045, y + 0.048, FRONTAGE.precast, { cap: true });
+  // The opening sections hang in pairs across the middle storeys.
+  for (let k = seed % 2 ? 2 : 0; vent && k <= n - 2; k += 6) {
+    const a = l + k * dx;
     const head = y + h * (rows - 1) / rows;
     const sill = head - h / rows;
     const sash = (u, v, bottom, top, tone, depth) => {
@@ -79,20 +87,24 @@ function warehouseWall(mass, glass, washed, f, top, front) {
   const openings = front
     ? warehouseBays(w)
     : [[1.24, 7.39], [8.65, 14.73], [15.99, w - 1.28]];
-  const skin = (a, b, y, h, depth = 0) => {
+  const skin = (a, b, y, h, depth = 0, tone = paint[0]) => {
     band(a, b, y, h, depth, masonry[1], -0.58);
-    wash(washed, f, a, b, y, h, depth);
+    wash(washed, f, a, b, y, h, depth, tone);
   };
   const parapet = top + 0.56;
   const pier = (a, b) => {
-    skin(a, b, 0, parapet, front ? 0.16 : 0);
+    // Richer exposed brick on the uprights, pale remnants of limewash
+    // on the recessed aprons. Keep both faces on the same bond.
+    const depth = front ? 0.16 : 0.055;
+    skin(a, b, 0, parapet, depth, front ? FRONTAGE.stone : FRONTAGE.precast);
+    band(a, b, 0, 0.29, depth + 0.025, masonry[2], depth);
     if (!front) return;
     const x = (a + b) / 2;
     // Recessed vertical brick panels between the pale spring blocks.
     for (const y of [5.13, parapet - 1.62]) {
       band(x - 0.26, x + 0.26, y, y + 0.18, 0.25, lintel, 0.14);
     }
-    for (const t of [a + 0.16, b - 0.32]) skin(t, t + 0.16, 5.31, parapet - 1.62, 0.245);
+    for (const t of [a + 0.16, b - 0.32]) skin(t, t + 0.16, 5.31, parapet - 1.62, 0.245, FRONTAGE.precast);
   };
   let last = 0;
   for (const [i, [l, r]] of openings.entries()) {
@@ -142,17 +154,23 @@ function warehouseWall(mass, glass, washed, f, top, front) {
     for (let k = 0; k < 4; k++) {
       const y = 5.57 + k * 3.52 + (front ? 0.1 : k ? 0.46 : 0.13);
       const h = front || !k ? 2.68 : 1.96;
-      skin(l, r, base, y, front ? -0.09 : 0);
+      const recess = front ? -0.09 : -0.065;
+      skin(l, r, base, y, recess);
+      if (!front && k) {
+        // A shallow soldier course caps each long bank on the lot side.
+        skin(l, r, base + 0.11, base + 0.39, 0.015, FRONTAGE.precast);
+      }
       if (front && k) {
         band(l, r, base, base + 0.105, 0.055, bronze, -0.13);
         for (const t of [l + 0.13, (l + r) / 2, r - 0.13]) {
           band(t - 0.09, t + 0.09, base + 0.12, base + 0.3, 0.01, lintel, -0.1);
         }
       }
-      factoryLight(mass, glass, f, l, r, y, h, 3 * i + k, h > 2 ? 4 : 3, (i + 2 * k) % 5 === 0);
+      factoryLight(mass, glass, f, l, r, y, h, 3 * i + k, h > 2 ? 4 : 3, k === 1 && (front ? i !== 2 : i === 2));
       base = y + h;
     }
-    skin(l, r, base, parapet);
+    skin(l, r, base, parapet, 0, FRONTAGE.precast);
+    band(l, r, parapet - 0.28, parapet - 0.16, 0.077, masonry[2], -0.06);
   }
   pier(last, w);
 }
@@ -162,21 +180,30 @@ function warehouseWall(mass, glass, washed, f, top, front) {
 function roofFrame(mass, north, top) {
   const { rect, band } = north;
   const l = 6.35, r = north.length - 0.64;
-  const sill = top + 1.67, crown = sill + 3.68;
-  band(l, r, sill, crown, -0.72, FRONTAGE.lancet, -0.86);
-  for (const y of [sill, crown]) band(l - 0.08, r + 0.08, y - 0.064, y + 0.064, -0.65, slate, -1.04);
+  const sill = top + 1.46, crown = sill + 3.66;
+  // Keep the long rooftop silhouette without the advertising face.
+  // Pitched metal blades leave daylight between the back stays.
+  const pitch = (crown - sill) / 9;
+  for (let i = 0; i < 9; i++) {
+    const y = sill + i * pitch;
+    mass.loft(rect(l, r, -0.56, -0.64), rect(l, r, -0.77, -0.85),
+      y, y + pitch * 0.78, FRONTAGE.lancet, { cap: true, soffit: true });
+  }
+  for (const y of [sill, crown]) band(l - 0.08, r + 0.08, y - 0.075, y + 0.075, -0.48, slate, -1.04);
+  const bay = (r - l - 0.32) / 6;
   for (let i = 0; i <= 6; i++) {
-    const t = l + 0.16 + (r - l - 0.32) * i / 6;
-    band(t - 0.19, t + 0.19, top + 0.04, top + 0.23, -0.74, cornice, -4.98);
+    const t = l + 0.16 + bay * i;
+    band(t - 0.19, t + 0.19, top, top + 0.23, -0.74, cornice, -4.98);
     band(t - 0.074, t + 0.074, top + 0.23, crown, -0.85, tires, -1.04);
     const brace = d => rect(t - 0.053, t + 0.053, d, d - 0.16);
     mass.loft(brace(-4.72), brace(-0.92), top + 0.21, crown - 0.22, slate);
     band(t - 0.06, t + 0.06, sill, sill + 0.094, -0.97, slate, -3.58);
-    if (i && i < 6) band(t - 0.022, t + 0.022, sill, crown, -0.695, slate, -0.74);
+    if (i === 6) continue;
+    const diagonal = x => rect(x - 0.067, x + 0.067, -1.015, -1.12);
+    const a = diagonal(t), b = diagonal(t + bay);
+    mass.loft(i % 2 ? b : a, i % 2 ? a : b, top + 0.22, sill, slate);
   }
-  for (const y of [sill + 0.32, sill + 1.84, crown - 0.32]) {
-    band(l, r, y, y + 0.095, -0.86, slate, -0.99);
-  }
+  band(l, r, sill + 1.78, sill + 1.89, -0.84, slate, -1.08);
 }
 
 // The unpainted stair tower projects into the side court. Cut the
@@ -266,6 +293,31 @@ function warehouseGables(mass, washed, front, base) {
   }
 }
 
+// Short staggered banks flank a low service chase. Keep the taller
+// housings at the lift end, inboard of the twin gables and roof stays.
+function warehousePlant(mass, { band, point }, top) {
+  band(4.8, 14.65, top, top + 0.32, -10.06, roofs[1], -10.68);
+  for (const [start, end, depth, height] of [
+    [6.1, 9.2, -7.88, 1.27], [10.7, 14.9, -8.6, 0.86],
+    [7.4, 9.6, -12.46, 1.04], [11.7, 16.1, -13.22, 0.76],
+  ]) {
+    const mid = (start + end) / 2;
+    const [near, far] = depth > -10 ? [depth - 1, -10.1] : [-10.62, depth];
+    band(mid - 0.23, mid + 0.23, top, top + 0.27, near, roofs[1], far);
+    band(start, end, top, top + 0.18, depth, slate, depth - 1.12);
+    const count = Math.round((end - start) / 1.1), step = (end - start) / count;
+    for (let i = 0; i < count; i++) {
+      const x = start + (i + 0.5) * step, w = step / 2 - 0.055;
+      band(x - w, x + w, top + 0.18, top + height, depth - 0.05, FRONTAGE.silver, depth - 1.07);
+      const fan = Array.from({ length: 8 }, (_, j) => {
+        const angle = j * Math.PI / 4;
+        return point(x + 0.37 * Math.cos(angle), depth - 0.56 - 0.37 * Math.sin(angle));
+      });
+      mass.block(fan, { base: top + height, top: top + height + 0.08, tone: roofs[1], roof: slate, edges: false });
+    }
+  }
+}
+
 // Recess the core behind the two glazed elevations.
 // The service side is a continuous party wall with a taller, unpainted
 // stair shaft projecting into the aisle on the surveyed south return.
@@ -281,14 +333,7 @@ export function warehouse(mass, bricks, { ring, top }, glass, washed, decks) {
   warehouseWall(mass, glass, washed, north, top, false);
   warehouseWall(mass, glass, washed, front, top, true);
   roofSheets(decks, ring, top + 0.035, 1, 2.6);
-  // Low paired banks of condensers leave the outer roof clear.
-  for (const [start, end, depth] of [[7.1, 15.3, -9.6], [10.2, 16.5, -13.1]]) {
-    north.band(start, end, top + 0.04, top + 0.23, depth, slate, depth - 1.25);
-    for (let a = start + 0.15; a < end - 1; a += 1.63) {
-      north.band(a, a + 1.17, top + 0.23, top + 0.93, depth - 0.08, cornice, depth - 1.17);
-      north.band(a + 0.1, a + 1.07, top + 0.93, top + 1, depth - 0.18, slate, depth - 1.07);
-    }
-  }
+  warehousePlant(mass, north, top);
 
   around(mass, ring, (f, i) => {
     const { length: w, band } = f;

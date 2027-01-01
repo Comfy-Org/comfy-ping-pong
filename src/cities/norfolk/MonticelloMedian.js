@@ -466,7 +466,7 @@ function stationSpaces(bay, white, start, count, offset) {
 // Across the tracks from Scope, the walk curls around the parking
 // court before narrowing to the old factory frontage. Match the two
 // crossing centres and clear the signal base on the inside of the bend.
-function plazaCorner(right, { downtown, brick, grass, borders, landings }, kerbs, mass, shrubs, shadows) {
+function plazaCorner(right, { downtown, brick, grass, borders, landings }, kerbs, mass, shrubs, shadows, drains) {
   const walk = plan.paths.find(p => p.id === 1492972453);
   const bend = walk.pts.slice();
   bend[0] = [-118.9, 112.35];
@@ -482,27 +482,47 @@ function plazaCorner(right, { downtown, brick, grass, borders, landings }, kerbs
   const bank = right.filter(at => at(0)[1] > 128.1 && at(0)[1] < 146);
   kerbs.ribbon(bank.map(at => at(0.14)), 0.73, false);
   sidewalkCurb(mass, bank, 0.29, true, false);
+  stationGutter(bank, mass, drains, [138]);
   borders.push({ stations: bank, width: 0.29 });
   brick.shape([[-97.71, 124.42], ...bank.map(at => at(0)), [-97.08, 145.64],
     [-101.78, 143.9], [-101.77, 126.69], [-102.3, 125.24]]);
   const landing = edgeFrame([-99.28, 126.31], [-97.46, 126.21]);
   landings.push({ length: landing.length, at: landing.point, width: 3.2 });
 
-  // A low planted strip buffers the parking row. Cut back both ends
-  // for the zebra and the path across the base of the building.
-  const bed = [[-101.73, 129], [-101.46, 128.68], [-101.06, 128.94],
-    [-99.02, 141.63], [-99.32, 142.03], [-101.46, 142.03], [-101.73, 141.73]];
-  grass.shape(bed);
-  kerbs.ribbon([...bed, bed[0]], 0.31, false);
-  for (const [x, z, run, size] of [[-101.29, 129.52, 12, 0.52], [-100.38, 133.68, 7, 0.68]]) {
-    for (let i = 0; i < run; i++) {
-      const px = x + i * 0.049, pz = z + i * size * 1.85;
-      const h = size * (0.61 + 0.13 * Math.cos(i * 2.28));
-      shrubs.add(new IcosahedronGeometry(1, 1).scale(size, h, size * 1.21), px, STREET + h * 0.61, pz, i);
-      shadows.disc(px, STREET, pz, size * 0.67, size * 1.38, 0.58);
+  // Round the two noses of the parking verge. The west edge stays
+  // parallel to the stalls while the walk side fans out with the road.
+  // Take the curb width inwards, leaving the crossing and shop walk flat.
+  const rim = [];
+  const turn = (x, z, radius, start, end) => {
+    for (let i = 0; i <= 5; i++) {
+      const angle = start + (end - start) * i / 5;
+      rim.push(d => [x + (radius - d) * Math.cos(angle), z + (radius - d) * Math.sin(angle)]);
+    }
+  };
+  const flare = Math.atan2(1.82, 12.4);
+  turn(-101.25, 129.18, 0.48, Math.PI, 2 * Math.PI - flare);
+  turn(-99.43, 141.58, 0.48, -flare, Math.PI / 2);
+  turn(-101.25, 141.58, 0.48, Math.PI / 2, Math.PI);
+  grass.shape(rim.map(at => at(0.08)));
+  rim.push(rim[0]);
+  kerbs.ribbon(rim.map(at => at(0.075)), 0.21, false);
+  sidewalkCurb(mass, rim, 0.15, false, false);
+
+  // A clipped hedge fills the taper without extending into the walk.
+  // Overlap the crowns along the run and split it at the wider end.
+  for (let i = 0; i <= 16; i++) {
+    const z = 129.35 + i * 0.75;
+    const span = 0.64 + (z - 129.18) * Math.tan(flare);
+    const count = span < 1.24 ? 1 : 2;
+    const width = span / count;
+    for (let j = 0; j < count; j++) {
+      const x = -101.57 + (j + 0.5) * width;
+      const h = 0.49 + 0.045 * Math.cos(2.28 * i + j);
+      const crown = new IcosahedronGeometry(1, 1).scale(width * 0.54, h, 0.57);
+      shrubs.add(crown, x, STREET + h * 0.7, z);
+      shadows.disc(x, STREET, z, width * 0.47, 0.61, 0.58);
     }
   }
-  return bank.at(-1);
 }
 
 // Mitre each stone between the actual inner and outer chords.
@@ -636,7 +656,7 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
       avenues.landings.push({ length, width: 1.54, files: 1,
         at: (t, d) => [-94.39 + 0.13 * t / length + d, 198.2 + t] });
     }
-    if (id === 794634701) plazaCorner(right, avenues, kerbs, mass, shrubs, shadows);
+    if (id === 794634701) plazaCorner(right, avenues, kerbs, mass, shrubs, shadows, drains);
     if (id === 1585467994) stationSpaces(right, white, 220.5, 5, -2.02);
     for (const [start, end] of runs) {
       let run = right.filter(p => p(0)[1] >= start && p(0)[1] <= end);
