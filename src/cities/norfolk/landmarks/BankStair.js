@@ -2,14 +2,15 @@ import { FRONTAGE } from '../materials.js';
 import { around } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
-const { cornice, lintel, precast, silver, sky, slate, windows } = FRONTAGE;
+const { cornice, lintel, precast, silver, sky, slate, windows, lancet } = FRONTAGE;
 
 // The entrance canopy ties into the same cast face as the tower.
 export const stairProjection = 0.87;
 const reveal = 0.22;
+const corner = 0.34;
 
-// Two clear lights, a divided opal transom and a single pale panel
-// across the landing. The centre bar stops at each solid floor band.
+// The broad middle transom bridges the meeting stile. Narrow lights
+// flank it and an opaque blue-grey panel hides each landing edge.
 function stairWindow(glass, f, l, r, sill, head, last) {
   const { band, panel, point } = f;
   const mid = (l + r) / 2;
@@ -17,30 +18,40 @@ function stairWindow(glass, f, l, r, sill, head, last) {
   panel(l, r, sill, head, slate, 0.036);
   for (const a of [l, mid]) {
     const b = a + (r - l) / 2;
-    glass.panel(point(a + 0.04), point(b - 0.04), sill + 0.04, rail - 0.04, windows[2], 0.058, windows[1]);
-    if (!last) panel(a + 0.04, b - 0.04, rail + 0.04, rail + 0.82, sky, 0.062, silver);
+    glass.panel(point(a + 0.04), point(b - 0.04), sill + 0.04, rail - 0.04, lancet, 0.058, sky);
   }
-  const bar = y => band(l, r, y - 0.04, y + 0.04, 0.134, slate, 0.032);
+  const bar = y => {
+    band(l, r, y - 0.04, y + 0.04, 0.134, slate, 0.032);
+    band(l, r, y + 0.021, y + 0.04, 0.15, windows[3], 0.134);
+  };
   bar(sill);
+  band(mid - 0.04, mid + 0.04, sill, rail, 0.122, slate, 0.032);
   if (!last) {
+    const cuts = [l, l + 0.39, r - 0.39, r];
+    for (let j = 1; j < cuts.length; j++) {
+      const a = cuts[j - 1], b = cuts[j];
+      glass.panel(point(a + 0.026), point(b - 0.026), rail + 0.04, rail + 0.82, sky, 0.062, silver);
+      if (j > 1) band(a - 0.026, a + 0.026, rail, rail + 0.86, 0.116, slate, 0.032);
+    }
     bar(rail);
     bar(rail + 0.86);
-    panel(l + 0.04, r - 0.04, rail + 0.9, head - 0.04, sky, 0.062, silver);
+    panel(l + 0.04, r - 0.04, rail + 0.9, head - 0.04, silver, 0.062, sky);
   }
-  band(mid - 0.04, mid + 0.04, sill, last ? head : rail + 0.86, 0.122, slate, 0.032);
 }
 
 // The wide top lights turn the corner just below the stone cornice.
 // Carry each pale end pier past the dark perimeter frame.
 function lantern(glass, { length: w, point, panel, band }, low, high) {
-  const a = 0.54, b = w - a, pitch = (b - a) / 4;
+  const a = corner, b = w - a, pitch = (b - a) / 4, rail = high - 0.41;
   panel(a, b, low, high, slate, 0.036);
   for (let i = 0; i < 4; i++) {
     const l = a + i * pitch;
-    glass.panel(point(l + 0.038), point(l + pitch - 0.038), low + 0.058, high - 0.044,
-      windows[2], 0.06, windows[1]);
+    const left = point(l + 0.038), right = point(l + pitch - 0.038);
+    glass.panel(left, right, low + 0.058, rail - 0.035, windows[1], 0.06, sky);
+    glass.panel(left, right, rail + 0.035, high - 0.052, sky, 0.071, silver);
     if (i) band(l - 0.038, l + 0.038, low, high, 0.139, slate, 0.031);
   }
+  band(a, b, rail - 0.035, rail + 0.035, 0.16, slate, 0.032);
   for (const x of [a, b]) band(x - 0.044, x + 0.044, low, high, 0.147, slate);
   for (const y of [low, high]) band(a, b, y - 0.052, y + 0.052, 0.166, slate);
 }
@@ -49,11 +60,11 @@ function lantern(glass, { length: w, point, panel, band }, low, high) {
 // widens into a glazed head above the two neighbouring balcony roofs.
 export function bankStair(mass, glass, decks, f, x, base, rise, soffit, cap) {
   const footprint = d => f.rect(x - 2.67 - d, x + 2.67 + d, stairProjection + d, -5.4 - d);
-  const shaft = footprint(0), neck = cap - 1.76, head = cap - 0.72;
+  const shaft = footprint(0), neck = cap - 2.12, head = cap - 0.72;
   const levels = [base, base + rise, base + 2 * rise, base + 3 * rise, neck];
   mass.block(shaft, { base: soffit, top: head, tone: cornice, soffit: true });
   around(mass, shaft, (wall, i) => {
-    const { length: w, band, point } = wall;
+    const { length: w, band, point, panel } = wall;
     // Mitre the stone returns through the corners, sharing the same
     // pitched shoulder on all four faces above the canopy anchors.
     const wrap = (a, b, d) => [point(a === 0 ? -d : a, d), point(b === w ? w + d : b, d),
@@ -64,23 +75,48 @@ export function bankStair(mass, glass, decks, f, x, base, rise, soffit, cap) {
     mass.loft(foot, foot, soffit, base - 0.24, precast, { soffit: true });
     mass.loft(foot, wrap(0, w, reveal), base - 0.24, base, lintel, { cap: true });
 
-    const l = w / 2 - 1.07, r = w - l;
-    for (let j = 1; j < levels.length; j++) {
-      const y = levels[j - 1], upper = levels[j];
-      if (i === 0) {
-        stairWindow(glass, wall, l, r, y, upper, upper === neck);
-        stone(0, l, y + 0.014, upper - 0.014);
-        stone(r, w, y + 0.014, upper - 0.014);
-      } else stone(0, w, y + 0.014, upper - 0.014);
-    }
+    // Return the dressed corner stones past the edge of the shaft.
+    // Carry the joints at the stair transoms round onto both flanks.
+    const l = w / 2 - 1.21, r = w - l;
+    const joint = (a, b, y) => panel(a, b, y - 0.011, y + 0.011, cornice, reveal + 0.005);
+    const pier = (a, b) => {
+      // One backing per pier keeps the landing joints as shallow
+      // as the rest of the stonework when viewed from below.
+      stone(a, b, base, neck);
+      const left = a === 0 ? -reveal : a, right = b === w ? w + reveal : b;
+      for (const u of [corner, w - corner]) {
+        if (u > a && u < b) panel(u - 0.011, u + 0.011, base, neck, cornice, reveal + 0.005);
+      }
+      for (let j = 1; j < levels.length; j++) {
+        const y = levels[j - 1];
+        if (j > 1) joint(left, right, y);
+        for (const h of [1.06, 2.12, 2.98]) {
+          if (y + h < levels[j] - 0.1) joint(left, right, y + h);
+        }
+      }
+    };
     if (i === 0) {
-      for (const t of [l, r]) band(t - 0.047, t + 0.047, base, neck, 0.153, slate, 0.028);
+      pier(0, l);
+      pier(r, w);
+      for (let j = 1; j < levels.length; j++) {
+        stairWindow(glass, wall, l, r, levels[j - 1], levels[j], levels[j] === neck);
+      }
+      for (const t of [l, r]) {
+        band(t - 0.047, t + 0.047, base, neck, 0.153, slate, 0.028);
+        band(t - 0.021, t + 0.021, base, neck, 0.17, windows[2], 0.153);
+      }
       band(l - 0.06, r + 0.06, base - 0.09, base, 0.257, precast);
-    }
-    stone(0, 0.54, neck, head);
-    stone(w - 0.54, w, neck, head);
+    } else pier(0, w);
+    stone(0, corner, neck, head);
+    stone(w - corner, w, neck, head);
     lantern(glass, wall, neck, head);
   });
+
+  // A continuous sloping sill separates the lantern from the narrow
+  // stair slot, with a thin drip casting shade across the glass.
+  mass.loft(footprint(0.268), footprint(0.268), neck - 0.178, neck - 0.145, cornice, { soffit: true });
+  mass.loft(footprint(0.303), footprint(0.303), neck - 0.145, neck - 0.046, lintel, { soffit: true });
+  mass.loft(footprint(0.303), footprint(0.212), neck - 0.046, neck, precast, { cap: true });
 
   // Continuous mitred courses keep the sides of the projecting
   // cornice closed. Roll the outer lip back onto the roof membrane.
