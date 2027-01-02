@@ -8,7 +8,7 @@ import { courtBays, courtDepth } from './landmarks/MonticelloCampus.js';
 import { theatrePortal } from './landmarks/NorVa.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { face } from './landmarks/StreetFront.js';
-import { arch, greenSill, liftGate, plazaBays, terraceOpenings } from './landmarks/MacArthur.js';
+import { arch, GREEN_ARCADE, greenSill, liftGate, plazaBays, terraceOpenings } from './landmarks/MacArthur.js';
 import { GreenPaving, HALF_WALK, HALF_FIELD, RIM, SECTORS, seatOffsets } from './props/GreenPaving.js';
 import { FRONTAGE } from './materials.js';
 import { gardenSeats } from './props/GreenGardens.js';
@@ -19,6 +19,10 @@ export const CIRCLE = 407973521;
 // Ease the walk around the two tree wells between the event floor
 // and the drive. Only the paving shifts, the mapped path stays put.
 export const arcadeAxis = [[-71.97, 370.65], [-72.4, 374.8], [-72.26, 391.4], [-71.11, 402]];
+
+// The event floor, stone landings and curb cut share these tree axes.
+const terraceWells = [344.8, 359.8];
+const landingInset = 1.67, landingSplay = 1.3;
 
 // Both the gallery aprons and the street verge follow the bent walk.
 function arcadeCentre(z) {
@@ -303,7 +307,7 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   paving.terraceEdge(north, shadows, { end: bank });
   paving.terraceEdge(island, shadows, { start: bank, end: upper });
   // Share the two tree axes between the floor keys and west landings.
-  const wells = [344.8, 359.8];
+  const wells = terraceWells;
   const field = [[-66.18, 335.38], [-51.96, 335.38], [-51.96, 368.35], [-66.18, 368.35]];
   // Keep the broad flagstone aprons at the ends. Cut the two long
   // strips out of this layer so it won't paint over the drain stones.
@@ -319,15 +323,17 @@ export function greenTerrace({ brick, walks, trees }, paving, shadows) {
   // clipped corners leave brick around both tree wells.
   const walkEdge = z => [-72.956 + (z - 335.78) * (z < 335.78 ? -0.01784 : 0.02825) + 1.2, z];
   const landings = [
-    [333.08, wells[0] - 1.67], [wells[0] + 1.67, wells[1] - 1.67], [wells[1] + 1.67, 370.65],
+    [333.08, wells[0] - landingInset],
+    [wells[0] + landingInset, wells[1] - landingInset],
+    [wells[1] + landingInset, 370.65],
   ];
   const drains = landings.map(([a, b]) => (a + b) / 2);
   for (const [left, right] of [[nw[0], field[0][0]], [field[1][0], ne[0]]]) {
     paving.terraceDrain(left, right, startZ, endZ, wells, drains, shadows);
   }
   for (const [a, b] of landings) {
-    const landing = [walkEdge(a + 1.3), [-69.94, a], [-67.69, a],
-      [-67.69, b], [-69.94, b], walkEdge(b - 1.3)];
+    const landing = [walkEdge(a + landingSplay), [-69.94, a], [-67.69, a],
+      [-67.69, b], [-69.94, b], walkEdge(b - landingSplay)];
     paving.terraceLanding(landing, shadows);
   }
   // Keep the cross joints square on both approaches. Only the inset
@@ -616,7 +622,7 @@ function terraceElevation(mass, { ring, top }) {
   const cap = top + 3.24;
   for (const west of [true, false]) {
     const f = west ? face(mass, ring[26], ring[27]) : face(mass, ring[27], ring[0]);
-    const start = west ? 6.38 : 0; // the gallery turns onto the lawn here
+    const start = west ? GREEN_ARCADE : 0; // the gallery turns onto the lawn here
     const span = f.length - start, count = Math.round(span / 2.94);
     const pitch = span / count;
     // Carry the panel joints up over the sloped head of the wall.
@@ -637,32 +643,6 @@ function terraceElevation(mass, { ring, top }) {
       f.panel(t - 0.19, t + 0.19, 10.82, 11.1, recess, 0.24, slate);
     }
   }
-
-  // The gallery wraps around the corner. Match both openings to
-  // the existing stone arches on the lawn and Monticello elevations.
-  const end = face(mass, ring[26], ring[27]);
-  const centre = (6.38 - 0.8) / 2;
-  galleryLouvres(mass, end, centre, 2.86);
-  for (const x of [centre - 2.92, centre + 2.92]) {
-    end.band(x - 0.15, x + 0.15, 18.64, 19.52, 0.92, lintel, 0.42);
-  }
-  mass.loft(end.rect(centre - 0.22, centre + 0.22, 1.02, 0.73),
-    end.rect(centre - 0.38, centre + 0.38, 1.12, 0.73), 21.98, 22.62, precast, { cap: true, soffit: true });
-}
-
-// Follow the same parabola as the six courses of each arch. Keep
-// the dark bed forward of both returns but behind the blades.
-function galleryLouvres(mass, f, centre, half) {
-  const base = 18.64, spring = 19.52, rise = 2.73;
-  const width = y => half * Math.sqrt(1 - Math.max(0, y - spring) / rise);
-  const section = (y, front) => f.rect(centre - width(y), centre + width(y), front, 0.66);
-  f.band(centre - half, centre + half, base, spring + rise, 0.69, FRONTAGE.recess, 0.48);
-  for (let i = 0; i < 12; i++) {
-    const low = base + (spring + rise - base) * i / 12;
-    mass.loft(section(low, 0.86), section(low + 0.24, 0.72), low, low + 0.24,
-      FRONTAGE.patina, { cap: true, soffit: true });
-  }
-  f.band(centre - 0.12, centre + 0.12, base, spring + rise, 0.89, FRONTAGE.patina, 0.63);
 }
 
 // Carry the balcony out to the end shops. The inner two edges follow
@@ -792,7 +772,6 @@ function cinemaFrontage(mass, ring) {
   const { band, rect, length } = f;
   const { lintel, precast, cornice, shop } = FRONTAGE;
   const bay = length / 6;
-  galleryLouvres(mass, f, length - bay / 2, bay / 2 - 0.58);
   const openings = terraceOpenings(bay);
   terraceReturn(mass, f, openings[0].l, -1);
   terraceReturn(mass, f, openings[2].r, 1);
@@ -941,7 +920,9 @@ export function greenCrossing({ crossingBed, walks, landings, bars }, { tables, 
 function terraceCurb({ walks, borders, landings, white }, kerbs, roadway, mass, turf) {
   // One continuous tangent past the event pad. Open the granite
   // opposite the middle landing and flare the apron into the walk.
-  const apronZ = 352.3, half = 3, flare = 3.6, depth = 1.16;
+  const [north, south] = terraceWells;
+  const apronZ = (north + south) / 2, landing = (south - north) / 2 - landingInset - landingSplay;
+  const half = 3.6, flare = 3.6, depth = 1.16;
   const walk = z => -72.956 + (z - 335.78) * 0.02825 - 1.2;
   // Join the two surveyed tangents with a parabola, keeping the
   // granite outside the asphalt at the end of the lawn.
@@ -1008,12 +989,19 @@ function terraceCurb({ walks, borders, landings, white }, kerbs, roadway, mass, 
     borders.push({ stations: run, width: 0.3 });
     white.ribbon(run.map(at => at(-0.41)), 0.14, false);
   }
+  // Match the two clipped corners across the through walk. Start the
+  // fan at the back of the flush stones so the pavers never cover them.
+  const startStone = upper.at(-1), endStone = middle[0];
+  flushCurb(mass, [endStone, startStone]);
+  const [x0, z0] = startStone(0.3), [x1, z1] = endStone(0.3);
+  const length = depth - 0.3;
   const apron = (t, d) => {
-    const z = apronZ + d * (1 + 0.28 * (1 - t / depth));
-    return [walk(z) - t, z];
+    const z = apronZ + d * landing / half;
+    const u = (d + half) / (2 * half), v = t / length;
+    return [walk(z) * (1 - v) + (x0 + u * (x1 - x0)) * v, z * (1 - v) + (z0 + u * (z1 - z0)) * v];
   };
-  walks.shape([apron(0, -half), apron(depth, -half), apron(depth, half), apron(0, half)]);
-  landings.push({ length: depth, width: 2 * half, files: 5, at: apron });
+  walks.shape([apron(0, -half), apron(length, -half), apron(length, half), apron(0, half)]);
+  landings.push({ length, width: 2 * half, files: 6, at: apron });
   flushCurb(mass, [lower[0], middle.at(-1)]);
   cinemaVerge({ walks, landings }, turf, curb, entryZ, clear);
   return lip.at(-1);
