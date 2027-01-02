@@ -45,10 +45,13 @@ function coatingAt(angle, distance, radius) {
   // The pale perimeter coating carries over the spring line. Vary
   // its reach along the fall, leaving the crown a continuous buff.
   // https://commons.wikimedia.org/wiki/File:Norfolk_Scope2.JPG
-  const apron = 4.6 + .52 * Math.cos(angle * 5) + .21 * Math.sin(angle * 13);
-  const skirt = 1 - smoothstep(distance, apron - 1.55, apron + .54);
-  const fieldTone = .14 * (field - .5) + .075 * (pass - .5);
-  return 1.02 + (fieldTone + seam) * smoothstep(radius, 7, 19) + .38 * skirt;
+  const apron = 2.1 + .31 * Math.cos(angle * 5) + .14 * Math.sin(angle * 13);
+  const skirt = 1 - smoothstep(distance, apron - .94, apron + .68);
+  // Broader variations cross the lap lines. Follow the fall in the
+  // lower courses, fading the runs together beneath the hood.
+  const wash = Math.cos(7 * angle + .1 * distance) * Math.sin(13 * angle - .04 * distance);
+  const fieldTone = .17 * (field - .5) + .105 * (pass - .5) + .066 * wash;
+  return .99 + (fieldTone + .65 * seam) * smoothstep(radius, 7, 19) + .16 * skirt;
 }
 
 // Keep the crown spherical on both roofs. Below the join, follow the
@@ -61,28 +64,29 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
   const profile = [], slopes = [];
   const seam = new THREE.Vector2(x, join);
   const tangent = run => new THREE.Vector2(x + run, join - run * Math.tan(foot));
-  function arc(curve, count) {
+  function arc(curve, count, spacing = 1) {
     for (let i = 0; i < count; i++) {
-      const t = i / count;
+      const t = (i / count) ** spacing;
       const direction = curve.getTangent(t);
       slopes.push(Math.atan2(direction.y, -direction.x));
       profile.push(curve.getPoint(t));
     }
   }
   if (opening) {
-    // Project the clear span out onto the ring beam. The long shoulder
-    // is convex up to the outer bank, then rolls almost level into the
-    // collector. Keep the spherical crown and match both end tangents.
-    const toe = new THREE.Vector2(bed.x - 2.38, bed.y + .94);
+    // Carry the convex profile almost to the lip. A wide flat apron
+    // here reads as a second roof from across the plaza. Distribute
+    // the rings along the long exposed flank instead of the pole.
+    const toe = new THREE.Vector2(bed.x - 1.24, bed.y + .46);
     const run = toe.x - x;
-    const shoulder = offset => new THREE.Vector2(toe.x - offset, toe.y + offset * .64);
-    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x - .78, bed.y + .06),
-      shoulder(-.92), toe), 12);
-    arc(new THREE.CubicBezierCurve(toe, shoulder(run * .29), tangent(run * .39), seam), 56);
+    const shoulder = offset => new THREE.Vector2(toe.x - offset, toe.y + offset * .66);
+    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x - .44, bed.y + .025),
+      shoulder(-.42), toe), 8);
+    arc(new THREE.CubicBezierCurve(toe, shoulder(run * .31), tangent(run * .34), seam), 76);
   } else {
     // Roll the hood down onto a short vertical edge over the louvres.
-    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x, bed.y + .21),
-      tangent(.56), seam), 8);
+    // Cluster rings around the tight turn at the nose.
+    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x, bed.y + .18),
+      tangent(.72), seam), 8, 1.7);
   }
   for (let i = 0; i <= rows; i++) {
     const a = foot + (head - foot) * (i / rows);
@@ -134,8 +138,8 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     const light = contact * finish;
     // Cool the reflected light at the lip, keeping the upper roof
     // warmer than the exposed cement on the ring below it.
-    const buff = opening ? smoothstep(d, 2, 7) : 0;
-    tint.setXYZ(i, light * 1.035, light * (1.07 - .035 * buff), light * (1.19 - .24 * buff));
+    const buff = opening ? smoothstep(d, .5, 3.5) : .6;
+    tint.setXYZ(i, light * 1.035, light * (1.07 - .035 * buff), light * (1.125 - .15 * buff));
     // Unfold the surface along its meridians onto a disc. A metre
     // along the arc always covers the same number of texels, even
     // across the last meridian. Use an unused corner for the hood.
@@ -168,8 +172,8 @@ export function arenaDome(cx, cz, { intrados, soffit, lip, rim }, { sweep, trim,
   sweep(edges, [heel, bed], SIDES);
 
   // Use the same meridians from the collector to the ventilator.
-  const dome = cap(intrados, CROWN - soffit, soffit, VENT, 36, SIDES,
-    new THREE.Vector2(...bed), CROWN - 2.72, COAT);
+  const dome = cap(intrados, CROWN - soffit, soffit, VENT, 20, SIDES,
+    new THREE.Vector2(...bed), CROWN - 1.04, COAT);
   shell.add(dome.geometry, cx, 0, cz);
 
   // Lift the shallow hood clear of the shell on a recessed ventilator.

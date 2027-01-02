@@ -194,6 +194,10 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   // As the kerbs turn separately at the boulevard, taper the concrete
   // pan into a narrow flush edge. The last two lanes need their full
   // width where the drive crosses the footway.
+  // The two southernmost corners of the dock are the ends of the
+  // flush sill. Carry that opening through to the turning lane.
+  const sill = Math.max(...dock.map(([, z]) => z));
+  const [west, east] = dock.filter(([, z]) => z === sill).map(([x]) => x);
   const bank = (row, side) => {
     const [x, z] = row(0), [u, v] = row(side);
     const half = Math.hypot(u - x, v - z);
@@ -201,7 +205,10 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     const spread = THREE.MathUtils.smoothstep(half, (right - left) / 2, (high - low) / 2);
     const channel = .29 + .19 * spread;
     const width = THREE.MathUtils.smoothstep(half, 2.85, 4.4);
-    const scale = THREE.MathUtils.lerp(.24, 1, width);
+    // Let the kerb and pan run down together on the two returns.
+    // Leave a shallow joint across the drive instead of a raised edge.
+    const lowered = side > 0 ? 1 - THREE.MathUtils.smoothstep(Math.max(west - u, u - east), 0, 2.4) : 0;
+    const scale = THREE.MathUtils.lerp(.24, 1, width) * (1 - .78 * lowered);
     const lane = half - (channel + .27) * scale;
     return {
       pan: [0, .085, .125, channel, channel + .048, channel + .23, channel + .27]
@@ -281,23 +288,26 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   const throat = new THREE.Vector2(...drive.at(-2));
   const tangent = new THREE.Vector2(...drive.at(-3)).sub(throat).normalize();
   const neck = throat.clone().addScaledVector(tangent, (end - throat.x) / tangent.x);
-  const approach = neck.clone().sub(crest).normalize();
-  const lead = 5.4;
-  const lower = new THREE.CubicBezierCurve(crest, new THREE.Vector2(...at(mid, run + lead)),
-    dockAxis.clone().addScaledVector(approach, -4.36), dockAxis);
-  const upper = new THREE.CubicBezierCurve(dockAxis, dockAxis.clone().addScaledVector(approach, 4.36),
-    neck.clone().addScaledVector(tangent, -5.1), neck);
-  const line = [...lower.getPoints(12), ...upper.getPoints(12).slice(1)];
+  // Match both tangent and curvature at the dock. With equal spans
+  // the inner handles lie a quarter of the outer handle separation
+  // either side of the mapped point. Both gutters take the same bend.
+  const lead = 4.7;
+  const start = new THREE.Vector2(...at(mid, run + lead));
+  const finish = neck.clone().addScaledVector(tangent, -5.4);
+  const handle = finish.clone().sub(start).multiplyScalar(.25);
+  const lower = new THREE.CubicBezierCurve(crest, start, dockAxis.clone().sub(handle), dockAxis);
+  const upper = new THREE.CubicBezierCurve(dockAxis, dockAxis.clone().add(handle), finish, neck);
+  const line = [...lower.getPoints(16), ...upper.getPoints(16).slice(1)];
   const flareSlope = flare * (1 - levels.at(-2)) / (run - cuts.at(-2));
   const rows = line.map((p, i) => {
     const u = i / (line.length - 1), eased = u * u * (3 - 2 * u);
     const reach = (high - low) / 2 * (1 - eased) + 6 * u * (1 - u) ** 2 * lead * flareSlope;
     return side => [p.x + side * ux * reach, p.y + side * (uz * reach + 3.92 * eased)];
   });
-  const turningLane = (near, far) => {
-    const start = slab.tints.length;
-    section(near, far);
-    slab.turn(start, near, far);
+  const turningLane = (near, far, marked = true) => {
+    const first = slab.tints.length;
+    section(near, far, marked);
+    slab.turn(first, near, far);
   };
   for (let i = 1; i < rows.length; i++) turningLane(rows[i - 1], rows[i]);
   const gutter = rows.map(at => at(1));
@@ -326,7 +336,8 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   let previous = last;
   for (let i = 1; i < north.length; i++) {
     const next = side => north[i].clone().lerp(south[i], (side + 1) / 2).toArray();
-    turningLane(previous, next);
+    // Stop the yellow divider one pour back from the diagonal walk.
+    turningLane(previous, next, i < north.length - 1);
     previous = next;
   }
   const bankEdge = curve => curve.slice(0, -1).reverse().map(p => p.toArray());

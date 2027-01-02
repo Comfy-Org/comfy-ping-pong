@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { casting } from './parts.js';
 
 // Half the width of the fan where it bears on the ring beam.
-const headWidth = 1.73;
+const headWidth = 1.85;
 // Seat both edges of the tangential head inside the continuous ring.
-const headDepth = 0.56;
+const headDepth = 0.49;
 function blade(side, radius, bearing, slope) {
   const { root, tip, inner, outer, bottom, top, halfWidth } = bearing;
   const vertices = [], uv = [], colors = [], triangles = [];
@@ -31,8 +31,8 @@ function blade(side, radius, bearing, slope) {
   // Pull the arrises in together before folding the rear corners so
   // the light face and the dark side both narrow below the shoulder.
   // https://www.stadiumjourney.com/stadiums/norfolk-scope-s868
-  const stations = [[0, .63], [.018, .94], [.15, 1.02], [.42, 1.08],
-    [.68, 1.09], [.85, 1.04], [.95, .97], [.987, .79], [1, .51]];
+  const stations = [[0, .61], [.018, .92], [.12, .98], [.26, 1.04], [.42, 1.01],
+    [.59, 1.07], [.73, 1.01], [.85, 1.04], [.95, .91], [.987, .73], [1, .51]];
   const loops = stations.map(([t]) => {
     const ring = pin.map((p, i) => p.map((v, j) => THREE.MathUtils.lerp(v, head[i][j], t)));
     const fold = 4 * t * (1 - t);
@@ -69,11 +69,11 @@ function blade(side, radius, bearing, slope) {
       uv.push(-half, v, half, v);
       const light = value * exposure[i];
       const blue = light * (0.99 + 0.2 * (1 - exposure[i]));
-      const inner = i === 4 ? 0.81 : 1;
+      const inner = i === 4 ? 0.88 : 1;
       // The exposed face is pale cement. Keep the warm formwork
       // visible on the returns that turn away from the sky.
       const face = i === 4 ? 1 : .35;
-      const green = light * (1 + face * .067), cool = blue * (1 + face * .17);
+      const green = light * (1 + face * .04), cool = blue * (1 + face * .085);
       colors.push(light, green, cool, light * inner, green * inner, cool * inner);
       if (!row) continue;
       // The inner chamfers vanish at the common pin.
@@ -118,11 +118,12 @@ function shoe(pin) {
   // short wings back to the vertical heel on the gallery side.
   const toe = level(0.32, 1);
   const along = (i, t) => toe[i].map((v, k) => THREE.MathUtils.lerp(v, neck[i][k], t));
-  // Carry the straight ramp all the way from the plaza toe to the
-  // inclined pin, folding the two wings back under its rear corners.
-  const knee = mirror([along(0, .41), [.82, 1.18, -2.97],
-    [.92, 1.29, -2.59], [.84, 1.42, -1.54], [.69, 1.46, -1.32],
-    along(5, .42), along(6, .42)]);
+  // The plaza side sweeps up into the split above a narrow waist.
+  // Fold the wings in below the pin and keep a broad triangular
+  // return on the gallery side, within the original stone pad.
+  const knee = mirror([along(0, .41), [.76, 1.11, -3.12],
+    [.85, 1.19, -2.83], [.78, 1.32, -1.82], [.61, 1.36, -1.61],
+    [.57, 1.27, -.14], [.48, 1.27, -.03]]);
   const courses = [[level(0, 0.975), 0.27], [level(0.055, 1), 0.54],
     [toe, 0.79], [toe, 1.04], [knee, 1.02], [neck, 0.78]];
   for (let i = 0; i < pad.length; i++) {
@@ -154,12 +155,9 @@ function shoe(pin) {
 }
 
 export function buttress(radius, seat, soffit, step) {
-  // The pin sits above the splayed knee. Offset the upper plate
-  // along the joint normal, keeping the toe on its original pad.
-  // In the plaza elevation the two blades separate about a quarter
-  // of the way up to the beam. Keep the taller joint over the same
-  // pad, slightly further inboard on the rake.
-  const heel = [2.62, 1.13, 1.42, 0, -2.32, 0.86, 0.055];
+  // The split is about a quarter of the way up to the beam as
+  // seen from the plaza. Offset the plate along the joint normal.
+  const heel = [2.52, .98, 1.22, 0, -2.42, .92, .055];
   const neck = heel.slice();
   const rise = 0.036;
   neck[0] += rise;
@@ -171,7 +169,7 @@ export function buttress(radius, seat, soffit, step) {
   // Share the pin and head dimensions with the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit + 0.04, inner: seat, outer: radius + neck[4],
     root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4),
-    halfWidth: headWidth, bevel: neck[6], waist: 0.22, step };
+    halfWidth: headWidth, bevel: neck[6], waist: .52, step };
   // The rakes run straight into the beam, without separate capitals.
   // Sink their open end cuts into the horizontal bed of the beam.
   for (const side of [-1, 1]) stone.push(blade(side, radius, bearing, neck[5]));
@@ -188,17 +186,14 @@ export function rimPanel(radius, beam, lip, soffit, rim, support) {
   // entire overhang with a horizontal soffit.
   const edge = lip - radius;
   const seat = beam - radius;
-  // Expose the continuous bearing between the fork heads. The front
-  // drops below the glass head trim, then turns into a shallow soffit
-  // and the tall outer face of the collector. Keep the upper return
-  // beneath the existing roof gutter.
-  const outline = [[0, .04], [seat - 1.68, .04], [seat - 1.56, -.285],
-    [seat + .065, -.285], [seat + .13, -.22], [seat + .13, .275],
-    [seat + .21, .36], [seat + .32, .36], [seat + .38, .29],
-    [edge - .92, .39], [edge - .87, .45], [edge - .87, .50],
-    [edge - .79, .50], [edge - .74, .42], [edge - .65, .44],
-    [edge - .57, .51], [edge - .16, h - .23], [edge, h - .10],
-    [edge - .29, h - .10], [edge - .76, h - .56],
+  // The inclined gutter face runs nearly to the bearing. Keep only
+  // a short drip below it so the rim reads as a single flared band.
+  const outline = [[0, .04], [seat - 1.68, .04], [seat - 1.56, -.22],
+    [seat + .06, -.22], [seat + .13, -.15], [seat + .13, .21],
+    [seat + .21, .27], [seat + .29, .27], [seat + .34, .22],
+    [seat + .45, .22], [seat + .51, .28], [edge - .69, .65],
+    [edge - .53, .75], [edge - .16, h - .23], [edge, h - .10],
+    [edge - .29, h - .10], [edge - .53, .86], [edge - .69, .77],
     [seat - .13, h - .59], [0, .67]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
   const length = (lip - 0.3) * support.step / 2 - 0.025;
@@ -222,16 +217,32 @@ export function rimPanel(radius, beam, lip, soffit, rim, support) {
     const rise = THREE.MathUtils.smoothstep(y, 0.1, h - 0.18);
     // Keep the underside cool and the drip in shadow all the way
     // around the drum. The exposed fascia takes the afternoon light.
-    const drip = r > lip - .93 && r < lip - .74 && y < .51;
+    const drip = r > beam + .15 && r < beam + .34 && y < .28;
     const bearing = r < beam + .14 && y < .33;
     const light = Math.abs(along) > .9 ? .42
       : bearing ? (radial > .9 ? .96 : .54) - .24 * contact
-        : drip ? .29 : normal.getY(i) < -.9 ? .63 : (.73 + .42 * rise) * (1 - .26 * contact * (1 - rise));
+        : drip ? .29 : normal.getY(i) < -.9 ? .63 : (.88 + .18 * rise) * (1 - .17 * contact * (1 - rise));
     uv.setXY(i, u / 4, (y + r - radius) / 8);
     tone.push(light, light, light * (1 - 0.06 * rise));
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(tone, 3));
   return g;
+}
+
+// Each fork and half-bay is a separate pour. Vary the exposed cement
+// across the boards and down the rake, keeping the shared mould intact.
+export function arenaPour(mould, bay) {
+  const piece = mould.clone();
+  const { position, color } = piece.attributes;
+  const batch = .95 + .065 * Math.sin(bay * 4.27);
+  for (let i = 0; i < color.count; i++) {
+    const x = position.getX(i), y = position.getY(i);
+    const board = Math.sin(5.6 * x + bay * 7.2 + .32 * y);
+    const mottling = Math.cos(2.3 * y - 1.7 * x + bay);
+    const tone = batch + .075 * board + .054 * mottling;
+    color.setXYZ(i, color.getX(i) * tone, color.getY(i) * tone, color.getZ(i) * tone);
+  }
+  return piece;
 }
 
 // A flush perimeter of sawn stone under each shoe. The shadow caulk

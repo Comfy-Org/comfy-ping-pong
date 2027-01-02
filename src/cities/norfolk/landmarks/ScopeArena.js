@@ -3,7 +3,7 @@ import { castStone, concreteDeep, coping, galleryShrubs, ribbed, flagColors, pla
 import { strips } from '../plan.js';
 import { tuft } from '../props/MonticelloPlanters.js';
 import { Parts } from './parts.js';
-import { buttress, padStone, rimPanel } from './ArenaStone.js';
+import { arenaPour, buttress, padStone, rimPanel } from './ArenaStone.js';
 import { arenaDome } from './ArenaDome.js';
 import { buildGallery } from './ArenaGallery.js';
 
@@ -181,8 +181,8 @@ export function buildScopeArena(footprint, shadows) {
   // Back the panel joints just inside the folded soffit and the
   // inclined fascia. Keep the lining below the open collector.
   sweep(trim, [[R + 0.19, SOFFIT + 0.09], [beam + 0.07, SOFFIT + 0.09],
-    [beam + .07, SOFFIT + .44], [lip - 1.15, SOFFIT + .51], [lip - .81, RIM_Y - .62],
-    [lip - .41, RIM_Y - .23], [lip - .18, RIM_Y - .14]], 240);
+    [beam + .07, SOFFIT + .44], [lip - .69, SOFFIT + .72], [lip - .53, SOFFIT + .81],
+    [lip - .31, RIM_Y - .28], [lip - .18, RIM_Y - .14]], 240);
   const width = 2 * R * Math.sin(step / 2);
 
   const support = buttress(FOOT_R, seatR, SOFFIT, step);
@@ -217,12 +217,12 @@ export function buildScopeArena(footprint, shadows) {
     const axis = a + step / 2;
     const turn = Math.PI / 2 - axis;
     const [fx, , fz] = around(FOOT_R, axis);
-    for (const piece of support.stone) solid.add(piece.clone(), fx, 0, fz, turn);
+    for (const piece of support.stone) solid.add(arenaPour(piece, i), fx, 0, fz, turn);
     for (const piece of support.joints) trim.add(piece.clone(), fx, 0, fz, turn);
     const [bx, , bz] = around(FOOT_R - 0.95, axis);
     padStone(gallery, bx, bz, turn, shadows);
     for (const side of [-1, 1]) {
-      solid.add(panel.clone(), cx, 0, cz, turn + side * step / 4);
+      solid.add(arenaPour(panel, i + side / 4), cx, 0, cz, turn + side * step / 4);
     }
     // One low fitting over each fork on the upturned lip.
     trim.box(0.095, 0.25, 0.13, ...around(lip - 0.29, axis, RIM_Y), turn);
