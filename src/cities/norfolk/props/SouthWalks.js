@@ -469,9 +469,57 @@ function courtSeat(mass, from, to, station) {
   for (const y of [0.6, 0.72, 0.84]) part(-1.05, 1.05, 1.56, 1.62, y, y + 0.102, FRONTAGE.masonry[1]);
 }
 
+// The public walk between Salter and Olney follows two bearings.
+// Carry the paired files to the existing brick return at Olney.
+// Between the walk and the road the turf narrows towards the ladder.
+function avenueVerge({ downtown, borders, walks, grass, landings, path, mass, trees, shadows }, avenue, bend) {
+  const first = downtown.length;
+  panels(downtown, avenue, 2.4);
+  for (const run of downtown.slice(first)) run.promenade = true;
+  const { point, length } = edgeFrame(...avenue);
+  const ramp = landings.find(l => l.crossing === 1304458827);
+  const { at, length: depth, width } = ramp;
+  // Extend the toe into the flush gutter so the clipped warning
+  // surround fits even at the narrow end of the skew landing.
+  const reach = depth + 0.15;
+  const toe = d => at(reach, d);
+  const shoulder = edgeFrame(...path(1304313778));
+  const join = shoulder.point(shoulder.length - 2, -2.04);
+  const end = edgeFrame(...bend).point(0, -1.51);
+  // Follow the change in carriageway bearing at the slip lane.
+  // Drop the granite on both sides of the full crossing width.
+  const west = [join, point(0, -2.04), point(61.33, -2.43), toe(-width / 2)];
+  const east = [toe(width / 2), end];
+  grass.shape([...west, point(length - width / 2), avenue[0], shoulder.point(shoulder.length - 2)]);
+  walks.shape([...east, avenue[2], point(length + width / 2)]);
+  for (const line of [west, east]) {
+    banks(mass, borders, line, 0, [1]);
+    salterPans(mass, walks, borders.at(-1).stations, 1);
+  }
+
+  // The mapped ladder runs to the middle of the walk. Trim the
+  // landing to the brick edge and centre the plate between the cuts.
+  ramp.length = reach - 1.2;
+  ramp.at = (t, d) => {
+    const head = point(length + d, -1.2), foot = toe(d);
+    return head.map((v, k) => v + (foot[k] - v) * t / ramp.length);
+  };
+  const [x, z] = ramp.at(ramp.length / 2, 0), [u, v] = ramp.at(ramp.length / 2, 1);
+
+  // The street trees stand just behind the double file. Keep the
+  // mulch clear of the paths to the gables, including the last bend.
+  for (const { at } of trees) {
+    if (at[0] < avenue[0][0] || at[0] > avenue[2][0] + 2) continue;
+    const { distance } = nearestOnPath(avenue, ...at);
+    if (distance > 2.3 && distance < 3.6) turfWell(mass, shadows, at, 0.86);
+  }
+  return [x, z, Math.atan2(z - v, u - x)];
+}
+
 // Project each porch onto the sidewalk on its side of the bend. The
 // two short offsets land between the existing trees along the avenue.
-function avenueLinks(courts, { walks, grass, path, lane, mass }) {
+function avenueLinks(courts, surfaces) {
+  const { walks, grass, path, lane, mass } = surfaces;
   const avenue = path(1304456978), bend = path(1272229022);
   const street = [edgeFrame(avenue[0], avenue[1]), edgeFrame(bend[0], bend[1])];
   // Carry the lawn from the two sidewalk bearings to the bend of
@@ -479,7 +527,18 @@ function avenueLinks(courts, { walks, grass, path, lane, mass }) {
   grass.shape([[-137, -469], [-76, -511], ...lane.pts.slice(8, 12),
     [-10, -429], street[1].point(26), ...avenue.slice().reverse()]);
 
+  // The four gables fan out. Keep the cross walk square to each
+  // row and splay only the connecting flags between those ends.
+  const pour = (from, to, width) => {
+    const { length } = edgeFrame(from(0), to(0));
+    const at = (t, d) => {
+      const a = from(d), b = to(d);
+      return a.map((v, k) => v + (b[k] - v) * t / length);
+    };
+    scoredFlags(mass, at, width, 0, length);
+  };
   const rear = [];
+  let previous;
   const offsets = [0, 2.1, 0, 2.8];
   for (const [i, id] of monticelloRows.entries()) {
     const { porch, ends, court } = courts.get(id);
@@ -490,12 +549,19 @@ function avenueLinks(courts, { walks, grass, path, lane, mass }) {
     const walk = i === 3 ? street[1] : street[0];
     const [a, b] = walk.point(0), [u, v] = walk.point(1);
     const along = (start[0] - a) * (u - a) + (start[1] - b) * (v - b);
-    walks.ribbon([start, walk.point(along + offsets[i], 0.93)], 1.54, false);
+    const station = along + offsets[i];
+    walks.ribbon([start, walk.point(station, 0.93)], 1.54, false);
+    const cross = edgeFrame(...court), mid = cross.length / 2;
+    courtFlags(mass, ...court, 1.54, -0.675, -0.675);
+    pour(d => porch.point(porch.length / 2 - d, 0.16), d => cross.point(mid + d, 0.77), 1.64);
+    pour(d => cross.point(mid + d, -0.77), d => walk.point(station + d, 1.2), 1.54);
+    if (previous) pour(previous, d => cross.point(-0.675, d), 1.54);
+    previous = d => cross.point(cross.length + 0.675, d);
     if (rear.length) walks.ribbon([rear.at(-1), ends[0]], 1.35, false);
     rear.push(...ends);
   }
 
-  return rear;
+  return { rear, plate: avenueVerge(surfaces, avenue, bend) };
 }
 
 // Keep the courts green up to the brickwork. At the far edge of the
@@ -573,8 +639,8 @@ function courts(buildings, grass, walks, mass, nicholson, eastWalk, path) {
         const { court, ends: stairs } = layout;
         if (b.id === whitakerRows[0]) whitaker = [court[0], stairs[0]];
         for (const side of [0, 1]) courtFlags(mass, court[side], stairs[side], 1.35, 0.77, 0.675);
-        courtFlags(mass, ...court, 1.54, 0, 0);
-        if (rank !== whitakerRows) courtFlags(mass, ...stairs, 1.35, 0, 0);
+        if (rank === whitakerRows) courtFlags(mass, ...court, 1.54, 0, 0);
+        else courtFlags(mass, ...stairs, 1.35, 0, 0);
       } else {
         const row = rank.indexOf(b.id);
         layout.court.forEach((p, i) => porchBranches.set(p, { target: layout.ends[i] }));
@@ -783,7 +849,9 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
     [227, -539.05], court[6], [294, -542.72]];
   const { salterEnds, whitaker, diagonal, opposite, gardens } = courts(plan.buildings, grass, walks, mass, nicholson, eastWalk, path);
   const lane = roads.get(20594983);
-  const rear = avenueLinks(diagonal, { walks, grass, path, lane, mass });
+  const { rear, plate: avenuePlate } = avenueLinks(diagonal, {
+    walks, grass, path, lane, mass, downtown, borders, landings, trees, shadows,
+  });
   const lanePlates = terraceLane({ walks, grass, landings, borders, shadows, crossingBed, drains }, mass,
     lane, rear, opposite);
 
@@ -921,7 +989,7 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   const moseleyPlates = moseleyLane(shops, mass, moseley);
   const addisonPlates = addisonWalk(shops, mass, roads, path, moseley);
   const plates = [...forkPlates, ...islandPlates, ...courtPlates, ...saintPaulPlates, ...lanePlates, ...smithPlates,
-    ...refugePlates, ...moseleyPlates, ...addisonPlates, ...boulevardRamps({ landings }), shopPlate, slipPlate];
+    ...refugePlates, ...moseleyPlates, ...addisonPlates, avenuePlate, ...boulevardRamps({ landings }), shopPlate, slipPlate];
   sillStones(mass, plates);
   return plates;
 }
