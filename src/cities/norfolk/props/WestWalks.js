@@ -11,7 +11,7 @@ import {
 } from './WestLanes.js';
 import { dukeCourts, freemasonBend, freemasonDrive, freemasonFronts, mewsBays, parkingCuts, yarmouthBend } from './WestThresholds.js';
 import { gardenWall, mewsWall } from './MewsWall.js';
-import { yarmouthAisle } from './YarmouthAisle.js';
+import { buteDrive, yarmouthAisle } from './YarmouthAisle.js';
 import { buteCorners, droppedCurbs } from './YarmouthCorners.js';
 import { belmontReturn, yorkWalk } from './YorkWalk.js';
 import {
@@ -104,7 +104,17 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   const bute = paths.get(400685127);
   brickWalk(bute.pts.slice(0, 7));
   const shopWalk = paths.get(400685130);
-  brickWalk(shopWalk.pts);
+  // The east lip of the western drive falls at the very start of
+  // the bay-house walk. Reserve the first pour before laying headers.
+  const courtRamp = landings.find(r => r.crossing === 1215394595);
+  const bayWalk = edgeFrame(...shopWalk.pts);
+  const pour = 1.56, flare = 0.22;
+  const bayRamp = {
+    length: pour, width: shopWalk.width + 2 * flare, crossing: courtRamp.crossing,
+    at: (t, d) => bayWalk.point(pour - t, flare - d),
+  };
+  landings.push(bayRamp);
+  brickWalk([bayWalk.point(bayRamp.length), shopWalk.pts[1]]);
   brickWalk([[-570.5, 234.95], ...paths.get(400602385).pts.slice(1)], 2.2);
   brickWalk([...paths.get(400685115).pts.slice(0, 2), [-565.7, 246.96]]);
   brickWalk(paths.get(400685124).pts);
@@ -244,6 +254,16 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   grass.shape([[-513, 312], [-543, 328], [-528, 354], [-493, 350]]);
 
   buteStoops({ clay, grass, gardens, paving }, bute, footprint);
+  buteGardens({ clay, grass, gardens, paving }, bayWalk, court, courtRamp, footprint);
+
+  // Follow the Duke bend with brick and bring a granite sill up
+  // to each face of the shop inside the turn.
+  const storefront = footprint(407401908);
+  clay.shape([footprint(407401913)[1], ...storefront.slice(1, 4),
+    ...bute.pts.slice(1, 7).reverse(), edgeFrame(...bute.pts).point(53.4)]);
+  paving.sill(storefront[1], storefront[2]);
+  paving.sill(storefront[2], storefront[3]);
+
   // The two stone stairs now meet the walk directly. Bring the clay
   // up to the iron fence, with a full-width granite foot at each stair.
   const museum = footprint(407401906), corner = footprint(407401909);
@@ -257,7 +277,6 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   // Short paths through the other front gardens, perpendicular to
   // each door bay. Fit the long terrace separately below.
   const stoops = [
-    [407401926, 10, 8.51, 3.54],
     [407403066, 0, 8.76, 1.68], [407401918, 2, 1.75, 1.94],
     [407401941, 8, 1.52, 6.88],
     [407401933, 10, 1.21, 3.22], [407401933, 12, 1.23, 3.54], [407401933, 14, 1.52, 4.85],
@@ -339,9 +358,10 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
     [-544.37, 140.87], [-554.25, 145.7], [-564.13, 150.53],
   ];
   yorkTrees.forEach(at => gardens.well(at));
+  const bayTree = [-497.42, 218.61];
   const sites = [
     ...pavedSites, cornerTree,
-    [-497.42, 218.61], ...driveTrees, linkTree,
+    bayTree, ...driveTrees, linkTree,
     ...parkTrees, ...yorkTrees,
   ];
   sites.forEach((at, i) => {
@@ -429,8 +449,10 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   const rear = road(1180051128);
   const join = garageLane({ mass, borders, gardens, grass, clay, paving, crossingBed }, drive, rear,
     footprint(407401909), footprint(407401921));
-  yarmouthAisle({ mass, borders, paving, gardens, clay, grass, tables, crossingBed }, rear, join,
-    plan.areas.find(a => a.id === 400685129).ring, footprint);
+  const parking = plan.areas.find(a => a.id === 400685129).ring;
+  const aisle = { mass, borders, paving, gardens, clay, grass, tables, crossingBed };
+  yarmouthAisle(aisle, rear, join, parking, footprint);
+  buteDrive(aisle, road(400685128), parking, footprint, bayTree);
   parkingCuts(surfaces, paths.get(1215394612).pts, paths.get(1215394594).pts, sharedBank);
   yarmouthCourt({ mass, borders, clay, grass, gardens, paving, setts, trees }, road(400685122),
     plan.areas.find(a => a.id === 400685123).ring, plan.buildings.find(b => b.id === 407402066).ring,
@@ -457,7 +479,8 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
     street, parkDrive, park, paths);
   // The last section faces the link. Fit the channel to the actual
   // mitre and stop at the dropped curb beside the Yarmouth crossing.
-  const { linkBank, rowStart } = buteAprons({ mass, borders, clay, paving, crossingBed, landings }, street, shopWalk);
+  const { linkBank, rowStart } = buteAprons({ mass, borders, clay, paving, crossingBed, landings, gardens, trees },
+    street, bayRamp, { bute, shopWalk, court });
   const dukeBend = dukeBute({ mass, borders, downtown, landings, clay, grass, trees, paving, crossingBed },
     paths, road(1492961061), { yorkEnd, parkStart, rowStart });
   dukeDrives({ mass, borders, landings, clay, paving, gardens, trees, crossingBed, bars },
@@ -947,13 +970,18 @@ function buteIsland({ mass, borders, clay, paving, crossingBed, downtown, landin
 
 // Between the Bute drives the two brick walks diverge from the street.
 // Tuck the verge under their headers, sharing the curb's mitred cuts.
-function buteAprons({ mass, borders, clay, paving, crossingBed, landings }, street, walk) {
+function buteAprons(surfaces, street, bayRamp, walks) {
+  const { mass, borders, clay, paving, crossingBed, landings } = surfaces;
   const runs = [], b = street.pts;
   banks(mass, runs, [[-481.24, 197.81], b[3], b[4], [-543.46, 228.53]], street.width, [-1], false);
   banks(mass, runs, [[-502.17, 208.12], [-519.07, 216.5]], street.width, [1], false);
   banks(mass, runs, [[-431, 173.12], b[0], [-494.12, 204.15]], street.width, [1], false);
   banks(mass, runs, [[-527.44, 220.64], [-536.5, 225.1]], street.width, [1], false);
   const [link, shops, row, court] = runs;
+  buteVerge(surfaces, walks, row, shops, court);
+  for (const ramp of landings) {
+    if (ramp.crossing === 1215394595 || ramp.crossing === 1215394596) warning(paving, ramp);
+  }
   for (const stations of [link.stations.slice(0, -1), shops.stations, row.stations, court.stations]) {
     // The Yarmouth corner already carries its channel to the court drive.
     if (stations !== court.stations) paving.gutter({ stations }, { frameInlets: true });
@@ -990,16 +1018,60 @@ function buteAprons({ mass, borders, clay, paving, crossingBed, landings }, stre
   banks(mass, borders, fromRamp(row, 1215394596, -1, true), 0, [1]);
   banks(mass, borders, fromRamp(court, 1215394595, 1), 0, [1]);
 
-  // At the short end the zebra reaches the walk itself. Set a flush
-  // granite sill across the brick instead of narrowing the crossing.
-  const { point } = edgeFrame(...walk.pts);
-  const lip = point(0, walk.width / 2);
-  const turn = corner(shops.stations.at(-1), lip, point(1.6, walk.width / 2));
-  paving.sill(lip, point(0, -walk.width / 2));
+  // Offset the short landing towards the street to clear the bay
+  // house door flags. Turn the granite directly onto its street edge.
+  const lip = bayRamp.at(bayRamp.length, -bayRamp.width / 2);
+  const turn = corner(shops.stations.at(-1), lip, bayRamp.at(0, -bayRamp.width / 2));
   banks(mass, borders, [...fromRamp(shops, 1215394596, 1), ...turn], 0, [1]);
   // The last stones share their end cut with the skew ramp at the hall.
   banks(mass, borders, fromRamp(link, 1215394598, -1), 0, [-1], false);
   return { linkBank: borders.at(-1), rowStart: row.stations[0](0) };
+}
+
+// Between Duke and Yarmouth the brick footway holds its bearing
+// while the street narrows. Measure each opening from the granite
+// face to the street-side header, leaving all three walks intact.
+function buteVerge({ mass, gardens, paving, trees }, { bute, shopWalk, court }, row, shops, corner) {
+  const sections = [
+    [row.stations, bute.pts, [11.1], [5.9]],
+    [row.stations.slice(1), bute.pts, [17.1, 33.55, 47.1], [9.5, 24.9, 40.2]],
+    [shops.stations, shopWalk.pts, [12.7], [6.8]],
+    [corner.stations, court.pts.slice(1), [5.9], []],
+  ];
+  let id = 4006851270;
+  for (const [[a, b], walk, pits, lamps] of sections) {
+    const { point } = edgeFrame(a(0), b(0));
+    const edge = walkReach(walk)(point, 1.2);
+    for (const t of pits) {
+      gardens.treeStrip(point, t, s => edge(s) - 0.09);
+      const at = point(t, (edge(t) + 0.25) / 2);
+      trees.push({ id: id++, at, clearance: 4.5, spreading: true, size: 0.81 });
+    }
+    for (const t of lamps) {
+      const at = (s, d) => point(t + s - 0.31, 0.87 + d);
+      paving.trim.landing({ at, length: 0.62, width: 0.62, files: 1 });
+      hallLantern(mass, at(0.31, 0));
+    }
+  }
+}
+
+// Wrap the narrow lawn behind the projecting bay. Keep the deep
+// bed on the return, clear of the low window and the entrance.
+function buteGardens({ clay, grass, gardens, paving }, front, court, ramp, footprint) {
+  const bay = footprint(407403087);
+  grass.shape([...bay.slice(14, 21), front.point(front.length, -3.2),
+    front.point(front.length, -1.2), front.point(0, -1.2)]);
+  gardens.bed(front.point(8.99, -2.33), front.point(11.14, -2.33));
+
+  // The last stoop opens onto the side of the ramp. Cut its two
+  // short brick courses to the skew of the wider driveway apron.
+  const house = footprint(407401926);
+  const wall = edgeFrame(house[10], house[11]);
+  const heel = ramp.at(0, -ramp.width / 2), toe = ramp.at(ramp.length, -ramp.width / 2);
+  const depth = walkReach([heel, toe])(wall.point, 0);
+  grass.shape([house[9], house[10], house[11], toe, heel, court.pts[2], court.pts[1]]);
+  stoopPath(clay, paving, wall.point, depth, 8.51, 1.42, 0.99);
+  gardens.bed(wall.point(0.58, 1.12), wall.point(6.92, 1.12));
 }
 
 // Depth along a wall or curb normal to the edge of a skew brick walk.
