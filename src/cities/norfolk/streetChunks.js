@@ -237,23 +237,26 @@ export function streetChunks(street, shadows, benches, mass) {
   const junction = ({ buildSignals }) => signals ??= buildSignals(shadows, STREET);
   // Mapped outlines can build their own layer at installation. The other
   // layers take the accumulated paint from their street or plaza builder.
-  // Pack fixed paving once, across all cuts. Scored surfaces with
-  // per-run tiers need their expanded corners until the camera selects a tier.
-  const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds,
-    { rangeSize = 1, rangeLOD, areas } = {}) => ({
+  // Scored slabs use per-run index reuse. Smooth layers can share
+  // corners across cuts immediately, before CityChunks measures them.
+  const pavingLayer = (load, y = STREET, rangeLOD) => (id, name, material, tile, bounds, rangeSize = 1, areas) => ({
     id, load, bounds: { minY: y, maxY: y, ...bounds },
     cameraOnly: true, rangeLOD, rangeSize, cullRanges: 'compact',
     build: (module, flat) => {
       if (areas && !flat) flat = surveySurface(areas(module));
       const group = groundMesh(street, flat, material(), name, tile, y);
-      if (!rangeLOD) packSurface(group);
-      return { group };
+      return { group: rangeLOD ? group : packSurface(group) };
     },
   });
   const roadLayer = pavingLayer(loadRoads);
+  // Share matching slab corners past 8 m. Keep the 4 m return
+  // threshold so the entire nearby crossing releases together.
+  const scoredLayer = pavingLayer(loadRoads, STREET, {
+    midAt: 6, farAt: 6, hysteresis: 2, returnHysteresis: 2, includeHeight: true,
+  });
   const shopRanges = meshTriangleRanges(1.5, 12);
-  // Keep the same spatial cuts for packed courses and tiered gutters.
-  const courseRanges = { rangeSize: panelRanges(4, 12) };
+  // Split brick courses and scored gutters at disconnected stones.
+  const courseRanges = panelRanges(4, 12);
   // Split the boarding loop and platform at the same short bends,
   // keeping up to a dozen adjacent faces together for vertex reuse.
   const bayRanges = panelRanges(2, 12);
@@ -269,7 +272,7 @@ export function streetChunks(street, shadows, benches, mass) {
   const hasGardens = PLAZA?.holes.some(h => h.length === 4);
   const plazaBounds = chunkBounds(-85, 126, -126, 96);
   const arenaBounds = chunkBounds(-85, 55, -107, 33);
-  const entranceRanges = { rangeSize: panelRanges(2) };
+  const entranceRanges = panelRanges(2);
   return new StagedCityChunks(street.group, [
     // Market adds curb returns and drains before the Green paths are laid.
     // Pack scattered inlays, trenches and beds into one draw per pass.
@@ -352,11 +355,11 @@ export function streetChunks(street, shadows, benches, mass) {
         roadCount: (kerbs.at.length + roadway.at.length) / 3,
       }),
     },
-    // Keep the longer junction cuts, but share the garden walks' 12 m
-    // outward and 4 m return thresholds for exact corner reuse.
-    roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
+    // Stop at the next sidewalk bay instead of spanning a whole junction.
+    // Keep up to 24 quads together along the same edge.
+    scoredLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
       chunkBounds(-609, 593, -618, 1082, STREET - 0.01),
-      { rangeSize: meshTriangleRanges(12, 48), rangeLOD: walkLOD }),
+      meshTriangleRanges(6, 48)),
     // A rail groove can pass through several junctions. Clip each face
     // independently, including the folded divider and boarding paint.
     {
@@ -369,7 +372,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Flat walks have uniform normals and world-aligned UVs. Pack
     // across range boundaries once so tight cuts still share corners.
     roadLayer('edge-walks', 'sidewalks', sidewalk, 2.25,
-      chunkBounds(-710, 767, -676, 1076), { rangeSize: panelRanges(9, 36) }),
+      chunkBounds(-710, 767, -676, 1076), panelRanges(9, 36)),
     // Paint exposed beds before the stripes. Both can span a whole
     // view at a skew junction, so clip each triangle independently.
     {
@@ -387,16 +390,14 @@ export function streetChunks(street, shadows, benches, mass) {
     roadLayer('crossing-beds', 'Downtown crossing beds', asphalt, 1,
       chunkBounds(-609, 574, -608, 987)),
     // The west walk batches also collect distant crossings and aprons.
-    // Keep brick and stone packed up close. Tier the scored gutters per run.
     roadLayer('historic-walks', 'Historic brick walks', promenadeBrick, PROMENADE_TILE,
       chunkBounds(-597, 377, -606, 653), courseRanges),
     roadLayer('freemason-setts', 'Freemason stone paving', freemasonStone, 3.6,
-      chunkBounds(-545, -412, 229, 366), { rangeSize: panelRanges(2, 6) }),
+      chunkBounds(-545, -412, 229, 366), panelRanges(2, 6)),
     roadLayer('brick-crossings', 'Brick crossings', promenadeBrick, PROMENADE_TILE,
       chunkBounds(-576, -66, 144, 753), courseRanges),
-    roadLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
-      chunkBounds(-609, 256, 89, 600, STREET - 0.01),
-      { ...courseRanges, rangeLOD: walkLOD }),
+    scoredLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
+      chunkBounds(-609, 256, 89, 600, STREET - 0.01), courseRanges),
     // The market apron clears both water surfaces and the Green. Keep
     // it last in the solid draw and clip each face independently.
     {
@@ -412,21 +413,19 @@ export function streetChunks(street, shadows, benches, mass) {
     // The river clears the Green. Share the inlet's draw while testing
     // each long shoreline triangle separately against the camera.
     courtLayer('map-water', 'water', water, 1,
-      chunkBounds(-2742, 1941, -218, 2924), {
-        areas: ({ GREEN, outline, shore }) => [...mapped('water', GREEN), {
-          ring: [...outline([[-2450, -1250], [-1340, -450], [-944, 300]]),
-            ...shore, ...outline([[630, 1210], [1210, 2150], [-2450, 2150]])],
-        }],
-      }),
+      chunkBounds(-2742, 1941, -218, 2924), 1,
+      ({ GREEN, outline, shore }) => [...mapped('water', GREEN), {
+        ring: [...outline([[-2450, -1250], [-1340, -450], [-944, 300]]),
+          ...shore, ...outline([[630, 1210], [1210, 2150], [-2450, 2150]])],
+      }]),
     // The small lawn can share its exact corners once at every distance.
     courtLayer('green-turf', 'MacArthur Green', plazaTurf, 96,
-      chunkBounds(-71, 11, 283, 372),
-      { areas: ({ GREEN }) => plan.areas.filter(a => a.id === GREEN) }),
+      chunkBounds(-71, 11, 283, 372), 1, ({ GREEN }) => plan.areas.filter(a => a.id === GREEN)),
     // Keep the indexed terrace borders and diagonal walk in paint order.
     // Split where a new paver starts, including short tapered stones.
     courtLayer('green-paths', 'MacArthur Green paths', greenAggregate, 3,
       chunkBounds(-73, 13, 280, 415, -1.66, -1.61),
-      { rangeSize: panelRanges(1, 10) }),
+      panelRanges(1, 10)),
     // Clip across the broad aprons and the curved mosaic border without
     // drawing the rest of a fan when only its outer edge is visible.
     courtLayer('green-terraces', 'MacArthur Green terraces', greenFlags, 4.8,
@@ -637,9 +636,9 @@ export function streetChunks(street, shadows, benches, mass) {
       chunkBounds(-570, 41, 788, 1047)),
     roadLayer('river-walk', 'River walk', granbyPavers, 1.92,
       chunkBounds(-454, 148, 785, 1085)),
-    roadLayer('garden-walks', 'Town Point garden walks', avenuePaving, 1,
+    scoredLayer('garden-walks', 'Town Point garden walks', avenuePaving, 1,
       chunkBounds(-428, -62, 864, 1077, STREET - 0.02),
-      { rangeSize: meshTriangleRanges(4, 32), rangeLOD: walkLOD }),
+      meshTriangleRanges(3, 32)),
     roadLayer('quay-decks', 'Quays and piers', sidewalk, 3.6,
       chunkBounds(-661, 406, 654, 1146)),
     roadLayer('boarding-pier', 'Boarding pier', greenFlags, 3.6,
@@ -672,8 +671,7 @@ export function streetChunks(street, shadows, benches, mass) {
     PLAZA && plazaPodium(shadows),
     // Clip the small lawns and the bands by face. Keep adjacent apron,
     // stone and joint triangles together until each disconnected stroke.
-    PLAZA && plazaLayer('plaza-paving', 'Scope Plaza', plaza, PAVER * 16, plazaBounds,
-      { areas: () => [PLAZA] }),
+    PLAZA && plazaLayer('plaza-paving', 'Scope Plaza', plaza, PAVER * 16, plazaBounds, 1, () => [PLAZA]),
     PLAZA && plazaGardens(shadows, benches),
     hasGardens && courtLayer('plaza-lawns', 'Monticello lawns', greenTurf, 8,
       chunkBounds(-80, -61, 75, 96)),
