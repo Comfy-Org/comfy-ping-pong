@@ -3,6 +3,7 @@ import * as modules from 'node:module';
 import test from 'node:test';
 import { Box3, BoxGeometry, Color, DirectionalLight, DynamicDrawUsage, Group, IcosahedronGeometry, Matrix4, PerspectiveCamera, PlaneGeometry, Scene, StaticDrawUsage, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
+import { streetTrees } from '../src/cities/shared/StreetTrees.js';
 import { quality } from '../src/render/Quality.js';
 import { meshTriangleRanges, nearbyTriangleRanges } from '../src/cities/shared/StaticRange.js';
 import { levelsThrough, rangeMatcher } from '../src/cities/shared/DistanceLOD.js';
@@ -27,7 +28,7 @@ import { stationSeats } from '../src/cities/norfolk/props/MonticelloSeats.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
 import { monticelloPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
-import { asphalt, goLens, kerb, land, lawn, lot, paint, park, PAVER, PROMENADE_TILE, stopLens, TONES, WALK_LENS, water as waterMaterial, yellow } from '../src/cities/norfolk/materials.js';
+import { asphalt, bark, goLens, kerb, land, lawn, leaf, lot, paint, park, PAVER, PROMENADE_TILE, stopLens, TONES, WALK_LENS, water as waterMaterial, yellow } from '../src/cities/norfolk/materials.js';
 import { streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
 test('the street and entrance list leave each interior plan with its own lazy room', async t => {
@@ -3486,12 +3487,12 @@ test('downtown trunks, crowns and lobes submit only trees inside the light', asy
   stop();
 });
 
-test('the plaza grove keeps its own crown tiers and leaves distant trunks in survey order', async t => {
+test('the plaza grove keeps its tiers while downtown crowns reuse exact corners at all distances', async t => {
   stubStreetCanvas(t);
   const sites = [
     { id: 1, at: [-100, 0] },
     { id: 2, at: [32, 47], grove: true, size: 0.87, clearance: 3.52 },
-    { id: 3, at: [-150, 0] },
+    { id: 3, at: [-150, 0], size: 0.8, spreading: true, clearance: 4.2 },
   ];
   const street = { group: new Group(), podium: { groundAt: () => 0 } };
   const chunks = await plantRows(street, sites);
@@ -3509,14 +3510,24 @@ test('the plaza grove keeps its own crown tiers and leaves distant trunks in sur
   checkPlantingTiers(chunks, crown, box, undefined, 3);
   const far = new Box3().setFromObject(downtown);
   const first = new Box3(new Vector3(-108, -3, -8), new Vector3(-92, 16, 8));
-  const lobes = downtown.getObjectByName('tree crown lobes'), original = lobes.geometry;
-  checkPlantingTiers(chunks, downtown.getObjectByName('tree crowns'), first);
-  // At three metres above the crown the lower lobes are still outside
-  // their own return margin. Descend into the tree before testing them.
-  assert.notEqual(lobes.geometry, original);
-  chunks.update({ x: -100, z: 0 }, first);
-  assert.equal(lobes.geometry, original);
-  checkPlantingTiers(chunks, lobes, first, undefined, 4);
+  const source = streetTrees([sites[0], sites[2]], { bark, leaf });
+  assert.equal(chunks.chunks.get('trees-downtown').instanceLOD, undefined);
+  for (const original of source.slice(1)) {
+    const mesh = downtown.getObjectByName(original.name);
+    const packed = mesh.geometry, expanded = packed.toNonIndexed();
+    assert.deepEqual(mesh.instanceMatrix.array, original.instanceMatrix.array);
+    assert.deepEqual(mesh.instanceColor.array, original.instanceColor.array);
+    for (const [name, attr] of Object.entries(original.geometry.attributes)) {
+      assert.deepEqual(expanded.attributes[name].array, attr.array, name);
+    }
+    const distant = levelsThrough(original.geometry, 3)[3];
+    assert.ok(packed.attributes.position.count <= new Set(distant.index.array).size);
+    for (const y of [0, 15, 30, 15, 0]) {
+      chunks.update({ x: -100, y, z: 0 }, first);
+      assert.equal(mesh.count, original.count / 2);
+      assert.equal(mesh.geometry, packed);
+    }
+  }
   chunks.update({ x: -100, z: 0 }, far);
   assert.ok(!grove.visible && downtown.visible);
   chunks.update({ x: -100, z: 0 }, far, box);
