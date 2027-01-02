@@ -453,6 +453,29 @@ function serviceFork(stem, branch, { brick, borders }, asphalt, kerbs, mass) {
   gutterPan(mass, courtRim(island, 1, kerbs, mass, borders, true));
 }
 
+function forkEntrance(approach, crossing, lane, half, { brick, landings }, asphalt) {
+  // The east lane narrows as it leaves the crossing. Match the end
+  // of the existing street curb, then ease into the service road at
+  // its surveyed angle. Carry the gutter through the former gap.
+  const down = edgeFrame(approach.pts[1], approach.pts[0]);
+  const join = down.point(down.length - 1.04, approach.width / 2);
+  const neck = lane.point(lane.length, -half);
+  const start = down.point(down.length + 5.3, approach.width / 2);
+  const finish = lane.point(lane.length + 2.65, -half);
+  const mid = start.map((v, i) => (v + finish[i]) / 2);
+  const east = [...bend(join, start, mid), ...bend(mid, finish, neck).slice(1)];
+  asphalt.shape([approach.pts[0], lane.point(lane.length), ...east.slice().reverse()]);
+  brick.shape([...east, [251.54, 299.43], [251.41, 288.46]]);
+
+  // A flush ribbon of concrete turns to the service doors, leaving
+  // clear brick between the apron and the curved approach gutter.
+  const ramp = edgeFrame(crossing.pts[5], crossing.pts[4]);
+  const lip = d => ramp.point(ramp.length - approach.width / 2 - 1.54 + d * 0.96, crossing.width / 2);
+  walk(landings, [[262.74, 314.46], [262.74, 317.3], [253.98, 317.3], [252.38, 311.28],
+    [250.64, 300.54], [248.91, 293.43], [248.34, 289.02], lip(0)], 1.92, 0, 0, lip);
+  return east;
+}
+
 export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphalt, mass, garden) {
   const { brick, walks, grass, borders, landings, trees, white, yellow } = avenues;
   const road = id => roads.find(r => r.id === id);
@@ -535,16 +558,18 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   // Keep the east gutter continuous past the utility apron. Blend
   // the two straight offsets at the change of bearing in the lane.
   const lane = edgeFrame(stem[1], stem[2]);
+  const forkRoad = road(407837871), forkCrossing = paths.find(p => p.id === 392769157);
+  const eastCurve = forkEntrance(forkRoad, forkCrossing, lane, half, avenues, asphalt);
   const laneEdge = [
-    lane.point(lane.length, -half),
+    eastCurve.at(-1),
     ...bend(lane.point(1.16, -half), lane.point(0, -half), entry.point(entry.length - 1.16, -half)),
   ];
   const shoulderLine = [...laneEdge, ...longReturn, ...inner.slice(7), ...nearLip];
   asphalt.shape([...stem, ...laneEdge, longReturn[0]]);
   const forkLane = road(1493537485);
   serviceFork(stem, forkLane, avenues, asphalt, kerbs, mass);
-  forkWalk(forkLane, road(407837871), paths.find(p => p.id === 392769157), avenues, asphalt, kerbs, mass);
-  const firstBank = rim(shoulderLine, -1);
+  forkWalk(forkLane, forkRoad, forkCrossing, avenues, asphalt, kerbs, mass);
+  const firstBank = rim([...eastCurve.slice(0, -1), ...shoulderLine], -1);
   const secondBank = rim([...frontage, ...exitLip], -1);
   // Follow the two curb faces into the aisle. The island side runs
   // in the opposite direction from the lawn side.
@@ -556,10 +581,6 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   // returning brick wall rather than clipping the service yard.
   brick.shape([...shoulderLine, [275, 328], [269, 320], [268.2, 300],
     [262.66, 300.26], [262.47, 296.31], [256.55, 296.38], [256.56, 299.39], [251.54, 299.43]]);
-  // A flush ribbon of concrete turns to the service doors, leaving
-  // clear brick between the apron and the curved approach gutter.
-  walk(landings, [[250.84, 299.57], [252.38, 311.28], [253.98, 317.3],
-    [262.74, 317.3], [262.74, 314.46]], 1.92);
   // Keep the low planting inside the elbow of the service walk,
   // with a brick margin along the wall and the full path to the door.
   lawn([[254.2, 307.4], [259.54, 307.4], [259.54, 315.72], [255.05, 315.72]],
