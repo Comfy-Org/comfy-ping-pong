@@ -32,8 +32,8 @@ Never count cache activity, retries without a body, rendered motion, or
 computed positions. For a future sensor, road or orbital feed register its
 real downloads only and document the payload unit alongside the adapter.
 
-For a private Pacific-time scene pass `America/Los_Angeles` and its own
-paths, labels and keys. Its separate bus watcher can own the writer if it
+Pass the city's IANA time zone, paths, labels and keys from the host.
+A separate bus watcher can own the writer if it
 is the only source. Otherwise send just its per-response aggregates over
 local IPC to the city's single writer. Never have two watchers replace the
 same journal. No private endpoints or configuration belong in this library.

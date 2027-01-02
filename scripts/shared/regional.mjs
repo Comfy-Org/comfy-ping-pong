@@ -29,8 +29,10 @@ export function regionalFeeds({ origin, station, platforms, key, summit, railUrl
   };
   const outputs = {
     [rail]({ etd, rail }, prior, now) {
-      const snapshot = railSnapshot({ etd, rail }, prior, now);
-      return { snapshot, memory: snapshot };
+      const memory = railSnapshot({ etd, rail }, prior, now);
+      // Cancellation matching belongs only to the private watcher cache.
+      const { withdrawn, ...snapshot } = memory;
+      return { snapshot, memory };
     },
     [quakes]({ seismic: row }, prior, now) {
       const events = row.data?.events ?? [];
@@ -39,14 +41,15 @@ export function regionalFeeds({ origin, station, platforms, key, summit, railUrl
         stale, status: stale ? 'unavailable' : 'live', events, count: events.length } };
     },
     [peak]({ summit: row }, prior, now) {
-      const stale = !fresh(row.fetchedAt, now, 180);
+      const expired = !fresh(row.fetchedAt, now, 180);
       const time = Math.floor(now / minute) * minute;
-      const weather = !stale && row.data ? summitInterval(row.data, now) : null;
+      const weather = !expired && row.data ? summitInterval(row.data, now) : null;
+      const stale = !weather;
       const memory = weather ? summitConditions(weather, summit.height, row.data.gridHeight ?? summit.gridHeight, prior, time) : prior;
-      const { fog = 0, snow = 0, line = .86 } = memory ?? {};
+      const { fog = 0, floor = 1, snow = 0, line = .86, wind = null, direction = null } = memory ?? {};
       return { memory, snapshot: { sourceAt: row.data?.sourceAt ?? null, fetchedAt: row.fetchedAt ?? null,
         status: stale ? 'unavailable' : row.failed ? 'cached' : 'forecast', forecast: true, stale,
-        count: weather ? 1 : 0, fog, snow, line } };
+        count: weather ? 1 : 0, fog, floor, snow, line, wind, direction } };
     },
   };
   return localFeeds({ ...options, endpoints, outputs });

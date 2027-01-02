@@ -181,6 +181,12 @@ async function main() {
       poll();
       setInterval(poll, 20000).unref();
     }).catch(() => console.warn('Street feed startup unavailable'));
+    void import('./norfolk-sky.mjs').then(({ localSky }) => {
+      const sky = localSky({ dist, cache, publish, flow });
+      const poll = () => void sky().catch(() => console.warn('Sky snapshot unavailable'));
+      poll();
+      setInterval(poll, 20000).unref();
+    }).catch(() => console.warn('Sky watcher unavailable'));
     const tick = environmentWatcher(new URL('dist/', root), publish, { cache, flow });
     void tick();
     setInterval(tick, 20000).unref();

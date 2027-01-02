@@ -289,6 +289,15 @@ Norfolk (`AGENTS.md` has the layout and the rules). Its map data is kept in the 
 `node scripts/fetch-norfolk-osm.mjs` fetches it again from Overpass, and `--check` reads back what's
 kept. No photograph is used anywhere in it. `?city=norfolk&stream=1` is the stream's walk, in Norfolk.
 
+The Norfolk watcher combines [Iowa Environmental Mesonet radar](https://mesonet.agron.iastate.edu/docs/nexrad_mosaic/)
+with station weather. [NOAA CO-OPS](https://tidesandcurrents.noaa.gov/) supplies predicted
+Elizabeth River currents and measured water and air temperatures. [CelesTrak](https://celestrak.org/)
+supplies ISS orbital elements. Haze uses preliminary data from the U.S. EPA,
+[AirNow](https://files.airnowtech.org/airnow/) and state/local agencies.
+[Dominion Energy](https://outagemap.dominionenergy.com/) supplies public outage geometry.
+A point without an extent dims local lighting within an estimated 48 metres.
+See the [environment notes](src/cities/shared/SKY-AIR.md) for expiration and rendering limits.
+
 Norfolk’s optional live aircraft layer uses [adsb.fi](https://adsb.fi) for personal,
 non-commercial use under its [open data terms](https://github.com/adsbfi/opendata).
 Fallback aircraft data is from [adsb.lol](https://adsb.lol) under the

@@ -121,8 +121,12 @@ export const filmFragment = `
     float grazing = pow(1. - clamp(slope, .0, 1.), 1.8);
     outgoingLight = mix(outgoingLight, reflection, wetness * sheen * (.19 + .81*grazing));
   }
-  if (tremor > .0) {
-    float wave = length(vStreet.xz - cameraPosition.xz) * 2.4 - drift * 15.;
-    outgoingLight *= 1. + tremor * .55 * sin(wave);
+  if (tremor.w > .0) {
+    // World-space wavefronts keep their bearing as the walker turns.
+    float along = dot(vStreet.xz,tremor.xy);
+    float wave = sin(along*1.62 - tremor.z*18.);
+    float fine = sin(along*3.17 - tremor.z*33.);
+    float nearField = 1. - smoothstep(10.,40.,length(vStreet.xz-cameraPosition.xz));
+    outgoingLight *= 1. + tremor.w * nearField * (.49*wave + .21*fine) * (1.+.55*wetness);
   }
   #include <opaque_fragment>`;

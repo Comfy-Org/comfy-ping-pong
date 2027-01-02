@@ -1,3 +1,4 @@
+import { Vector4 } from 'three';
 import { quality } from '../../render/Quality.js';
 import { readSnapshot } from './Environment.js';
 import { arrivalClock } from './transit/RailArrivals.js';
@@ -6,13 +7,13 @@ import { passingTrain } from './SkyConditions.js';
 
 // A page-owned clock. Requests are local, independent, and only scheduled
 // by active street frames. No timers or upstream URLs reach the scene.
-export function regionalScene(street, { toward, station, gateway, localTime, summit, feeds = {} }) {
+export function regionalScene(street, { toward, station, gateway, entranceDirection = [0,1], localTime, summit, feeds = {} }) {
   const { scene, camera } = street.game;
   const train = passingTrain(street._skyMesh, toward, station, camera);
   const light = quality.name !== 'high';
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const start = Date.now(), shake = tremors(start), clock = arrivalClock(start, light, localTime);
-  const effect = { amount: 0, time: 0 }, ripple = { value: 0 };
+  const effect = { amount: 0, time: 0 }, ripple = { value: new Vector4(0,0,0,0) };
+  const start = Date.now(), shake = tremors(start,effect,toward), clock = arrivalClock(start, light, localTime);
   const data = {}, pending = {};
   let next = 0, checkArrivals = 0;
   function poll() {
@@ -26,14 +27,16 @@ export function regionalScene(street, { toward, station, gateway, localTime, sum
       return pending[name];
     }));
   }
-  const enter = () => gateway.some(point => street.pedestrians?.enterAt(point, [0,1], light ? 3 : 6));
+  const enter = slot => gateway.some((_,i) =>
+    street.pedestrians?.enterAt(gateway[(i+slot)%gateway.length], entranceDirection, light ? 3 : 6));
   const show = event => train.show(event, effect.time);
   function update(dt, state) {
     const now = Date.now();
     if (now >= next) void poll();
     effect.time = now;
     effect.amount = shake(data.quakes, now);
-    ripple.value = motion.matches ? 0 : effect.amount;
+    if (motion.matches || !effect.amount) ripple.value.set(0,0,0,0);
+    else ripple.value.set(effect.dx,effect.dz,effect.elapsed,effect.amount);
     if (now >= checkArrivals) {
       clock(data.rail, now, show, enter);
       checkArrivals = now + 250;

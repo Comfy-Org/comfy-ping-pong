@@ -11,6 +11,10 @@ export function summitConditions(f, elevation, gridHeight, previous, now) {
   const layer = low * clamp(((f.skyCover ?? 0) - 40) / 40);
   const fog = clamp(Math.max(obscured, layer, /fog|mist/.test(f.weather) ? .8 : 0) +
     (saturated && f.humidity >= 90 ? .12 : 0));
+  // Ceiling is above the forecast cell. A low layer can intersect the
+  // crest without filling the valleys. Dense visibility fog can reach lower.
+  const base = layer > 0 ? clamp((gridHeight+f.ceiling)/elevation,.4,1) : 1;
+  const floor = Math.min(base, 1-.59*obscured, /fog|mist/.test(f.weather) ? .64 : 1);
   const snowing = f.snowfall > 0 || /snow|sleet/.test(f.weather);
   const wet = snowing || /rain|drizzle|showers|precipitation/.test(f.weather) || (!f.weather && f.precipitation >= 70);
   const snowy = (snowing && f.snowLevel != null && f.snowLevel <= elevation) ||
@@ -19,6 +23,10 @@ export function summitConditions(f, elevation, gridHeight, previous, now) {
   // Integrate elapsed time, not watcher ticks. A warm summit takes hours
   // to lose the cap. Keep the snow line on the upper slopes.
   const snow = snowy ? 1 : clamp((previous?.snow ?? 0) - hours * Math.max(0, temperature ?? 0) / 30);
-  const line = snowy ? clamp((f.snowLevel ?? elevation - 170) / elevation, .59, .94) : previous?.line ?? .86;
-  return { fog, snow, line, at: now };
+  // During a thaw the lowest snow recedes first. Use the change in
+  // coverage so additional watcher heartbeats cannot accelerate melting.
+  const lost = Math.max(0,(previous?.snow ?? 0)-snow);
+  const line = snowy ? clamp((f.snowLevel ?? elevation-170)/elevation,.59,.94)
+    : clamp((previous?.line ?? .86)+.24*lost,.59,.94);
+  return { fog, floor, snow, line, wind:f.wind ?? null, direction:f.direction ?? null, at:now };
 }

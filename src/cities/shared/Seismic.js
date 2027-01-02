@@ -7,6 +7,14 @@ export function surfaceDistance({ lat, lon }, latitude, longitude) {
   return 12742 * Math.asin(Math.sqrt(clamp(h)));
 }
 
+// Keep only the direction and range needed to orient the visual effect.
+function bearingFrom({lat,lon}, latitude, longitude) {
+  const d = (longitude-lon)*rad, a = lat*rad, b = latitude*rad;
+  const east = Math.sin(d)*Math.cos(b);
+  const north = Math.cos(a)*Math.sin(b) - Math.sin(a)*Math.cos(b)*Math.cos(d);
+  return (Math.atan2(east,north)/rad+360)%360;
+}
+
 // Visual approximation of local MMI. USGS mmi is a regional maximum,
 // not what a viewer at this location would feel.
 export function shaking(magnitude, distance, depth) {
@@ -35,14 +43,14 @@ export function nearbyQuakes(json, origin, now, previous, initial = false) {
     const id = String(f.id);
     if (!seen.has(id)) seen.set(id, !initial && fresh(time, now, 15) ? now : null);
     events.push({ id, time, updated: Number.isFinite(updated) ? updated : time,
-      magnitude: mag, distance, depth, ...shaking(mag, distance, depth), detectedAt: seen.get(id) });
+      magnitude: mag, distance, depth, bearing: bearingFrom(origin,lat,lon), ...shaking(mag, distance, depth), detectedAt: seen.get(id) });
   }
   return { sourceAt, events, seen: [...seen].slice(-512) };
 }
 
 // Use the strongest envelope, never a sum. The short attack and smooth
 // decay start and end at zero, even with several simultaneous events.
-export function tremors(start) {
+export function tremors(start, effect = {}, toward) {
   const seen = new Set();
   let active = [], first = true;
   return (snapshot, now) => {
@@ -55,16 +63,28 @@ export function tremors(start) {
       seen.add(q.id);
       if (first || !q.shake || !(q.detectedAt >= start) || !fresh(q.detectedAt, now, 2) ||
           !fresh(q.time, now, 15) || ![q.distance,q.magnitude].every(Number.isFinite)) continue;
-      const effect = shaking(q.magnitude, q.distance, q.depth);
-      if (effect.shake) active.push({ ...effect, at: now });
+      const local = shaking(q.magnitude, q.distance, q.depth);
+      if (local.shake) {
+        // Wavefronts advance away from the epicentre, in the city frame.
+        const axis = toward && Number.isFinite(q.bearing) ? toward(q.bearing+180) : [1,0,0];
+        active.push({ ...local, at: now, dx: axis[0], dz: axis[2] });
+      }
     }
     first = false;
     while (seen.size > 512) seen.delete(seen.values().next().value);
+    if (!active.length) return 0;
     let amount = 0;
     active = active.filter(q => {
       const t = (now - q.at) / (1000 * q.duration);
       if (t < 0 || t >= 1) return false;
-      amount = Math.max(amount, q.strength * Math.sin(Math.PI * t) ** 2);
+      const pulse = q.strength * Math.sin(Math.PI * t) ** 2;
+      if (pulse > amount) {
+        amount = pulse;
+        effect.elapsed = (now-q.at)*.001;
+        effect.progress = t;
+        effect.dx = q.dx;
+        effect.dz = q.dz;
+      }
       return true;
     });
     return amount;
@@ -79,12 +99,19 @@ export function shakeView(scene, camera, effect, motion) {
   let moved = false;
   function begin(renderer, root, view, target) {
     if (view === camera && effect.amount && !motion.matches) {
-      const a = Math.min(.115, effect.amount), t = effect.time * .001;
+      const a = Math.min(.115, effect.amount), t = effect.elapsed ?? effect.time*.001;
+      const dx = effect.dx ?? 1, dz = effect.dz ?? 0;
+      // A briefer longitudinal vibration gives way to a slower transverse
+      // roll. The three orthogonal amplitude bounds fit inside the cap.
+      const roll = clamp((effect.progress ?? .5)*2);
+      const along = (.6-.3*roll)*Math.sin(33*t);
+      const across = .62*roll*(.7*Math.sin(18*t)+.3*Math.sin(27*t));
       pos.copy(camera.position);
       rot.copy(camera.quaternion);
-      camera.position.x += a * .8 * Math.sin(t * 29);
-      camera.position.y += a * .55 * Math.sin(t * 43);
-      camera.rotateZ(.035 * a * Math.sin(t * 23));
+      camera.position.x += a*(dx*along-dz*across);
+      camera.position.z += a*(dz*along+dx*across);
+      camera.position.y += a*.46*Math.sin(41*t);
+      camera.rotateZ(.048*a*across);
       camera.updateMatrixWorld();
       moved = true;
     }

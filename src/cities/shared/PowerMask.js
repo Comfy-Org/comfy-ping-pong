@@ -88,6 +88,7 @@ export function powerMask(boundary) {
         uniform float outageFade;
         float powerAt(vec2 xz) {
           vec2 p = (xz-district.xy)/district.zw;
+          if (any(lessThan(p,vec2(0.))) || any(greaterThan(p,vec2(1.)))) return 1.;
           return 1. - mix(texture2D(outageStart,p).r,texture2D(outageEnd,p).r,outageFade);
         }\n` + shader.fragmentShader;
       if (!lamp) return;
@@ -101,6 +102,12 @@ export function powerMask(boundary) {
         #else
           lampSite = ${centered ? 'lampCenter' : '(modelMatrix * vec4(position,1.)).xz'};
         #endif`);
+      if (mat.isMeshStandardMaterial) {
+        shader.fragmentShader = varying + shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+          #include <emissivemap_fragment>
+          totalEmissiveRadiance *= powerAt(lampSite);`);
+        return;
+      }
       shader.fragmentShader = varying + shader.fragmentShader.replace('#include <opaque_fragment>', `
         diffuseColor.a *= powerAt(lampSite);
         #include <opaque_fragment>`);

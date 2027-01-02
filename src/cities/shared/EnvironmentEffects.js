@@ -5,12 +5,12 @@ import { quality } from '../../render/Quality.js';
 
 // One dynamic copy per original material and effect, including all LODs.
 // Keep the palette and the reflection probes read-only.
-export function finish(base, key, uniforms, vertex, fragment, varyings = '') {
+export function finish(base, key, uniforms, vertex, fragment, varyings = '', attributes = '') {
   const mat = base.clone();
   mat.customProgramCacheKey = () => key;
   mat.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = varyings + 'uniform vec2 breeze; uniform float drift;\n' + shader.vertexShader;
+    shader.vertexShader = attributes + varyings + 'uniform vec2 breeze; uniform float drift;\n' + shader.vertexShader;
     shader.fragmentShader = varyings + 'uniform float wetness, night, drift;\n' + shader.fragmentShader;
     shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', vertex);
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', fragment);
@@ -22,7 +22,7 @@ export function finish(base, key, uniforms, vertex, fragment, varyings = '') {
 // Fade them out before they alias in distant views. No vertex waves:
 // the exact height at the edge of each pier still follows the gauge.
 export function riverFinish(base, uniforms) {
-  return finish(base, 'tidal-water', uniforms, `
+  const mat = finish(base, 'tidal-water', uniforms, `
     vRiver = position.xz;
     #include <project_vertex>`, `
     float distanceToEye = length(vViewPosition);
@@ -31,11 +31,39 @@ export function riverFinish(base, uniforms) {
     p.y += .17 * sin(p.x * 1.8 + p.y * .7 - drift * .45) + .08 * sin(p.x * 4. + drift * .7);
     float ripple = sin(p.y * 9. + p.x * 2. + drift + sin(p.x * 3. - drift))
                  + sin(p.y * 14. - p.x * 1.6 - drift * 1.4 + sin(p.y * 3. + p.x));
+    #ifdef RIVER_CURRENT
+    if (nearWater > 0. && channelDrift.y > .001) {
+      float along = 0., side = 0., nearest = 1e9, start = 0.;
+      for (int i=1; i<COURSE_SIZE; i++) {
+        vec2 delta = course[i]-course[i-1];
+        float span = length(delta);
+        vec2 axis = delta/span, pos = vRiver-course[i-1];
+        float station = clamp(dot(pos,axis),0.,span);
+        float d = length(pos-axis*station);
+        if (d < nearest) {
+          nearest = d;
+          along = start+station;
+          side = dot(pos,vec2(-axis.y,axis.x));
+        }
+        start += span;
+      }
+      float local = sin(5.7*(along-channelDrift.x) + sin(side*2.3) + side*.8);
+      float openWater = sin(dot(vRiver-currentShift,vec2(4.2,3.4)));
+      ripple += .85*channelDrift.y * (1.-smoothstep(25.,60.,nearest)) *
+        mix(local,openWater,smoothstep(12.,38.,nearest));
+    }
+    #endif
     float sky = 1. - smoothstep(.0, .65, abs(dot(normalize(vViewPosition), normal)));
     outgoingLight *= .54 + .31 * sky + .045 * ripple * nearWater;
     outgoingLight += mix(vec3(.18,.24,.29), vec3(.02,.03,.05), night)
       * (sky * .45 + smoothstep(1.4, 2., ripple) * nearWater * .32);
-    #include <opaque_fragment>`, 'varying vec2 vRiver;\n');
+    #include <opaque_fragment>`, `varying vec2 vRiver;
+    #ifdef RIVER_CURRENT
+      uniform vec2 currentShift, channelDrift, course[COURSE_SIZE];
+    #endif
+    `);
+  if (uniforms.course) Object.assign(mat.defines,{ RIVER_CURRENT:1, COURSE_SIZE:uniforms.course.value.length });
+  return mat;
 }
 
 function foliage(base, uniforms) {
@@ -55,7 +83,7 @@ function foliage(base, uniforms) {
 function pavement(base, uniforms) {
   if (uniforms.silhouette) {
     return finish(base, 'wet-silhouette', uniforms, filmVertex, filmFragment,
-      'varying vec3 vStreet; uniform sampler2D silhouette, filmGrain; uniform vec2 rainDrift; uniform vec3 reflectedSky; uniform float shower, tremor;\n');
+      'varying vec3 vStreet; uniform sampler2D silhouette, filmGrain; uniform vec2 rainDrift; uniform vec3 reflectedSky; uniform float shower; uniform vec4 tremor;\n');
   }
   return finish(base, 'street-wet', uniforms, '#include <project_vertex>', `
     float grazing = pow(max(0., 1.0 - abs(dot(normalize(vViewPosition), normal))), 3.0);
@@ -63,14 +91,15 @@ function pavement(base, uniforms) {
     #include <opaque_fragment>`);
 }
 
-function glazing(base, uniforms) {
+function glazing(base, uniforms, sites) {
   // Unlit panorama glass needs a vertical falloff to retain its
   // reflected highlights under the street lighting.
   const panorama = base.isMeshBasicMaterial;
   if (panorama && uniforms.silhouette) {
     // Keep the reflected skyline in the dark glass. Vary the warm wash
     // gradually along a frontage so it never cuts a pane into lit halves.
-    return finish(base, 'reflected-night', uniforms, `
+    return finish(base, sites ? 'pane-night' : 'reflected-night', uniforms, `
+      ${sites ? 'vSite = (modelMatrix * vec4(paneSite.x,0.,paneSite.y,1.)).xz;' : ''}
       vPane = (modelMatrix * vec4(transformed, 1.)).xyz;
       #include <project_vertex>`, `
       float along = dot(vPane.xz, vec2(.93, .87));
@@ -81,20 +110,24 @@ function glazing(base, uniforms) {
       float lamp = mix((.17 + .57 * floorLight) * (.19 + .81 * wash),
                        smoothstep(.52, .92, wash) * .63, upper);
       #ifdef LOCAL_POWER
-      lamp *= powerAt(vPane.xz);
+      lamp *= powerAt(${sites ? 'vSite' : 'vPane.xz'});
       #endif
       vec3 warmth = mix(vec3(.90,.40,.106), vec3(.95,.68,.36), bay);
       vec3 glass = vec3(.009,.021,.046) + outgoingLight * (.41 + .31 * wetness);
       outgoingLight = mix(outgoingLight, glass + lamp * warmth, night);
-      #include <opaque_fragment>`, 'varying vec3 vPane;\n');
+      #include <opaque_fragment>`, 'varying vec3 vPane;\n' + (sites ?
+        'varying vec2 vSite;\n' : ''), sites ? 'attribute vec2 paneSite;\n' : '');
   }
   return finish(base, panorama ? 'panorama-night' : 'street-night', uniforms, `
-    vPane = position;
+    vPane = (modelMatrix * vec4(position,1.)).xyz;
     #include <project_vertex>`, `
     // Stagger the lights between neighbouring storeys and bays.
     vec3 cell = floor(vPane / vec3(4.8, 3.55, 4.8));
     float seed = fract(dot(fract(cell * vec3(.193,.367,.293)), vec3(3.47,5.7,8.3)));
     float lit = vPane.y < 4.4 ? ${panorama ? '(.14 + .43 * smoothstep(.05, 3.4, vPane.y))' : '.46'} : smoothstep(.53, .75, seed);
+    #ifdef LOCAL_POWER
+    lit *= powerAt(vPane.xz);
+    #endif
     outgoingLight = mix(outgoingLight, outgoingLight * .32 +
       mix(vec3(.016,.04,.076), vec3(.86,.46,.16), lit), night);
     #include <opaque_fragment>`, 'varying vec3 vPane;\n');
@@ -188,7 +221,7 @@ function showers(street, inside, grade, rainLines) {
 }
 
 export function environmentEffects(street, {
-  inside, grade = 0, lamps, lampPool, rainLines, watchChunks = true, reflections, tremor, power, sites = [], poolInside, river, crowns, glazing: isGlass, pavement: isWet,
+  inside, grade = 0, lamps, lampPool, rainLines, watchChunks = true, reflections, tremor, power, spill, sites = [], poolInside, river, crowns, glazing: isGlass, pavement: isWet,
 }) {
   const uniforms = { night: { value: 0 }, wetness: { value: 0 }, drift: { value: 0 }, breeze: { value: new THREE.Vector2() } };
   // The projection is built only on a wet day. Update the same small
@@ -200,11 +233,13 @@ export function environmentEffects(street, {
     uniforms.silhouette = { value: null };
     uniforms.reflectedSky = { value: new THREE.Color() };
     uniforms.shower = { value: 0 };
-    uniforms.tremor = tremor ?? { value: 0 };
+    // Hosts may still provide just a scalar shake amplitude.
+    uniforms.tremor = tremor?.value?.isVector4 ? tremor : { value: new THREE.Vector4(1,0,0,0) };
   }
   const gust = new THREE.Vector2();
   const opal = lamps?.clone();
-  const variants = new Map(), paving = new Map();
+  if (opal) power?.connect(opal, true);
+  const variants = new Map(), paving = new Map(), panes = new Map();
   const pose = new THREE.Matrix4();
   function apply(mesh) {
     const base = mesh.material;
@@ -220,12 +255,18 @@ export function environmentEffects(street, {
     }
     const make = crowns.has(base) ? foliage : isGlass(mesh) ? glazing : isWet(mesh) ? pavement : null;
     if (!make) return;
-    if (!variants.has(base)) {
-      const material = make(base, uniforms);
-      if (make === pavement || make === glazing) power?.connect(material);
-      variants.set(base,material);
+    const windows = make === glazing && spill && mesh.userData.windowSites;
+    if (windows) {
+      spill.attach(mesh,windows);
+      delete mesh.userData.windowSites;
     }
-    mesh.material = variants.get(base);
+    const cache = windows ? panes : variants;
+    if (!cache.has(base)) {
+      const material = make(base, uniforms, !!windows);
+      if (make === pavement || make === glazing) power?.connect(material);
+      cache.set(base,material);
+    }
+    mesh.material = cache.get(base);
     if (make === pavement) paving.set(base, mesh.material);
   }
   street.group.traverse(apply);
@@ -240,6 +281,9 @@ export function environmentEffects(street, {
     uniforms.night.value = night;
     uniforms.wetness.value = wetness;
     uniforms.drift.value += dt;
+    if (reflections && tremor && tremor !== uniforms.tremor) {
+      uniforms.tremor.value.set(1,0,uniforms.drift.value,tremor.value);
+    }
     gust.copy(wind);
     if (state.gust > 0 && wind.lengthSq() > 0) {
       // Irregular short pulses towards the reported gust speed.
@@ -262,6 +306,7 @@ export function environmentEffects(street, {
     }
     if (opal) opal.emissiveIntensity = 0.17 + 2.1 * night;
     light(night);
+    spill?.update(night,wetness);
     rain(dt, state.rain, gust);
     level?.(state.offset);
   };

@@ -44,8 +44,8 @@ export function createDaylight(haze, direction, size = quality.name === 'high' ?
 }
 
 export function createLiveDaylight(haze, { toward, sunPosition, moonAt, size, lunarDisc = false, layeredSky = false, fogRange = [230, 1650] }) {
-  if (lunarDisc && (!moonAt || layeredSky)) throw Error('The lunar disc requires a moon sampler and a single sky layer');
-  const rig = createDaylight(haze, [0, 1, 0], size, true, lunarDisc);
+  if (lunarDisc && !moonAt) throw Error('The lunar disc requires a moon sampler');
+  const rig = createDaylight(haze, [0, 1, 0], size, true, lunarDisc && !layeredSky);
   const moonDir = new THREE.Vector3();
   let lunarGain, discGain;
   const { hemi, sun, sky } = rig;
@@ -57,6 +57,13 @@ export function createLiveDaylight(haze, { toward, sunPosition, moonAt, size, lu
   const moon = new THREE.Color('#a3caff'), warm = new THREE.Color('#ffae67');
   const twilight = new THREE.Color('#e99976'), mist = new THREE.Color('#263957');
   if (layeredSky) {
+    if (lunarDisc) {
+      sky.material.defines.PHASE_DISC = 1;
+      u.uLimb = { value: new THREE.Vector3() };
+      u.uRadius = { value: 0 };
+      u.uMoonlight = { value: 0 };
+      u.uVisible = u.uDisc;
+    }
     sky.material.defines.LAYERED_SKY = 1;
     u.uGrain = { value: weatherNoise() };
     u.uTravel = { value: new THREE.Vector2() };
@@ -72,7 +79,7 @@ export function createLiveDaylight(haze, { toward, sunPosition, moonAt, size, lu
       last = now;
       solar = sunPosition(now);
       if (lunarDisc) {
-        const lunar = moonAt(now);
+        lunar = moonAt(now);
         const sunlight = u.uSun.value.set(...toward(solar.bearing, solar.elevation));
         const disc = u.uMoon.value.set(...toward(lunar.azimuth, lunar.altitude));
         u.uRadius.value = lunar.radius;
@@ -158,6 +165,7 @@ export function createLiveDaylight(haze, { toward, sunPosition, moonAt, size, lu
       sunshine = clamp(sun.intensity / 3.08) * Math.max(0, u.uSun.value.y);
       hemi.intensity += .18 * shade * day * direct;
       hemi.intensity *= 1 - .14 * weather.rain;
+      if (lunarDisc) hemi.intensity = Math.max(.48, hemi.intensity);
       sun.color.lerp(warm, day * dusk * .56);
     } else if (lunar) horizon.lerp(warm, dusk * .23 * direct);
     u.uHaze.value.copy(horizon).convertLinearToSRGB();
@@ -176,6 +184,27 @@ export function createLiveDaylight(haze, { toward, sunPosition, moonAt, size, lu
   return { ...rig, update, get sunshine() { return sunshine; } };
 }
 
+const discShader = `
+      // Shade the visible hemisphere in sky space. Only pixels near
+      // the disc need the terminator and the mottled lunar surface.
+      vec3 moonDisc(vec3 sky, vec3 d, float exposure) {
+        vec3 p = (d - uMoon) / uRadius;
+        float r = length(p);
+        float aa = max(0.002, 0.55 * fwidth(r));
+        float halo = (0.16 / (1.0 + 0.16*r*r) + 0.06 / (1.0 + 0.002*r*r));
+        sky += vec3(0.65, 0.80, 1.0) * halo * uLit * exposure;
+        if (r > 1.0 + aa) return sky;
+        float z = sqrt(max(0.5*aa, 1.0 - r*r));
+        float incidence = dot(p, uLimb) + z * (2.0*uLit - 1.0);
+        float light = smoothstep(-aa, aa, incidence);
+        float rim = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, r);
+        vec2 surface = vec2(p.x - p.z, p.y + 0.5*p.z);
+        float maria = 0.14*noise2d(surface*3.6) + 0.07*noise2d(surface*12.0);
+        vec3 rock = vec3(1.0, 0.98, 0.91) * (0.94 + 0.16*z - maria);
+        return mix(sky, rock, exposure * rim * light);
+      }
+`;
+
 function skyDome(sunDir, haze, live) {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
@@ -191,6 +220,10 @@ function skyDome(sunDir, haze, live) {
       #ifdef LAYERED_SKY
         uniform sampler2D uGrain;
         #ifdef LOCAL_SKY
+          #ifdef LOCAL_OPTICS
+            uniform vec2 uSlant;
+            uniform float uBeam;
+          #endif
           uniform vec3 uStation;
           uniform float uLight, uSmoke, uAir;
         #endif
@@ -210,6 +243,11 @@ function skyDome(sunDir, haze, live) {
         return mix(mix(hash(q), hash(q + vec2(1,0)), f.x),
                    mix(hash(q + vec2(0,1)), hash(q + vec2(1,1)), f.x), f.y);
       }
+      #ifdef PHASE_DISC
+      uniform vec3 uLimb;
+      uniform float uRadius, uMoonlight;
+      ${discShader}
+      #endif
       void main() {
         vec3 d = normalize(vDir);
         float h = max(d.y, 0.0);
@@ -266,6 +304,13 @@ function skyDome(sunDir, haze, live) {
           body += vec3(.21,.118,.055) * uDeck * (1. - uDay) * band;
           body *= (1.09 - .21*top) * (1. - uRain * .18);
           #ifdef LOCAL_SKY
+          #ifdef LOCAL_OPTICS
+          // Scud under the broad radar return. It stays inside the echo
+          // and follows the same grain as the upper billows.
+          float scud = echo * smoothstep(.27,.73,f+.19*veil) * rise;
+          bank = max(bank,scud);
+          body = mix(body,shade,scud*.52);
+          #endif
           body *= 1. - .49 * column.r;
           body = mix(body,lining,.45*max(0.,crown-column.r)*(.55+veil));
           #endif
@@ -276,8 +321,18 @@ function skyDome(sunDir, haze, live) {
           // Distant rain beneath the observed deck. Stretch the existing
           // cloud grain along the fall line, keeping clear bearings clear.
           if (column.g > .002) {
+            #ifdef LOCAL_OPTICS
+            // Trace falling streaks back toward the deck. The radar
+            // envelope stays fixed while wind shears the texture inside it.
+            vec2 axis = normalize(d.xz + uSlant*h);
+            vec2 fall = axis - uTravel*.045;
+            float streak = texture2D(uGrain,fall*3.7+h*.44).r;
+            float sheets = texture2D(uGrain,fall*1.28+vec2(.13,.57)*h).r;
+            float veilRain = column.g * clamp(.16+.64*streak+.57*sheets,.0,1.) * smoothstep(.008,.035,h);
+            #else
             float streak = texture2D(uGrain,normalize(d.xz) * 4.5 + h*.36 - uTravel*.23).r;
             float veilRain = column.g * (.4 + .72*streak) * smoothstep(.008,.035,h);
+            #endif
             c = mix(c, mix(shade*.64,uHaze,.2 + .29*band),veilRain);
             eclipse = mix(eclipse,1.,veilRain);
           }
@@ -304,11 +359,27 @@ function skyDome(sunDir, haze, live) {
         #ifdef LOCAL_SKY
         // Low smoke follows the valley, thinning above the ridgelines.
         float layer = 1. - smoothstep(.025,.36,h);
+        #ifdef LOCAL_OPTICS
+        // Broad wind-driven strata on low sightlines. Reuse the weather
+        // grain without creating a second cloud layer or a new sky draw.
+        if (uAir > .001 && h < .36) {
+          vec2 az = normalize(d.xz);
+          float strata = texture2D(uGrain,az*.33+vec2(.17,1.43)*h-uTravel*.016).r;
+          float depth = (strata-.5)*.15*smoothstep(.0,.08,h);
+          layer = 1. - smoothstep(.025,.36,h+depth);
+        }
+        clear *= uBeam;
+        #endif
         c = mix(c,uHaze,uAir * layer * .32);
         vec3 amberMist = mix(vec3(.72,.49,.35),vec3(1.,.73,.43),sunward);
         c = mix(c,amberMist,uSmoke*uDay*(.32+.24*sunward)*layer);
         if (uLight > .001) {
           float dist = length(d-uStation);
+          #ifdef LOCAL_OPTICS
+          // Keep the steady light legible at phone resolution and wide FOV.
+          float pixel = min(.0035,length(fwidth(d))*.65);
+          dist *= .0034/max(.0034,pixel*1.65);
+          #endif
           c += vec3(.92,.965,1.) * uLight * (1.-eclipse) *
             (1. - smoothstep(.0013,.0034,dist) + .35*exp(-dist*dist*40000.));
         }
@@ -321,6 +392,10 @@ function skyDome(sunDir, haze, live) {
         #else
         c += clear * vec3(1.0, 0.86, 0.62) * (pow(s, 900.0) * 2.4 + pow(s, 14.0) * 0.26);
         #endif
+        #ifdef PHASE_DISC
+        c += uMoonlight * vec3(.042,.067,.1) * h;
+        if (uDisc > .0) c = moonDisc(c,d,uDisc*(1.-eclipse));
+        #else
         // Project a sphere into the sky. Its visible normal points toward
         // the eye at centre. Tilt the terminator toward the projected sun.
         if (uDisc > .001) {
@@ -348,6 +423,7 @@ function skyDome(sunDir, haze, live) {
             c = mix(c, mix(c * .78, bright, lit), transmission * (1. - smoothstep(.88, 1.1, r2)));
           }
         }
+        #endif
         #else
         c += vec3(1.0, 0.86, 0.62) * (pow(s, 900.0) * 2.4 + pow(s, 14.0) * 0.26);
         #endif
@@ -392,24 +468,7 @@ function lunarDome(haze) {
         return mix(mix(hash(q), hash(q + vec2(1,0)), f.x),
                    mix(hash(q + vec2(0,1)), hash(q + vec2(1,1)), f.x), f.y);
       }
-      // Shade the visible hemisphere in sky space. Only pixels near
-      // the disc need the terminator and the mottled lunar surface.
-      vec3 moonDisc(vec3 sky, vec3 d) {
-        vec3 p = (d - uMoon) / uRadius;
-        float r = length(p);
-        float aa = max(0.002, 0.55 * fwidth(r));
-        float halo = (0.16 / (1.0 + 0.16*r*r) + 0.06 / (1.0 + 0.002*r*r));
-        sky += vec3(0.65, 0.80, 1.0) * halo * uLit * uVisible;
-        if (r > 1.0 + aa) return sky;
-        float z = sqrt(max(0.5*aa, 1.0 - r*r));
-        float incidence = dot(p, uLimb) + z * (2.0*uLit - 1.0);
-        float light = smoothstep(-aa, aa, incidence);
-        float rim = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, r);
-        vec2 surface = vec2(p.x - p.z, p.y + 0.5*p.z);
-        float maria = 0.14*noise2d(surface*3.6) + 0.07*noise2d(surface*12.0);
-        vec3 rock = vec3(1.0, 0.98, 0.91) * (0.94 + 0.16*z - maria);
-        return mix(sky, rock, uVisible * rim * light);
-      }
+${discShader}
       void main() {
         vec3 d = normalize(vDir);
         float h = max(d.y, 0.0);
@@ -420,7 +479,7 @@ function lunarDome(haze) {
         vec3 high = mix(vec3(0.028, 0.052, 0.13), vec3(0.13, 0.41, 0.76), uDay);
         high += uMoonlight * vec3(0.042, 0.067, 0.10);
         vec3 c = mix(low, mix(high, uHaze * 0.77, uCloud), pow(h, 0.46));
-        if (uVisible > 0.0) c = moonDisc(c, d);
+        if (uVisible > 0.0) c = moonDisc(c, d, uVisible);
         if (h > 0.015) {
           vec2 p = d.xz * vec2(1.7, 3.1) / (h + 0.04);
           float field = 0.51 * noise2d(p) + 0.26 * noise2d(2.1*p) + 0.13 * noise2d(4.4*p)

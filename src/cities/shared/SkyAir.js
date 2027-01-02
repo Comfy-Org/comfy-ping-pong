@@ -6,7 +6,7 @@ import { radarWeather } from './Radar.js';
 import { radarSky, radarProjection, veilBackdrop } from './RadarSky.js';
 import { powerMask } from './PowerMask.js';
 
-export function localSky(street, { location, sunPosition, toward, boundary, backdrop }) {
+export function localSky(street, { location, sunPosition, toward, boundary, backdrop, smokeTint = true }) {
   const track = passTrack(observer(location,sunPosition),toward);
   const power = powerMask(boundary), radar = radarSky(toward);
   const { material } = street._skyMesh;
@@ -18,7 +18,7 @@ export function localSky(street, { location, sunPosition, toward, boundary, back
   Object.assign(u,atmosphere,{ uStation:{value:new Vector3()}, uLight:{value:0} });
   material.needsUpdate=true;
   let air = airEffects(), orbit;
-  const direction = [0,0,0], smoke = new Color('#ce8754'), mist = new Color('#cac3ae');
+  const direction = [0,0,0], smoke = new Color('#ce8754'), mist = new Color(smokeTint ? '#cac3ae' : '#b8bec3');
   function sample(weather,now,data) {
     const base = skyWeather(weather,now);
     const wind = !weather?.stale && Number.isFinite(weather?.wind) && Number.isFinite(weather.bearing) &&
@@ -44,7 +44,7 @@ export function localSky(street, { location, sunPosition, toward, boundary, back
     power.frame(dt);
     const fog = street.game.scene.fog;
     u.uAir.value = approach(u.uAir.value,air.haze,dt,14);
-    u.uSmoke.value = approach(u.uSmoke.value,air.smoke,dt,14);
+    u.uSmoke.value = approach(u.uSmoke.value,smokeTint ? air.smoke : 0,dt,14);
     const day = 1-state.night, warm = u.uSmoke.value, haze = u.uAir.value;
     fog.near *= 1-.78*haze;
     fog.far *= 1-.69*haze;

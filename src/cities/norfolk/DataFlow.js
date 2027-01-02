@@ -22,6 +22,11 @@ export const norfolkFlow = {
     } },
     roads: { label: 'roads', freshMs: 10 * 60000 },
     permits: { label: 'permits', freshMs: 6 * 3600000 },
+    radar: { label: 'radar', freshMs: 12 * 60000 },
+    currents: { label: 'currents', freshMs: 18 * 60000 },
+    orbit: { label: 'orbit', freshMs: 150 * 60000 },
+    quality: { label: 'air quality', freshMs: 70 * 60000 },
+    power: { label: 'power', freshMs: 35 * 60000 },
     schedules: { label: 'schedules', freshMs: 26 * 3600000, live: false },
   },
 };

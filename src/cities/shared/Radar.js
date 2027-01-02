@@ -170,11 +170,11 @@ export function projectEcho(pixels, grid, offset, blend) {
 }
 
 // Match the sky texture at the light source without a GPU readback.
-export function beamEcho(pixels, bearing, km, blend) {
+export function beamEcho(pixels, bearing, km, blend, channel = 0) {
   const u=(bearing/(2*Math.PI)+1)*bearings, v=clamp(km*2,0,size-1);
   const x=Math.floor(u), y=Math.floor(v), a=u-x, b=v-y;
   function sample(i,j) {
-    const k=4*(Math.min(size-1,j)*bearings+i%bearings);
+    const k=4*(Math.min(size-1,j)*bearings+i%bearings)+channel;
     return (pixels[k]*(1-blend)+pixels[k+2]*blend)/255;
   }
   return (sample(x,y)*(1-a)+sample(x+1,y)*a)*(1-b)

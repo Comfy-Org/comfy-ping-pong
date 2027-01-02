@@ -1,3 +1,4 @@
+import { clusteredOutages, currentFeeds, currentSnapshot } from './skySources.mjs';
 import { localFeeds } from './localFeeds.mjs';
 import { minute, fresh } from '../../src/cities/shared/EnvironmentData.js';
 import { airFile, airObservation, outageRecords, outageShapes } from '../../src/cities/shared/SkyAirData.js';
@@ -50,7 +51,7 @@ async function outagePages(get, config, layer) {
   throw Error('Incomplete outage layer');
 }
 
-export function skyAirWatcher({ location, monitor, outages, prefix, ...options }) {
+export function skyAirWatcher({ location, monitor, outages, currents, prefix, ...options }) {
   const endpoints = {}, outputs = {};
   const id = name => prefix + name;
   function add(name, output, minutes, limit, feed) {
@@ -98,6 +99,23 @@ export function skyAirWatcher({ location, monitor, outages, prefix, ...options }
     }
     return { memory, snapshot:{ ...meta, grid:memory.grid, motion:memory.motion, timeBasis:valid[0].data.timeBasis } };
   };
+
+  if (currents) {
+    currentFeeds(add,currents);
+    outputs[id('currents')] = (state,prior,now) => currentSnapshot(state[id('current')],
+      state[id('waterTemp')],state[id('airTemp')],now,state[id('backupCurrent')]);
+  }
+  if (outages.base) {
+    add('localPower','outages',15,2000000,clusteredOutages(outages));
+    outputs[id('outages')] = (state,prior,now) => {
+      const { valid,meta } = info('outages',[state[id('localPower')]],now,45);
+      const data = valid[0]?.data;
+      if (data?.unknown) meta.status = 'partial';
+      return { snapshot:{ ...meta,source:outages.source,attribution:outages.attribution,
+        areas:data?.areas ?? [],points:data?.points ?? [], pointsAt:meta.sourceAt, areasAt:meta.sourceAt } };
+    };
+    return localFeeds({ ...options,endpoints,outputs });
+  }
 
   for (const layer of [0,1]) add('layer'+layer,'outages',15,2000000,{
     load:get => outagePages(get,outages,layer),

@@ -1,4 +1,5 @@
 import { readFile, stat } from 'node:fs/promises';
+import { received } from '../../src/cities/shared/DataFlow.js';
 import { join } from 'node:path';
 
 async function cached(path) {
@@ -8,7 +9,7 @@ async function cached(path) {
 // One durable reservation per endpoint, one serial writer per output.
 // A slow upstream never occupies an output queue. Rebuilds and clock
 // transitions use only the cache. Never log an upstream exception or URL.
-export function localFeeds({ cache, dist, publish, agent, endpoints, outputs, clock = Date.now, request = fetch }) {
+export function localFeeds({ cache, dist, publish, agent, flow, meter, endpoints, outputs, clock = Date.now, request = fetch }) {
   const state = {}, saved = {}, writes = {}, keys = {}, busy = new Set(), started = new Set();
   const path = name => join(cache, 'local-' + name + '.json');
   const ready = Promise.all([
@@ -32,16 +33,24 @@ export function localFeeds({ cache, dist, publish, agent, endpoints, outputs, cl
   }
   async function refresh(id, feed) {
     const row = state[id], now = clock();
-    if (busy.has(id) || now < row.next) return;
+    if (busy.has(id) || now < row.next || (feed.enabled && !feed.enabled(state,id))) return;
     busy.add(id);
     try {
+      row.attemptedAt = now;
       row.next = now + feed.interval;
       await publish(path(id), row);
       // Keep only a bounded diagnostic in the private cache. In particular,
       // upstream errors can contain credentials, full URLs or payloads.
-      let failure = 'network';
+      let failure = 'network', sample;
+      const group = meter?.[feed.output];
+      function report(ok, records = 0) {
+        if (sample) received(flow,group,{ ...sample,ok,records });
+        sample = null;
+      }
       try {
         const get = async (url, redirected = false) => {
+          report(true);
+          if (group && flow) sample = { attemptedAt:clock(),bytes:0 };
           const response = await request(url, { signal: AbortSignal.timeout(feed.timeout ?? 10000), redirect: feed.redirect ? 'manual' : 'error',
             headers: { 'User-Agent': feed.agent ?? agent ?? 'city-scene/1.0 (regional conditions)', Accept: feed.accept ?? 'application/json' } });
           if ([429,503].includes(response.status)) {
@@ -52,6 +61,7 @@ export function localFeeds({ cache, dist, publish, agent, endpoints, outputs, cl
           if (!response.ok) {
             failure = 'http-' + response.status;
             await response.body?.cancel();
+            report(false);
             if (!redirected && feed.redirect && [301,302,303,307,308].includes(response.status)) {
               const location = response.headers.get('location');
               const next = location && new URL(location,url);
@@ -64,6 +74,7 @@ export function localFeeds({ cache, dist, publish, agent, endpoints, outputs, cl
           let size = 0;
           for await (const chunk of response.body) {
             size += chunk.length;
+            if (sample) sample.bytes = size;
             if (size > feed.limit) {
               failure = 'size';
               throw Error('Oversized response');
@@ -72,14 +83,16 @@ export function localFeeds({ cache, dist, publish, agent, endpoints, outputs, cl
           }
           return { bytes: Buffer.concat(chunks), headers: response.headers };
         };
-        const body = feed.load ? await feed.load(get, now) : await get(await feed.url());
+        const body = feed.load ? await feed.load(get, now, row.data) : await get(await feed.url());
         failure = 'parse';
         const at = clock();
         const data = feed.parse(body, at, row.data, !started.has(id));
+        report(true,data.received ?? data.count ?? 0);
         started.add(id);
         Object.assign(row, { data, fetchedAt: at, failed: false });
         delete row.failure;
       } catch (error) {
+        report(false);
         row.failed = true;
         if (feed.limit) row.failure = feed.diagnose?.(error) ?? failure;
       }

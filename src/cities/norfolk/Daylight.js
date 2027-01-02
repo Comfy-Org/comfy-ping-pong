@@ -5,6 +5,6 @@ import { sunPosition } from './EnvironmentData.js';
 
 export function createDaylight(haze) {
   return createLiveDaylight(haze, {
-    toward, sunPosition, lunarDisc: true, moonAt: now => moonPosition(now, 36.85, -76.29),
+    toward, sunPosition, lunarDisc: true, layeredSky: true, moonAt: now => moonPosition(now, 36.85, -76.29),
   });
 }

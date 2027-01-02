@@ -8,7 +8,10 @@ import { asphalt, avenueLeaf, avenueLeafTips, avenuePaving, concreteDeep, granby
 
 // Cover the exposed edge below grade when the tide recedes. Do not
 // move the painted inlet, the decks, the boarding floor or the pool.
-function river(street, uniforms) {
+function river(street, uniforms, shift) {
+  uniforms.currentShift = { value: shift.bearing };
+  uniforms.course = { value: shift.course };
+  uniforms.channelDrift = { value: new THREE.Vector2() };
   const mesh = street.chunks.get('map-water').group;
   mesh.material = riverFinish(mesh.material, uniforms);
   const pos = mesh.geometry.attributes.position;
@@ -37,6 +40,7 @@ function river(street, uniforms) {
   street.group.add(skirt);
   let previous = 0;
   return offset => {
+    uniforms.channelDrift.value.set(shift.distance,shift.weight);
     if (Math.abs(offset - previous) < 0.00005) return;
     for (const i of tidal) pos.setY(i, offset);
     pos.needsUpdate = true;
@@ -44,7 +48,7 @@ function river(street, uniforms) {
   };
 }
 
-export function environmentEffects(street) {
+export function environmentEffects(street, power, shift) {
   const wet = new Set([asphalt(), sidewalk(), avenuePaving(), promenadeBrick(), granbyPavers()]);
   const crowns = new Set([leaf(), avenueLeaf(), avenueLeafTips()]);
   // Index the narrow waterfront floor by row once, outside the frame loop.
@@ -58,7 +62,7 @@ export function environmentEffects(street) {
   const inside = (x, z) => (x >= CORE.minX && x <= CORE.maxX && z >= CORE.minZ && z <= CORE.maxZ) ||
     rows.get(Math.floor(z))?.some(b => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ);
   return effects(street, {
-    inside, grade: STREET, lamps: lampGlass(), lampPool, rainLines, river, crowns, watchChunks: false,
+    inside, grade: STREET, lamps: lampGlass(), lampPool, rainLines, power, river: (s,u) => river(s,u,shift), crowns, watchChunks: false,
     poolInside: site => site.x >= WALK.minX + 3.8 && site.x <= WALK.maxX - 3.8 &&
       site.z >= WALK.minZ + 3.8 && site.z <= WALK.maxZ - 3.8,
     glazing: mesh => mesh === street._towerGlass || mesh === street._shopGlass,

@@ -50,18 +50,35 @@ export function railSnapshot(feeds, previous, now, maxAge = 3) {
   const active = stale ? Object.values(feeds).filter(valid) : good;
   const latest = active.sort((a,b) => b.fetchedAt - a.fetchedAt)[0];
   const at = latest?.fetchedAt ?? previous?.fetchedAt ?? null;
-  const past = (previous?.history ?? []).filter(a => a.time > now - 7 * minute);
-  const old = previous?.arrivals ?? [];
+  // A skipped stop may still appear in the rounded estimates for one
+  // refresh. Reserve precise active trips first, then retire the old slot.
+  const precise = active.includes(feeds.rail) ? feeds.rail.data : null;
+  const removed = new Set(precise?.withdrawn);
+  const pending = previous?.arrivals ?? [];
+  const retired = [...(previous?.withdrawn ?? []), ...pending.filter(a => removed.has(a.trip)), ...(precise?.slots ?? [])];
+  const withdrawn = [...new Map(retired.map(a => [a.trip,a])).values()]
+    .filter(a => a.time >= now - 3*minute && !precise?.arrivals.some(t => t.trip === a.trip));
+  const past = (previous?.history ?? []).filter(a => a.time > now - 7 * minute && !removed.has(a.trip));
+  const old = pending.filter(a => !removed.has(a.trip));
   for (const row of old) if (row.time <= now && row.time > now - 7 * minute &&
     row.time <= previous.fetchedAt + maxAge * minute) past.push(row);
   const candidates = new Set(active.includes(feeds.etd) ? feeds.etd.data.arrivals : []);
   const rows = [];
-  if (active.includes(feeds.rail)) for (const train of feeds.rail.data.arrivals) {
+  for (const update of precise?.arrivals ?? []) {
+    // A station-level update may omit the platform. Preserve the last
+    // known one so a simultaneous train across the station stays distinct.
+    const prior = old.find(a => a.trip === update.trip);
+    const train = !update.platform && prior?.platform
+      ? { ...update, platform:prior.platform, direction:prior.direction } : update;
     const match = nearest(candidates, train);
     candidates.delete(match);
     rows.push({ ...train, platform: train.platform ?? match?.platform ?? null,
       direction: train.direction ?? match?.direction ?? null, length: match?.length ?? null,
       source: match ? 'both' : 'gtfs' });
+  }
+  for (const cancelled of withdrawn) {
+    const match = nearest(candidates,cancelled);
+    if (match && Math.abs(match.time-cancelled.time) <= minute) candidates.delete(match);
   }
   const available = new Set([...past, ...old.filter(a => a.time > now)]);
   const arrivals = [];
@@ -71,7 +88,8 @@ export function railSnapshot(feeds, previous, now, maxAge = 3) {
     if (before && past.includes(before)) continue;
     const trip = train.trip ?? before?.trip;
     const id = before?.id ?? (trip ? 't-' + trip : 'e-' + train.platform + '-' + train.time + '-' + arrivals.length);
-    const event = { ...train, id, trip, length: train.length ?? before?.length ?? null };
+    const event = { ...train, id, trip, length: train.length ?? before?.length ?? null,
+      direction: train.direction ?? before?.direction ?? null, platform: train.platform ?? before?.platform ?? null };
     if (event.time > now) arrivals.push(event);
     else if (event.time > now - 7 * minute) past.push(event);
   }
@@ -79,7 +97,7 @@ export function railSnapshot(feeds, previous, now, maxAge = 3) {
   const upcoming = arrivals.sort(order).slice(0, 48);
   return { sourceAt: latest?.data.sourceAt ?? previous?.sourceAt ?? null, fetchedAt: at,
     status: stale ? at ? 'cached' : 'offline' : 'live', stale,
-    sources, count: upcoming.length, arrivals: upcoming, history };
+    sources, count: upcoming.length, arrivals: upcoming, history, withdrawn: withdrawn.slice(-24) };
 }
 
 export function waveDelay(id) {
@@ -92,19 +110,27 @@ export function waveDelay(id) {
 // Revising the expected minute changes the trigger, not the event identity.
 export function arrivalClock(start, light, localTime) {
   const seen = new Map();
-  let queue = [], lastWave = -Infinity, lastTrain = -Infinity;
+  let queue = [], lastWave = -Infinity, lastTrain = -Infinity, waiting;
   return (data, now, show, enter) => {
     if (!Array.isArray(data?.history) || !Array.isArray(data.arrivals) || !fresh(data.fetchedAt, now, 3) || !fresh(data.sourceAt, now, 3)) {
       queue = [];
+      waiting = null;
       return;
     }
     for (const [id,t] of seen) if (now - t > 15 * minute) seen.delete(id);
-    for (const event of [...data.history, ...data.arrivals]) {
+    const events = [...data.history, ...data.arrivals];
+    if (waiting && now-lastTrain >= 12000) {
+      const next = events.find(e => e?.id === waiting);
+      if (next && now-next.time <= 24000 && now >= next.time) { show(next); lastTrain = now; }
+      waiting = null;
+    }
+    for (const event of events) {
       if (!event?.id || !Number.isFinite(event.time) || event.time > now || event.time < start) continue;
       const age = now - event.time;
       if (age < 14000 && !seen.has(event.id)) {
         seen.set(event.id, now);
-        if (now - lastTrain > 12000) { show(event); lastTrain = now; }
+        if (now - lastTrain >= 12000) { show(event); lastTrain = now; }
+        else waiting ??= event.id;
       }
       const due = event.time + waveDelay(event.id);
       if (now < due || now - due > 12000 || seen.has('wave:' + event.id)) continue;
@@ -112,12 +138,13 @@ export function arrivalClock(start, light, localTime) {
       if (now - lastWave < minute) continue;
       lastWave = now;
       const hour = localTime(now).hour;
-      const count = hour < 6 || hour >= 22 ? 2 : light ? 3 : 5;
-      queue = Array.from({ length: count }, (_, i) => now + i * 2800);
+      const short = event.length > 0 && event.length <= 5;
+      const count = hour < 6 || hour >= 22 ? 2 : light || short ? 3 : 5;
+      queue = Array.from({ length: count }, (_, i) => ({ at:now+i*2800, slot:i }));
     }
-    if (queue.length && queue[0] <= now) {
-      if (now - queue[0] < 2500) enter();
-      queue.shift();
+    if (queue.length && queue[0].at <= now) {
+      const { at,slot } = queue.shift();
+      if (now - at < 2500) enter(slot);
     }
   };
 }
