@@ -226,15 +226,31 @@ function porchBeds(pieces, { band, rect, point }, left, right, { shrubs, street 
 // Framed trench grates at the four shop aprons. Split the ironwork
 // into lift-out baskets and leave the border flags visible at the ends.
 function apronDrain(pieces, z) {
+  const centre = 246.845;
   const rail = (l, r, a, b) => [[l, z + a], [r, z + a], [r, z + b], [l, z + b]];
-  inset(pieces, rail(246.7, 246.99, -1.34, 1.34), 0.006, slate);
-  for (const x of [246.71, 246.95]) inset(pieces, rail(x, x + 0.03, -1.34, 1.34), 0.011, silver);
-  for (let i = -1; i <= 1; i++) {
-    const u = i * 0.88;
-    inset(pieces, rail(246.74, 246.95, u - 0.405, u + 0.405), 0.008, tires);
-    for (let j = -4; j <= 4; j++) {
-      const t = u + 0.088 * j;
-      inset(pieces, rail(246.74, 246.95, t - 0.021, t + 0.021), 0.011, cornice);
+  inset(pieces, rail(246.7, 246.99, -1.34, 1.34), 0.006, tires);
+  for (const x of [246.71, 246.95]) inset(pieces, rail(x, x + 0.03, -1.34, 1.34), 0.013, silver);
+  inset(pieces, rail(centre - 0.014, centre + 0.014, -1.33, 1.33), 0.009, slate);
+
+  // Fold the bars into the channel. The rails close both ends, so
+  // only the two shoulders and the tread need faces. Each half tray
+  // fits one camera cut, ordered from its centre to both end plates.
+  const rib = new PlaneGeometry(0.21, 1, 1, 3);
+  const { position } = rib.attributes;
+  for (const [i, d] of [-0.031, -0.021, 0.021, 0.031].entries()) {
+    const y = i === 0 || i === 3 ? 0.006 : 0.014;
+    position.setXYZ(2 * i, -0.105, y, d);
+    position.setXYZ(2 * i + 1, 0.105, y, d);
+  }
+  const bar = tinted(rib.toNonIndexed(), roofs[1]);
+  bar.computeVertexNormals();
+  for (const side of [-1, 1]) {
+    const mid = side * 0.67;
+    for (let j = 0; j < 5; j++) {
+      for (const sign of [-1, 1]) pieces.add(bar.clone(), centre, 0, z + mid + sign * (j + 0.5) * 0.126);
+    }
+    for (const end of [mid - 0.64, mid + 0.64]) {
+      inset(pieces, rail(246.74, 246.95, end - 0.02, end + 0.02), 0.014, silver);
     }
   }
 }
@@ -290,6 +306,30 @@ function courtBorder(pieces, { shrubs, shadows, street }, a, b) {
   }
 }
 
+// The two flower pockets and the three hedge runs use the same
+// crowned section. Keep eight intervals across every joining cut.
+export const medianHedge = [[263.14, 334.65, 0.57], [269.12, 338.62, 1.03],
+  [279.97, 348.03, 0.78], [294.1, 361.46, 0.5]];
+
+function medianMulch(pieces, steps, section) {
+  const soil = tinted(new PlaneGeometry(1, 1, steps, 8), FRONTAGE.hotelGlass[0]);
+  const { position, color } = soil.attributes;
+  const surface = (t, d) => {
+    const [x, z, fade, toe = 1] = section(t, d);
+    const grain = Math.sin(27 * x + 8 * z) * Math.cos(33 * z - 14 * x);
+    const rise = (1 - d * d) * (0.021 * toe + fade * (0.067 + 0.017 * grain));
+    return [x, 0.009 + rise, z, 0.53 + 0.24 * Math.abs(d) + 0.16 * grain];
+  };
+  for (let i = 0; i < position.count; i++) {
+    const [x, h, z, light] = surface(position.getX(i) + 0.5, position.getY(i) * 2);
+    position.setXYZ(i, x, h, z);
+    color.setXYZ(i, color.getX(i) * light, color.getY(i) * light, color.getZ(i) * light);
+  }
+  soil.computeVertexNormals();
+  pieces.add(soil);
+  return surface;
+}
+
 // Crown the mulch under the hedge. Share a cross section at each bend
 // so the three lengths can be culled separately without opening a seam.
 function medianBed(pieces, hedge, finishSite) {
@@ -304,21 +344,10 @@ function medianBed(pieces, hedge, finishSite) {
       const [a, b] = stations[i - 1](d), [c, e] = stations[i](d);
       return [a + (c - a) * t, b + (e - b) * t];
     };
-    const steps = Math.ceil(length / 0.26);
-    const soil = tinted(new PlaneGeometry(1, 1, steps, 8), FRONTAGE.hotelGlass[0]);
-    const { position, color } = soil.attributes;
-    for (let k = 0; k < position.count; k++) {
-      const t = position.getX(k) + 0.5, d = position.getY(k) * 2;
-      const [x, z] = bed(t, d);
-      const grain = Math.sin(27 * x + 8 * z) * Math.cos(33 * z - 14 * x);
-      const shoulder = 1 - d * d;
+    medianMulch(pieces, Math.ceil(length / 0.26), (t, d) => {
       const fade = Math.min(1, i === 1 ? t * length : 1, i === hedge.length - 1 ? (1 - t) * length : 1);
-      const light = 0.53 + 0.24 * Math.abs(d) + 0.16 * grain;
-      color.setXYZ(k, color.getX(k) * light, color.getY(k) * light, color.getZ(k) * light);
-      position.setXYZ(k, x, 0.009 + shoulder * (0.021 + fade * (0.067 + 0.017 * grain)), z);
-    }
-    soil.computeVertexNormals();
-    pieces.add(soil);
+      return [...bed(t, d), fade];
+    });
 
     // Stagger the outer grasses. Carry the colours of the two rounded
     // pockets through the breaks in the hedge without covering the brick.
@@ -413,6 +442,33 @@ function refugeGarden(pieces, { street, shadows }) {
 // Centres of the two kerb arcs and the rounded planting pockets.
 export const medianEnds = [[260.6, 333.12], [297.1, 364.4]];
 
+// Round the outer end of each pocket into the nose. The opposite
+// cut takes the exact cross section of the adjoining hedge, including
+// the fall to the turf at either side of the mulch.
+function medianPocket(pieces, clump, start, end, next) {
+  const radius = end[2];
+  const { point, length } = edgeFrame(start, end);
+  const seam = edgeFrame(end, next);
+  const bed = medianMulch(pieces, Math.ceil(length / 0.14), (t, d) => {
+    const [a, b] = point(-radius * Math.sqrt(1 - d * d), radius * d);
+    const [u, v] = seam.point(0, radius * d);
+    const toe = 1 - Math.max(0, 1 - t * 4) ** 2;
+    return [a + (u - a) * t, b + (v - b) * t, Math.min(toe, (1 - t) * length), toe];
+  });
+
+  // Short tufts follow the curved margin. Stagger the blooms on
+  // either side of the spine and root them in the shaped surface.
+  for (let j = 0; j <= 6; j++) {
+    for (const side of [-1, 0, 1]) {
+      const phase = j * 2.4 + length + side;
+      const t = 0.09 + j * 0.14 + side * 0.027;
+      const [u, h, v] = bed(t, side * (0.56 + 0.05 * Math.sin(phase)));
+      const size = (side ? 0.24 : 0.31) + 0.028 * Math.sin(phase) - (j ? 0 : 0.054);
+      clump([u, v], phase, size, side ? flagColors[j % 3 ? 3 : 4] : null, h - 0.012);
+    }
+  }
+}
+
 // Narrow planting pockets below the trees and at the two median
 // noses. Use the same folded leaves as the other downtown beds.
 export function marketDetails(mass, shade, shops, garden, frontage, hedge = [], hedgerows = [], forks = []) {
@@ -443,8 +499,8 @@ export function marketDetails(mass, shade, shops, garden, frontage, hedge = [], 
     gardenLanding(pieces, fork);
     finishSite();
   }
-  const clump = ([x, z], phase, size, bloom) => {
-    tuft(pieces, x, 0.024, z, size, phase, bloom);
+  const clump = ([x, z], phase, size, bloom, y = 0.024) => {
+    tuft(pieces, x, y, z, size, phase, bloom);
     shadows.disc(x, street, z, size * 0.74, size * 1.16, 0.48);
   };
   for (const [i, [x, z]] of shade.entries()) {
@@ -459,23 +515,9 @@ export function marketDetails(mass, shade, shops, garden, frontage, hedge = [], 
     }
     finishSite();
   }
-  for (const [a, b, radius] of [
-    [medianEnds[0], [263.14, 334.65], 0.57],
-    [medianEnds[1], [294.1, 361.46], 0.5],
-  ]) {
-    const { length, point } = edgeFrame(a, b);
-    const end = (t, sign) => Array.from({ length: 9 }, (_, i) => {
-      const angle = i * Math.PI / 8;
-      return point(t + sign * radius * Math.sin(angle), sign * radius * Math.cos(angle));
-    });
-    inset(pieces, [...end(length, 1), ...end(0, -1)], 0.025, bronze);
-    for (let j = 0; j <= 6; j++) {
-      const t = j * length / 6;
-      clump(point(t), j + length, 0.31, null);
-      for (const s of [-1, 1]) {
-        clump(point(t, s * radius * 0.56), j * 1.8 + s, 0.24, flagColors[j % 3 ? 3 : 4]);
-      }
-    }
+  const spine = hedge.length >= 2 ? hedge : medianHedge;
+  for (const [i, nose] of medianEnds.entries()) {
+    medianPocket(pieces, clump, nose, spine.at(i ? -1 : 0), spine.at(i ? -2 : 1));
     finishSite();
   }
   refugeGarden(pieces, garden);
