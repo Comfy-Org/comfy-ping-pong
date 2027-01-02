@@ -82,6 +82,34 @@ function marketUpper(mass, bricks, glass, f, a, b) {
   }
 }
 
+// Fold the lower edge of each shutter section back to the joint.
+// The five vision lights occupy one deeper section between the guides.
+function loadingShutter(mass, glass, { point, length: w, rect, band }, head) {
+  const slat = d => rect(0.14, w - 0.14, d, 0.06);
+  const caseBase = head - 0.276, pitch = (caseBase - 0.08) / 19;
+  for (let j = 0; j < 19; j++) {
+    const y = 0.08 + j * pitch;
+    if (j === 8 || j === 9) continue;
+    mass.loft(slat(0.087), slat(0.129), y, y + 0.042, t.cornice);
+    band(0.14, w - 0.14, y + 0.042, y + pitch - 0.013, 0.129, t.silver, 0.06);
+  }
+  const sill = 0.08 + 8 * pitch;
+  band(0.14, w - 0.14, sill, sill + 2 * pitch - 0.013, 0.103, t.cornice, 0.06);
+  for (let j = 0; j < 5; j++) {
+    const u = (j + 0.5) * w / 5;
+    band(u - 0.34, u + 0.34, 1.64, 1.97, 0.119, t.slate);
+    glass.panel(point(u - 0.29), point(u + 0.29), 1.69, 1.92, t.recess, 0.134, t.sky);
+  }
+  for (const x of [0.146, w - 0.146]) {
+    band(x - 0.028, x + 0.028, 0.08, head, 0.19, t.bronze, 0.066);
+    band(x - 0.015, x + 0.015, 0.08, head, 0.202, t.silver, 0.19);
+  }
+  band(0.174, w - 0.174, 0.08, 0.17, 0.17, t.slate, 0.124);
+  band(0.12, w - 0.12, caseBase, head, 0.32, t.bronze, 0.06);
+}
+
+const ventSill = 4.91, ventHead = 6.65;
+
 // The long wall opposite the Granby loading bays has room for a
 // delivery shutter and a smaller exit near the stair. Keep the rails,
 // jamb guards and downlights behind the original face of the piers.
@@ -91,24 +119,14 @@ function laneRecess(mass, glass, f, x, loading) {
   const depth = loading ? 1.38 : 0.82, l = x - half, r = x + half;
   const cut = [point(l), point(l, -depth), point(r, -depth), point(r)];
   const back = face(mass, cut[1], cut[2]), w = back.length;
-  band(l, r, head, belt, 0, t.precast, -depth);
+  band(l, r, head, ventSill, 0, t.precast, -depth);
   band(l - 0.18, r + 0.18, head, head + 0.21, 0.17, t.cornice);
   band(l - 0.22, r + 0.22, head + 0.21, head + 0.28, 0.23, t.lintel);
   band(x - 0.56, x + 0.56, head - 0.07, head, -0.21, t.slate, -0.46);
   band(x - 0.49, x + 0.49, head - 0.086, head - 0.07, -0.24, t.lintel, -0.43);
   back.band(0, w, 0, head, 0.06, t.slate);
-  if (loading) {
-    back.panel(0.14, w - 0.14, 0.08, head - 0.08, t.cornice, 0.071, t.silver);
-    for (let j = 1; j < 20; j++) {
-      const y = j * 0.2;
-      back.panel(0.14, w - 0.14, y, y + 0.022, t.recess, 0.084);
-    }
-    for (let j = 0; j < 5; j++) {
-      const u = (j + 0.5) * w / 5;
-      back.band(u - 0.34, u + 0.34, 1.64, 1.97, 0.119, t.slate);
-      glass.panel(back.point(u - 0.29), back.point(u + 0.29), 1.69, 1.92, t.recess, 0.134, t.sky);
-    }
-  } else {
+  if (loading) loadingShutter(mass, glass, back, head);
+  else {
     for (const a of [0, half]) {
       back.panel(a + 0.048, a + half - 0.048, 0.09, head - 0.1, t.bronze, 0.08, t.slate);
       back.band(a + 0.085, a + half - 0.085, 0.12, 0.37, 0.098, t.cornice);
@@ -132,11 +150,15 @@ function laneRecess(mass, glass, f, x, loading) {
   return { cut, l, r, head };
 }
 
-// Keep the paired louvres on one continuous course above both doors.
-function serviceBay(bricks, f, a, b, opening) {
-  const { point, panel, band } = f;
+// Return the lane brickwork into each pair of louvres. The bronze
+// blades slope down towards the lane, with a folded drip at the toe.
+function serviceBay(mass, bricks, f, a, b, opening, vents) {
+  const { point, panel, band, rect } = f;
+  const tone = t.masonry[1], depth = 0.42, mid = (a + b) / 2;
+  const brick = (l, r, base, top) =>
+    brickFace(bricks, point(l), point(r), top, tone, base, { offset: -r, rise: base });
   const base = (l, r) => {
-    brickFace(bricks, point(l), point(r), belt, t.masonry[1], 0, { offset: -r });
+    brick(l, r, 0, ventSill);
     band(l, r, 0, 0.61, 0.12, t.slate);
     band(l, r, 0.61, 0.72, 0.16, t.cornice);
   };
@@ -144,25 +166,39 @@ function serviceBay(bricks, f, a, b, opening) {
     const { l, r, head } = opening;
     base(a, l);
     base(r, b);
-    brickFace(bricks, point(l), point(r), belt, t.masonry[1], head, { offset: -r, rise: head });
+    brick(l, r, head, ventSill);
   } else base(a, b);
+
+  const left = mid - 1.89, right = mid + 1.89;
+  vents.push(point(left), point(left, -depth), point(right, -depth), point(right));
+  brick(a, left, ventSill, ventHead);
+  brick(right, b, ventSill, ventHead);
+  brick(a, b, ventHead, belt);
+  for (const [p, q] of [[point(left), point(left, -depth)], [point(right, -depth), point(right)]]) {
+    brickFace(bricks, p, q, ventHead, tone, ventSill, { rise: ventSill });
+  }
+  band(left - 0.16, right + 0.16, ventSill - 0.15, ventSill + 0.018, 0.19, t.precast, -depth);
+  band(left - 0.12, right + 0.12, ventHead - 0.025, ventHead + 0.13, 0.08, t.cornice, -depth);
+  panel(left, right, ventSill, ventHead, t.recess, 0.018 - depth);
+  for (const u of [left + 0.055, mid, right - 0.055]) {
+    band(u - 0.055, u + 0.055, ventSill, ventHead, -0.073, t.slate, -depth);
+  }
   for (const side of [-1, 1]) {
-    const mid = (a + b) / 2 + side * 0.98;
-    panel(mid - 0.91, mid + 0.91, 4.91, 6.65, t.slate, 0.066);
+    const x = mid + side * 0.92;
+    const blade = d => rect(x - 0.87, x + 0.87, d, d - 0.036);
     for (let i = 0; i < 10; i++) {
-      const h = 5 + i * 0.16;
-      band(mid - 0.86, mid + 0.86, h, h + 0.067, 0.146, t.bronze, 0.063);
+      const y = ventSill + 0.094 + i * 0.165;
+      mass.loft(blade(-0.11), blade(-0.32), y, y + 0.116, t.bronze, { cap: true });
+      mass.loft(blade(-0.11), blade(-0.11), y - 0.032, y, t.roofs[1], { soffit: true });
     }
   }
-  const mid = (a + b) / 2;
-  band(mid - 2.05, mid + 2.05, 4.76, 4.91, 0.19, t.precast);
 }
 
 function podium(mass, bricks, glass, ring) {
-  const outline = [];
+  const doors = [], vents = [], market = [];
   around(mass, ring, (f, i) => {
-    outline.push(ring[i]);
     if (i < 3 || i > 6) return; // party walls
+    if (i < 6) vents.push(ring[i]);
     const { point, length: w, band } = f;
     const count = bays(w), bay = w / count;
     // The opposite loading aprons project into the lane. Hold this
@@ -174,22 +210,22 @@ function podium(mass, bricks, glass, ring) {
     };
     if (i === 6) {
       const entry = deckRecess(point);
-      outline.push(...entry);
+      market.push(...entry);
       mass.block(entry.slice().reverse(), { base: deckStair.head, top: belt, tone: t.precast, soffit: true, edges: false });
       deckExit(mass, glass, f, 3.35);
     }
     for (let j = i === 6 ? 1 : 0; j < count; j++) {
       const a = j * bay, b = a + bay;
-      if (i === 6) outline.push(...marketBay(mass, bricks, glass, f, a, b));
+      if (i === 6) market.push(...marketBay(mass, bricks, glass, f, a, b));
       else {
         const opening = i === 5 && (j === 1 || j === count - 1)
           ? laneRecess(mass, glass, f, (a + b) / 2, j === 1) : null;
         if (opening) {
-          outline.push(...opening.cut);
+          doors.push(...opening.cut);
           curbTo(opening.l);
           start = opening.r;
         }
-        serviceBay(bricks, f, a, b, opening);
+        serviceBay(mass, bricks, f, a, b, opening, vents);
       }
     }
     if (i === 5) curbTo(w - 0.48);
@@ -202,7 +238,13 @@ function podium(mass, bricks, glass, ring) {
     band(0, w, belt - 0.49, belt - 0.14, 0.3, t.cornice);
     band(0, w, belt - 0.14, belt, 0.35, t.lintel);
   });
-  mass.block(outline, { top: belt, tone: t.precast, edges: false });
+  // The storefront recesses run the full height. On the other three
+  // faces the vent jambs are independent of the door openings below.
+  const front = [ring[6], ...market, ring[7]];
+  const shell = { tone: t.precast, edges: false };
+  mass.block([...ring.slice(0, 6), ...doors, ...front], { ...shell, top: ventSill });
+  mass.block([...ring.slice(0, 3), ...vents, ...front], { ...shell, base: ventSill, top: ventHead });
+  mass.block([...ring.slice(0, 6), ...front], { ...shell, base: ventHead, top: belt });
 }
 
 // Return the beams into the shadow of the deck, with a strip light
