@@ -1,7 +1,8 @@
 import { FRONTAGE as t, leafTints } from '../materials.js';
 import { around, face, brickFace, lights } from './StreetFront.js';
 import { tube } from './NauticusSteel.js';
-import { plantedEdge, riverSteps, riverWindows } from './MarketRiverSteps.js';
+import { plantedEdge, riverFascia, riverSteps, riverWindows } from './MarketRiverSteps.js';
+import { eastCourtStart } from './MarketWings.js';
 import { STREET } from './Podium.js';
 
 const terrace = 0.96, deck = 4.94;
@@ -134,22 +135,9 @@ function galleryWall(bricks, glass, f, n) {
   band(0, w, top - 0.32, top - 0.16, 0.28, t.slate);
 }
 
-// Behind the west balcony the restaurant is a full bay deeper than
-// the adjoining shops. Cut the hall back to the same line as its
-// windows, keeping the broad flight and both beds inside the wall line.
-export function westCourt(mass, bricks, glass, plan, lower) {
-  const front = face(mass, plan[19], plan[0]);
+// Both dining courts have the same stair width, landing and rise.
+function courtStair(mass, front, left, right, back) {
   const { band, point } = front;
-  const left = 6, right = 17.6, back = -5.46;
-  const a = point(left, back), b = point(right, back), end = point(right, -1.14);
-  galleryWall(bricks, glass, face(mass, a, b), 3);
-  for (const [start, finish] of [[lower[19], a], [b, end]]) {
-    brickFace(bricks, start, finish, 4.45, t.masonry[1], terrace, { rise: terrace });
-  }
-  mass.block([point(0), point(left), a, lower[19]], {
-    top: terrace, tone: t.cornice, roof: t.stone, edges: false,
-  });
-  plantedEdge(mass, front, 0, left, terrace);
   // Splay the opening towards the approach. Keep a level landing
   // between the last nosing and the bank of doors at the back.
   const mid = (left + right) / 2, half = 2.68;
@@ -178,6 +166,63 @@ export function westCourt(mass, bricks, glass, plan, lower) {
     tube(mass, rail(0), height(0), rail(5), height(5), 0.044, t.slate);
     tube(mass, rail(5), height(5), rail(6), height(5), 0.044, t.slate);
   }
+}
+
+// Return the dining gallery along the east walk. The stair is cut
+// into the market, keeping the full approach clear at the bottom tread.
+export const eastStair = eastCourtStart + 5.8;
+
+export function eastCourt(mass, bricks, glass, shadows, plan, base, lip) {
+  const front = face(mass, plan[8], plan[9]);
+  const { point, rect, band, length } = front;
+  const left = eastCourtStart, right = eastStair + 5.8, back = -5.46;
+  const start = point(left, -1.14), a = point(left, back), b = point(right, back);
+  galleryWall(bricks, glass, face(mass, a, b), 3);
+  for (const [l, r] of [[start, a], [b, base[9]]]) {
+    brickFace(bricks, l, r, 4.45, t.masonry[1], terrace, { rise: terrace });
+  }
+  courtStair(mass, front, left, right, back);
+  // Close the wedge between the straight court and the angled
+  // river arcade. Their decks meet along the same mitre at both levels.
+  mass.block([point(right), plan[9], base[9], b], {
+    top: terrace, tone: t.cornice, roof: t.stone, edges: false,
+  });
+  plantedEdge(mass, front, right, length, terrace);
+  riverWindows(mass, glass, face(mass, point(left, -0.69), point(length - 0.29, -0.69)), deck, 3, 1);
+  const edge = [point(left), point(left, 1.36), point(left + 2.5, 2.8),
+    point(right, 2.8), lip[9]];
+  mass.block([...edge, plan[9]], { base: 4.47, top: deck, tone: t.precast,
+    roof: t.stone, edges: false, soffit: true });
+  for (let i = 1; i < edge.length; i++) riverFascia(glass, face(mass, edge[i - 1], edge[i]), deck);
+  // Spring the steel outriggers from the planted cheeks of the stair.
+  for (const u of [left + 2.7, right - 2.7, length - 1.72]) {
+    const reach = u > right ? 1.48 : 2.68;
+    band(u - 0.22, u + 0.22, terrace, 4.47, -1.04, t.slate, -1.5);
+    band(u - 0.15, u + 0.15, 4.12, 4.47, reach, t.bronze, u > right ? -1.52 : back);
+    tube(mass, point(u, -1.13), 2.69, point(u, reach - 0.31), 4.18, 0.087, t.slate);
+  }
+  const shade = d => rect(left + 1 - d, length + d, 2.41 + d, -0.4 - d);
+  shadows.patch(0, STREET, 0, 0, [[shade(0), 0.32], [shade(0.82), 0.13], [shade(1.62), 0]]);
+  return [...base.slice(0, 9), start, a, b, ...base.slice(9)];
+}
+
+// Behind the west balcony the restaurant is a full bay deeper than
+// the adjoining shops. Cut the hall back to the same line as its
+// windows, keeping the broad flight and both beds inside the wall line.
+export function westCourt(mass, bricks, glass, plan, lower) {
+  const front = face(mass, plan[19], plan[0]);
+  const { point } = front;
+  const left = 6, right = 17.6, back = -5.46;
+  const a = point(left, back), b = point(right, back), end = point(right, -1.14);
+  galleryWall(bricks, glass, face(mass, a, b), 3);
+  for (const [start, finish] of [[lower[19], a], [b, end]]) {
+    brickFace(bricks, start, finish, 4.45, t.masonry[1], terrace, { rise: terrace });
+  }
+  mass.block([point(0), point(left), a, lower[19]], {
+    top: terrace, tone: t.cornice, roof: t.stone, edges: false,
+  });
+  plantedEdge(mass, front, 0, left, terrace);
+  courtStair(mass, front, left, right, back);
   // The pale gallery frame turns at the hip and stops at the taller
   // brick jamb. The public path continues below the cantilever.
   riverWindows(mass, glass, face(mass, point(0, -0.69), point(right, -0.69)), deck, 3, 1);

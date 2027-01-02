@@ -41,8 +41,8 @@ function trellis(mass, shadows, f, a, b, depth) {
   for (let i = 0; i <= spans; i++) {
     const u = a + .23 + (b - a - .46) * i / spans;
     band(u - .09, u + .09, 3.94, 4.19, depth, t.bronze, -.55);
-    const anchor = i > 0 && i < spans ? 5.12 : 7.86;
-    tube(mass, point(u, depth - .08), 4.47, point(u, -.14), anchor, .044, t.slate);
+    const end = i === 0 || i === spans;
+    tube(mass, point(u, depth - .08), 4.47, point(u, end ? 0 : 1.61), end ? 7.86 : 4.81, .044, t.slate);
   }
   const pad = d => rect(a - d, b + d, depth - .34 + d, -.68 - d);
   shadows.patch(0, STREET, 0, 0, [[pad(0), .24], [pad(.78), .1], [pad(1.54), 0]]);
@@ -132,6 +132,56 @@ function driveBays(mass, bricks, glass, shadows, f) {
   shadows.patch(0, STREET, 0, 0, [[shade(0), 0.34], [shade(0.9), 0.16], [shade(1.7), 0]]);
 }
 
+export const eastDoors = { start: 13.4, end: 25.5 };
+export const eastCourtStart = 32;
+
+// The timber wall beside the doors folds out into a high window bay.
+// Keep the pale metal head continuous around the two glazed returns.
+// Exterior reference: https://www.buffaloconstruction.com/projects/waterside-district
+function eastEntrance(mass, bricks, glass, shadows, f) {
+  const { point, band, rect } = f;
+  const { start, end } = eastDoors, mid = (start + end) / 2;
+  for (const [a, b] of [[start + 0.52, mid - 0.16], [mid + 0.16, end - 0.52]]) {
+    shopBank(mass, glass, f, a, b, -1.14, 2, t.bronze);
+  }
+  band(mid - 0.16, mid + 0.16, 0, 4.49, 0, t.bronze, -1.16);
+  const jamb = eastCourtStart - 0.86;
+  for (const [l, r] of [[start - 0.55, start + 0.55], [end - 0.55, jamb]]) {
+    band(l, r, 0, 0.62, 0.04, t.bronze, -1.16);
+    band(l, r, 0.62, 10.2, 0, t.masonry[2], -1.16);
+    siding(f, l, r, 0.62, 9.74, 1);
+    for (const u of [l, r - 0.09]) band(u, u + 0.09, 0.62, 9.74, 0.12, t.bronze, -0.14);
+  }
+  brick(mass, bricks, rect(jamb, eastCourtStart, 0, -1.23), 0, 10.2, t.masonry[4]);
+  band(jamb, eastCourtStart, 0, 0.62, 0.05, t.bronze, -1.24);
+  const bay = [point(start, 0), point(start + 1.74, 1.58),
+    point(end - 1.74, 1.58), point(end, 0)];
+  const outline = [...bay, point(end, -0.76), point(start, -0.76)];
+  mass.block(outline, { base: 4.43, top: 8.65, tone: t.bronze, edges: false, soffit: true });
+  const head = [point(start - 0.25), point(start + 1.6, 1.94),
+    point(end - 1.6, 1.94), point(end + 0.25), ...outline.slice(4)];
+  mass.loft(outline, head, 8.65, 10.23, t.paint[1]);
+  for (let i = 0; i < 3; i++) {
+    const wall = face(mass, bay[i], bay[i + 1]);
+    const n = i === 1 ? 6 : 2, w = wall.length;
+    lights(glass, wall, 0, w, 4.84, 8.64, n, t.slate, i);
+    wall.band(0, w, 4.43, 4.84, 0.16, t.bronze, -0.16);
+    wall.band(0, w, 8.62, 8.81, 0.21, t.lintel, -0.11);
+    for (let j = 0; j <= n; j++) {
+      const u = w * j / n;
+      wall.band(u - 0.086, u + 0.086, 4.8, 8.68, 0.31, t.masonry[3], -0.09);
+    }
+  }
+  trellis(mass, shadows, f, start - 0.25, end + 0.25, 3.64);
+  // Carry the eave beyond the bay. The rake dies into the main hip
+  // above the timber jambs, with a deep, dark soffit below the fold.
+  const hood = rect(start - 0.6, end + 0.6, 3.24, 1.93);
+  mass.loft(hood, rect(start - 0.6, end + 0.6, 1.81, 1.52),
+    10.28, 10.97, t.roofs[0], { cap: true, soffit: true });
+  band(start - 0.6, end + 0.6, 10.02, 10.28, 3.24, t.slate, 1.82);
+  band(start - 0.62, end + 0.62, 10.21, 10.34, 3.28, t.silver, 3.18);
+}
+
 export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
   const f = face(mass, plan[i], plan[(i + 1) % plan.length]);
   if (i === 1) return driveBays(mass, bricks, glass, shadows, f);
@@ -142,103 +192,52 @@ export function marketWing(mass, bricks, glass, shadows, plan, lip, i) {
     brick(mass, bricks, rect(0, w, 0, -1.16), 0, 10.19, tone);
     return;
   }
-  // Continue the river cornice around the east return. The two
-  // entrance bays share a steel window wall below the level fascia.
-  const cuts = east ? [0, 6.7, 13.4, 19.4, 25.5, 32, 38.5, 44.8, w]
+  const cuts = east ? [0, eastDoors.start / 2, eastDoors.start]
     : west ? [0, 6, 11.8, 17.6, 24.4, 31.2, w] : [0, w / 2, w];
   const [x, z] = point(w / 2);
   shadows.pad(x, STREET, z, w, .36, Math.atan2(plan[i][1] - z, x - plan[i][0]), 1.42, .5);
   for (let k = 0; k < cuts.length; k++) {
     if (west && k < 3) continue; // recessed court and pale gallery above
     const a = cuts[k], b = cuts[k + 1];
-    const entrance = east && k >= 2 && k <= 4;
-    const pier = entrance && k === 3 ? .16 : entrance ? .81 : .55;
-    const l = Math.max(0, a - pier), r = Math.min(w, a + pier);
-    const terrace = east && k === cuts.length - 1;
-    if (entrance && k === 3) band(l, r, 0, 10.2, 0, t.slate, -1.21);
-    else if (entrance) {
-      // Timber jambs extend from the bronze base to the folded
-      // metal head. Keep the two door banks under one lintel.
-      band(l, r, 0, 0.64, 0.045, t.bronze, -1.23);
-      band(l, r, 0.64, 9.73, 0, t.masonry[2], -1.23);
-      siding(f, l, r, 0.64, 8.29, k);
-      for (const u of [l, r - 0.07]) band(u, u + 0.07, 0.61, 8.29, 0.11, t.bronze, -0.18);
-    } else {
-      brick(mass, bricks, rect(l, r, 0, -1.23), terrace ? .96 : 0, 10.2, tone);
-      const y = terrace ? .96 : 0;
-      band(l, r, y, y + .61, .045, t.bronze, -1.24);
-    }
+    if (east && k === cuts.length - 1) break; // the entrance supplies the shared jamb
+    const l = Math.max(0, a - 0.55), r = Math.min(w, a + 0.55);
+    brick(mass, bricks, rect(l, r, 0, -1.23), 0, 10.2, tone);
+    band(l, r, 0, 0.61, 0.045, t.bronze, -1.24);
     if (k === cuts.length - 1) break;
-    const hall = east && (k === 2 || k === 3);
-    const left = a + pier - .04, right = b - (hall && k === 2 ? .12 : .48);
+    const left = a + 0.51, right = b - 0.48;
     // Turn the timber shopfronts around the clipped corner. Keep the
     // double doors set back from the display lights on either side.
-    if (!east) {
-      if (west ? k === 3 : k === 0) {
-        shopBank(mass, glass, f, left, right, -1.14, k, t.masonry[3]);
-      } else {
-        // Broad folding lights over a continuous timber kick wall.
-        const display = face(mass, point(left, -0.78), point(right, -0.78));
-        const wood = t.masonry[3];
-        siding(display, 0, display.length, 0, 0.74, k);
-        display.band(0, display.length, 0.69, 0.81, 0.26, wood);
-        lights(glass, display, 0, display.length, 0.81, 4.2, 5, t.bronze, k);
-        for (let j = 0; j <= 5; j++) {
-          const u = j * display.length / 5;
-          display.band(u - 0.054, u + 0.054, 0.79, 4.26, 0.19, wood);
-        }
-        display.band(0, display.length, 2.87, 3.04, 0.22, wood);
-      }
-    }
-    for (const high of [false, true]) {
-      if (!high && (!east || b === w)) continue;
-      if (high && !hall) {
-        const head = east ? 9.32 : 8.8;
-        if (east) band(a, b, head, 10.19, -.17, t.cornice, -.75);
-        else brick(mass, bricks, rect(a, b, -.17, -.75), head, 10.19, tone);
-        wingSash(mass, glass, f, left, right, 5.39, head, east);
-        continue;
-      }
-      const depth = hall ? .01 : -1.13;
-      const wall = face(mass, point(left, depth), point(right, depth));
-      const sill = high ? 4.97 : hall ? .03 : .61;
-      const head = high ? 8.29 : 4.06;
-      const frame = high ? t.slate : t.bronze;
-      const width = wall.length;
-      const n = hall ? 5 : 4;
-      lights(glass, wall, 0, width, sill, head, n, frame, k);
-      const rail = high ? 8.1 : 2.92;
-      wall.band(0, width, rail, rail + .13, .15, frame);
-      if (hall && !high) {
-        wall.band(0, width, .02, .23, .15, frame);
-        for (let j = 1; j < n; j++) {
-          const u = width * j / n;
-          wall.band(u - .06, u + .06, .12, 2.92, .18, t.masonry[1]);
-        }
-      } else wall.band(0, width, sill - .19, sill, .19, frame);
-    }
-    if (hall) {
-      band(a, b, 4.03, 5, .12, t.slate, -.7);
+    if (!east && k === (west ? 3 : 0)) {
+      shopBank(mass, glass, f, left, right, -1.14, k, t.masonry[3]);
     } else {
-      band(a, b, 4.06, 4.46, -.16, t.bronze, -1.19);
-      band(a, b, 4.93, 5.2, -.21, t.cornice, -.71);
+      // Broad folding lights over a continuous timber kick wall.
+      const display = face(mass, point(left, -0.78), point(right, -0.78));
+      const wood = t.masonry[3];
+      siding(display, 0, display.length, 0, 0.74, k);
+      display.band(0, display.length, 0.69, 0.81, 0.26, wood);
+      lights(glass, display, 0, display.length, 0.81, 4.2, 5, t.bronze, k);
+      for (let j = 0; j <= 5; j++) {
+        const u = j * display.length / 5;
+        display.band(u - 0.054, u + 0.054, 0.79, 4.26, 0.19, wood);
+      }
+      display.band(0, display.length, 2.87, 3.04, 0.22, wood);
     }
+    const head = east ? 9.32 : 8.8;
+    if (east) band(a, b, head, 10.19, -0.17, t.cornice, -0.75);
+    else brick(mass, bricks, rect(a, b, -0.17, -0.75), head, 10.19, tone);
+    wingSash(mass, glass, f, left, right, 5.39, head, east);
+    band(a, b, 4.06, 4.46, -0.16, t.bronze, -1.19);
+    band(a, b, 4.93, 5.2, -0.21, t.cornice, -0.71);
   }
   if (west) {
     westDeck(mass, shadows, f, lip[i]);
   } else if (east) {
     band(0, w, 9.86, 10.23, .44, t.lintel, -.52);
     band(0, w, 9.73, 9.86, .24, t.slate, -.21);
-    band(cuts[2] - .91, cuts[4] + .91, 8.36, 9.74, .19, t.paint[1], -.74);
-    band(cuts[2] - .97, cuts[4] + .97, 8.29, 8.38, .28, t.lintel, -.74);
-    trellis(mass, shadows, f, 13.15, 25.75, 3.1);
-    // Return the white gallery fascia along the court. Taper the
-    // suspended soffits up to the lip, leaving the door bank open.
-    for (const [a, b] of [[0, 13.4], [25.5, w]]) {
-      mass.loft(rect(a, b, 0.46, -0.25), rect(a, b, 1.31, -0.25),
-        4.09, 4.49, t.recess, { soffit: true });
-      band(a, b, 4.49, 4.94, 1.36, t.lintel, -0.25);
-      band(a, b, 4.94, 5.02, 1.4, t.silver, -0.25);
-    }
+    eastEntrance(mass, bricks, glass, shadows, f);
+    mass.loft(rect(0, eastDoors.start, 0.46, -0.25), rect(0, eastDoors.start, 1.31, -0.25),
+      4.09, 4.49, t.recess, { soffit: true });
+    band(0, eastDoors.start, 4.49, 4.94, 1.36, t.lintel, -0.25);
+    band(0, eastDoors.start, 4.94, 5.02, 1.4, t.silver, -0.25);
   }
 }
