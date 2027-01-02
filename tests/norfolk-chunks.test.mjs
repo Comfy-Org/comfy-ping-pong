@@ -1124,6 +1124,24 @@ test('Saint Pauls station and north-edge roofs keep independent camera and shado
   assert.equal(group.geometry.index, index);
 });
 
+test('opposite frontages across a narrow street leave the paged draw independently', async () => {
+  const mass = new BlockMassing();
+  const chunks = streetChunks({ group: new Group() }, new Shadows(), [], mass);
+  for (const z of [0, 13]) mass.panel([0, z], [4, z], 0, 3, TONES.plain[0], 0);
+  const { group } = await chunks.preloadId('buildings');
+  isolateChunk(chunks, 'buildings');
+  const { index, drawRange } = group.geometry;
+  const side = z => new Box3(new Vector3(-1, -2, z - 1), new Vector3(5, 2, z + 1));
+  const eye = { x: 2, z: 6 };
+  chunks.update(eye, side(0));
+  assert.deepEqual(drawRange, { start: 0, count: 6 });
+  chunks.update(eye, side(13));
+  assert.deepEqual(drawRange, { start: 6, count: 6 });
+  chunks.update(eye, side(13), side(0));
+  assert.deepEqual(drawRange, { start: 0, count: 12 });
+  assert.equal(group.geometry.index, index);
+});
+
 test('dense facade runs can leave the camera draw while a nearby floor still casts', async () => {
   const mass = new BlockMassing();
   const chunks = streetChunks({ group: new Group() }, new Shadows(), [], mass);
