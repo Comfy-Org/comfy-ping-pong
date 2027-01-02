@@ -62,7 +62,7 @@ const loadDowntown = () => import('./DowntownLandmarks.js');
 const streetRows = { load: loadRoads, cullInstances: 'separate' };
 // Walks and low hardware go straight to wide corner reuse at 12 m, back at 4 m.
 const walkLOD = { ...rimLOD, farAt: rimLOD.midAt };
-// Seat and sidewalk rows use the walk cuts, with a final step at 20 m
+// Lamp and sidewalk rows use the walk cuts, with a final step at 20 m
 // (back to far at 12 m). Castings stop at their last distinct index.
 const fittingTiers = { ...walkLOD, distantAt: 16 };
 const lowFittings = { ...streetRows, instanceLOD: { ...fittingTiers, filter: castingLimit } };
@@ -162,7 +162,7 @@ function plazaGardens(shadows, benches) {
   return {
     id: 'plaza-gardens',
     bounds: chunkBounds(-85, 99, -130, 97, -4, 13),
-    ...lowFittings, load: loadDowntown,
+    ...streetRows, load: loadDowntown,
     build: ({ buildScopePlaza, gardenRanges }, arena) => {
       const gardens = buildScopePlaza(PLAZA, arena, shadows, benches);
       if (gardens) ranges = gardenRanges(gardens);
@@ -315,25 +315,26 @@ export function streetChunks(street, shadows, benches, mass) {
     // Cull individual spans and submit the surviving panels in one draw.
     buildingSurface('transit-canopies', 'Silver canopy panels', transitAluminium,
       chunkBounds(265, 411, 84, 146, -2, 5.1), meshTriangleRanges(2, 24), loadRoads),
+    // The three bench rows share their packed corners at every distance.
     // Install while the paths and slabs are open so the bays join the paving
     // and the colliders enter the street in their original order.
     {
       id: 'benches-green',
       bounds: chunkBounds(-58, -4, 290, 357, STREET - 0.1, STREET + 1),
-      ...lowFittings,
+      ...streetRows,
       build: ({ buildGreenBenches }, { avenues, paving }) => buildGreenBenches(plan.paths, avenues, shadows, paving),
     },
     {
       id: 'benches-saint-pauls',
       bounds: chunkBounds(109, 132, -121, -60, STREET - 0.1, STREET + 1),
-      ...lowFittings,
+      ...streetRows,
       build: ({ boulevardBenches }, slabs) => boulevardBenches(plan.paths, slabs, shadows),
     },
     // Both the hall and the plaza contribute sites before installation.
     {
       id: 'benches-chrysler',
       bounds: chunkBounds(21, 53, 38, 86, -0.1, 1),
-      ...lowFittings,
+      ...streetRows,
       build: ({ buildChryslerBenches }) => ({
         group: benches?.length ? buildChryslerBenches(benches, shadows) : new Group(),
       }),
@@ -506,7 +507,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'benches-monticello',
       bounds: chunkBounds(-86, -82, 238, 246, STREET, STREET + 3),
-      ...lowFittings,
+      ...streetRows,
       build: ({ buildStationSeats }, sites) => ({ group: buildStationSeats(sites) }),
     },
     // Each textured bay reuses both diagonal corners even up close.

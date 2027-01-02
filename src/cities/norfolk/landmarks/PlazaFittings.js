@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { benchTimber, lampBrass, lampIron, PAVER, PLAZA_BOND } from '../materials.js';
-import { section } from '../props/Bench.js';
+import { PAVER, PLAZA_BOND } from '../materials.js';
+import { benchHardware, benchPart, section } from '../props/Bench.js';
 import { casting } from './parts.js';
 
 // Revolve the exposed faces only. The first and last edges die into
@@ -167,12 +167,12 @@ function seatArm() {
   const frame = [section(loop, 0.072)];
   const trim = [new THREE.BoxGeometry(0.064, 0.008, 0.232).translate(0, 0.294, 0)];
   for (const z of [-0.21, 0.21]) {
-    frame.push(new THREE.BoxGeometry(0.154, 0.018, 0.105).toNonIndexed().translate(0, 0.009, z));
+    frame.push(new THREE.BoxGeometry(0.154, 0.018, 0.105).translate(0, 0.009, z));
     for (const x of [-0.056, 0.056]) {
       trim.push(new THREE.CylinderGeometry(0.011, 0.014, 0.01, 6).translate(x, 0.023, z));
     }
   }
-  return { frame: mergeGeometries(frame), trim: mergeGeometries(trim) };
+  return { frame: mergeGeometries(frame), trim: benchHardware(trim) };
 }
 
 // Seat planks share the adjoining benches' grain and eased long edges.
@@ -182,9 +182,9 @@ export function seatSlats(sites) {
     [-0.05, 0], [0.05, 0], [0.05, 0.034], [0.042, 0.042],
     [-0.042, 0.042], [-0.05, 0.034],
   ].map(([z, y]) => new THREE.Vector2(z, y)));
-  const boards = [];
+  const board = section(profile, 1), boards = [];
   for (let i = -2; i <= 2; i++) {
-    const g = section(profile, 1);
+    const g = board.clone();
     const { position, uv } = g.attributes;
     for (let j = 0; j < position.count; j++) {
       uv.setXY(j, position.getX(j) + 0.5, (4.5 + 2 * i + position.getZ(j) / 0.121) / 10);
@@ -194,27 +194,16 @@ export function seatSlats(sites) {
   // Scale only the boards. The five cross straps and their pin
   // heads stay the same size on the long and short spans.
   const seats = new THREE.Group();
-  function instances(geometry, material, count, name) {
-    const mesh = new THREE.InstancedMesh(geometry, material, count);
-    mesh.name = name;
-    mesh.castShadow = mesh.receiveShadow = true;
-    seats.add(mesh);
-    return mesh;
-  }
   const bays = sites.length * 3;
-  const wood = instances(mergeGeometries(boards), benchTimber(), 2 * bays, 'Garden seat slats');
-  const straps = instances(new THREE.BoxGeometry(0.094, 0.012, 0.564).translate(0, 0.006, 0),
-    lampIron(), 5 * bays, 'Seat straps');
-  const pins = instances(mergeGeometries([-2, 0, 2].map(i =>
+  const wood = benchPart(seats, mergeGeometries(boards), 'wood', 2 * bays, 'Garden seat slats');
+  const straps = benchPart(seats, new THREE.BoxGeometry(0.094, 0.012, 0.564).translate(0, 0.006, 0),
+    'iron', 5 * bays, 'Seat straps');
+  const pins = benchPart(seats, benchHardware([-2, 0, 2].map(i =>
     new THREE.CylinderGeometry(0.012, 0.014, 0.005, 8).translate(0, 0.055, i * 0.113))),
-    lampBrass(), 6 * bays, 'Flush seat pins');
-  // Straps already share every corner. Pins gain no further reuse past
-  // far, while the timber, loops and caps retain the distant tier.
-  straps.userData.lodLimit = false;
-  pins.userData.lodLimit = 'far';
+    'brass', 6 * bays, 'Flush seat pins');
   const arm = seatArm();
-  const loops = instances(arm.frame, lampIron(), 4 * sites.length, 'Seat wall armrests');
-  const caps = instances(arm.trim, lampBrass(), 4 * sites.length, 'Armrest fittings');
+  const loops = benchPart(seats, arm.frame, 'iron', 4 * sites.length, 'Seat wall armrests');
+  const caps = benchPart(seats, arm.trim, 'brass', 4 * sites.length, 'Armrest fittings');
   const pose = new THREE.Matrix4(), transform = new THREE.Matrix4();
   const at = u => transform.makeTranslation(u, 0, 0).premultiply(pose);
   sites.forEach(({ x, z, turn, span }, i) => {

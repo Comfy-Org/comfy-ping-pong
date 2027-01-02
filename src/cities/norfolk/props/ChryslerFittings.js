@@ -32,8 +32,7 @@ function hardware() {
     brass.push(box(0.07, 0.012, 0.312, x, 0.697, -0.058));
   }
   iron.push(box(2 * LEG, 0.075, 0.075, 0, 0.35, 0.035));
-  // The indexed straps and boxes already share every reusable corner.
-  return { iron, brass, frameLOD: false };
+  return { iron, brass };
 }
 
 // Share one set of castings and boards across both gardens and the two
