@@ -264,12 +264,12 @@ export function streetChunks(street, shadows, benches, mass) {
   return new StagedCityChunks(street.group, [
     // Market adds curb returns and drains before the Green paths are laid.
     // Pack scattered inlays, trenches and beds into one draw per pass.
-    // Every court run already shares all matching corners at mid.
-    // Keep that index from 12 m on departure down to 4 m on return.
+    // Share the matching inlay and planter corners across site cuts once.
+    // Each camera and sun cut still selects the same ordered triangles.
     {
       id: 'market-court',
       bounds: chunkBounds(246, 315, 332, 430, STREET, STREET + 1),
-      cullRanges: 'compactUnion', rangeLOD: rimLOD,
+      cullRanges: 'compactUnion',
       // The same one-metre cuts separate the sites and let the camera
       // and sun clip the long drains as well as the fans and beds.
       rangeSize: meshTriangleRanges(1, 64),
@@ -277,7 +277,7 @@ export function streetChunks(street, shadows, benches, mass) {
       build: ({ marketStreet }, { avenues, kerbs, roadway, turf, shrubs, drains }) => {
         const { plates, details } = marketStreet(plan, avenues, kerbs, roadway, mass,
           { turf, shrubs, shadows, street: STREET, drains });
-        return { group: details.mesh, rangeSizes: details.rangeSizes, plates };
+        return { group: packSurface(details.mesh), rangeSizes: details.rangeSizes, plates };
       },
     },
     // Measure each bay before sharing corners across the scored strips.
