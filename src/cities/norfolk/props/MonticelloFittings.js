@@ -3,7 +3,8 @@ import { FRONTAGE, walkMetal } from '../materials.js';
 import { screenBays } from '../landmarks/MonticelloWindbreak.js';
 import { seatLength as length, screenSetback as setback } from './MonticelloSeats.js';
 import { indexedSection } from './BenchFittings.js';
-import { indexedCasting } from './Casting.js';
+import { indexStaticTriangles } from '../../shared/StaticTriangles.js';
+import { casting } from './Casting.js';
 
 const { tires, slate, recess, silver, sky } = FRONTAGE;
 const leg = 0.84;
@@ -121,7 +122,7 @@ export function buildStationSeats({ pitch, matrices }) {
   const pieces = [];
   seat(pieces);
   etching(pieces, pitch);
-  const seats = new InstancedMesh(indexedCasting(pieces), walkMetal(), matrices.length);
+  const seats = new InstancedMesh(indexStaticTriangles(casting(pieces), { wide: true }), walkMetal(), matrices.length);
   seats.name = 'Monticello slatted seats and etched screens';
   seats.castShadow = seats.receiveShadow = true;
   matrices.forEach((matrix, i) => seats.setMatrixAt(i, matrix));

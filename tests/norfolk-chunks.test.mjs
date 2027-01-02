@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import * as modules from 'node:module';
 import test from 'node:test';
-import { Box3, BoxGeometry, CircleGeometry, Color, CylinderGeometry, DirectionalLight, DynamicDrawUsage, Group, IcosahedronGeometry, Matrix4, PerspectiveCamera, PlaneGeometry, Scene, StaticDrawUsage, Vector3 } from 'three';
+import { Box3, BoxGeometry, CircleGeometry, Color, CylinderGeometry, DirectionalLight, DynamicDrawUsage, ExtrudeGeometry, Group, IcosahedronGeometry, Matrix4, PerspectiveCamera, PlaneGeometry, Scene, Shape, StaticDrawUsage, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { streetTrees } from '../src/cities/shared/StreetTrees.js';
 import { quality } from '../src/render/Quality.js';
@@ -20,6 +20,7 @@ import { BlockMassing, Flat, Massing } from '../src/cities/norfolk/geometry.js';
 import { Shadows } from '../src/cities/norfolk/Shadows.js';
 import { AvenueSlabs, sidewalkSites } from '../src/cities/norfolk/props/BrambletonWalk.js';
 import { casting, indexedCasting } from '../src/cities/norfolk/props/Casting.js';
+import { indexedSection } from '../src/cities/norfolk/props/BenchFittings.js';
 import { GreenPaving } from '../src/cities/norfolk/props/GreenPaving.js';
 import { LotPaving } from '../src/cities/norfolk/props/LotPaving.js';
 import { marketDetails } from '../src/cities/norfolk/props/MarketCourt.js';
@@ -1951,7 +1952,7 @@ test('Scope stages the podium and paving in order while all stair heights surviv
   }
 });
 
-test('Scope gardens share the arena download and preserve animated bounds and seat tiers', async t => {
+test('Scope gardens share the arena download and preserve animated bounds and packed seats', async t => {
   stubStreetCanvas(t);
   const benches = [], chunks = streetChunks({ group: new Group() }, new Shadows(), benches);
   const id = 'plaza-gardens';
@@ -1978,25 +1979,16 @@ test('Scope gardens share the arena download and preserve animated bounds and se
   assert.ok(box.containsBox(new Box3().setFromObject(group).expandByScalar(2)));
   assert.equal(separate, true);
 
-  for (const [name, limit] of [
-    ['Garden seat slats', true], ['Seat straps', false], ['Flush seat pins', 'far'],
-    ['Seat wall armrests', true], ['Armrest fittings', true],
-  ]) {
-    const mesh = group.getObjectByName(name);
-    assert.equal(instanceLOD.filter(mesh), limit, name);
-    const [near, , far, distant] = levelsThrough(mesh.geometry, 3);
-    assert.equal(near === far, limit === false, name);
-    assert.equal(far === distant, limit !== true, name);
+  assert.equal(instanceLOD, undefined);
+  for (const name of ['Garden seat slats', 'Seat straps', 'Flush seat pins', 'Seat wall armrests', 'Armrest fittings']) {
+    checkPackedGeometry(group.getObjectByName(name));
   }
   const slats = group.getObjectByName('Garden seat slats');
-  const [near, , far, distant] = levelsThrough(slats.geometry, 3);
+  const packed = slats.geometry;
   const view = new Box3().setFromObject(slats);
-  for (const [offset, expected] of [
-    [0, near], [11, near], [13, far], [19, far], [21, distant],
-    [13, distant], [11, far], [5, far], [3, near],
-  ]) {
+  for (const offset of [0, 14, 22, 11, 3]) {
     chunks.update({ x: view.max.x + offset, z: 90 }, view);
-    assert.ok(slats.geometry === expected, `seat tier at ${offset} m`);
+    assert.equal(slats.geometry, packed);
   }
   // Look through a narrow slice across opposite sides of the pool.
   // Preserve every surviving range in order, even on the translucent fans.
@@ -2037,7 +2029,24 @@ test('Scope gardens share the arena download and preserve animated bounds and se
   assert.ok(!ripples.visible && !spray.visible);
 });
 
-test('MacArthur Green builds each bench bay once and skips only the fully indexed timber tiers', async t => {
+test('indexed bench profiles preserve cap winding, hard edges and grain coordinates', () => {
+  const outline = new Shape();
+  outline.moveTo(-0.2, 0);
+  outline.lineTo(-0.2, 0.1);
+  outline.quadraticCurveTo(0, 0.2, 0.2, 0.1);
+  outline.lineTo(0.2, 0);
+  outline.closePath();
+  const original = new ExtrudeGeometry(outline, { depth: 0.08, bevelEnabled: false, curveSegments: 8 })
+    .translate(0, 0, -0.04).rotateY(-Math.PI / 2);
+  const packed = indexedSection(outline, 0.08, 8);
+  assert.ok(packed.attributes.position.count < original.attributes.position.count);
+  const expanded = packed.toNonIndexed();
+  for (const [name, attr] of Object.entries(original.attributes)) {
+    assert.deepEqual(expanded.attributes[name].array, attr.array, name);
+  }
+});
+
+test('MacArthur Green builds each bench bay once and packs timber, frames and brass at every distance', async t => {
   stubStreetCanvas(t);
   const id = 'benches-green';
   const chunks = streetChunks({ group: new Group() }, new Shadows());
@@ -2050,6 +2059,7 @@ test('MacArthur Green builds each bench bay once and skips only the fully indexe
   assert.ok(result.colliders.length > 0);
   const { box, instanceLOD, perPass, separate } = isolateChunk(chunks, id);
   assert.equal(perPass, true);
+  assert.equal(instanceLOD, undefined);
   assert.equal(separate, true);
   const slats = result.group.getObjectByName('Oiled timber slats');
   assert.equal(slats.count, 14);
@@ -2058,26 +2068,23 @@ test('MacArthur Green builds each bench bay once and skips only the fully indexe
   for (const mesh of result.group.children) {
     mesh.computeBoundingBox();
     assert.ok(box.containsBox(mesh.boundingBox), mesh.name);
-    const levels = levelsThrough(mesh.geometry, 3);
-    assert.equal(instanceLOD.filter(mesh), mesh !== slats, mesh.name);
-    assert.equal(levels.every(g => g === levels[0]), mesh === slats, mesh.name);
+    checkPackedGeometry(mesh);
   }
   const brass = result.group.getObjectByName('Brass fittings');
-  const [near, , far, distant] = levelsThrough(brass.geometry, 3);
-  assert.notEqual(far, distant);
+  const packed = brass.geometry;
   const site = new Matrix4();
   brass.getMatrixAt(0, site);
   const centre = new Vector3().setFromMatrixPosition(site);
   const view = new Box3().setFromCenterAndSize(centre, new Vector3(4, 4, 4));
-  // Stay on one bay while lifting the camera through both return bands.
-  for (const [height, expected] of fittingSteps(near, far, distant)) {
+  // Keep one bay in view as the camera crosses the former distance bands.
+  for (const height of [0, 14, 22, 11, 3]) {
     chunks.update({ x: centre.x, y: centre.y + height, z: centre.z }, view);
     assert.equal(brass.count, 1);
-    assert.ok(brass.geometry === expected, `Green brass tier at ${height} m`);
+    assert.equal(brass.geometry, packed);
   }
 });
 
-test('Saint Pauls bench bays build once with the paving and keep indexed brass through distant LOD', async t => {
+test('Saint Pauls bench bays build once with the paving and keep a single index across camera reversals', async t => {
   stubStreetCanvas(t);
   const id = 'benches-saint-pauls';
   const chunks = streetChunks({ group: new Group() }, new Shadows());
@@ -2089,10 +2096,11 @@ test('Saint Pauls bench bays build once with the paving and keep indexed brass t
   const brass = result.group.getObjectByName('Brass fittings');
   assert.equal(brass.count, 3);
   assert.ok(brass.geometry.index.count > brass.geometry.attributes.position.count);
-  const [near, , far, distant] = levelsThrough(brass.geometry, 3);
-  assert.notEqual(far, distant);
-  const { box } = isolateChunk(chunks, id);
+  const packed = brass.geometry;
+  const { box, instanceLOD } = isolateChunk(chunks, id);
+  assert.equal(instanceLOD, undefined);
   for (const mesh of result.group.children) {
+    checkPackedGeometry(mesh);
     mesh.computeBoundingBox();
     assert.ok(box.containsBox(mesh.boundingBox), mesh.name);
   }
@@ -2100,14 +2108,14 @@ test('Saint Pauls bench bays build once with the paving and keep indexed brass t
   brass.getMatrixAt(0, matrix);
   const { x, z } = new Vector3().setFromMatrixPosition(matrix);
   const view = new Box3(new Vector3(x - 2, -2, z - 2), new Vector3(x + 2, 0, z + 2));
-  for (const [offset, expected] of fittingSteps(near, far, distant)) {
+  for (const offset of [0, 14, 22, 11, 3]) {
     chunks.update({ x: x + offset, z }, view);
     assert.equal(brass.count, 1);
-    assert.ok(brass.geometry === expected, `brass tier at ${offset} m`);
+    assert.equal(brass.geometry, packed);
   }
 });
 
-test('Chrysler benches share one staged chunk and only the brass needs distance tiers', async t => {
+test('Chrysler benches share one staged chunk with fully packed castings', async t => {
   stubStreetCanvas(t);
   const id = 'benches-chrysler';
   const sites = [[24, 41, 1]];
@@ -2122,22 +2130,20 @@ test('Chrysler benches share one staged chunk and only the brass needs distance 
   assert.equal(chunks.get('benches-green'), undefined);
   const { box, perPass, instanceLOD } = isolateChunk(chunks, id);
   assert.equal(perPass, true);
+  assert.equal(instanceLOD, undefined);
   const brass = result.group.getObjectByName('Brass fittings');
   for (const mesh of result.group.children) {
     assert.equal(mesh.count, sites.length);
     mesh.computeBoundingBox();
     assert.ok(box.containsBox(mesh.boundingBox), mesh.name);
-    assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count, mesh.name);
-    assert.equal(instanceLOD.filter(mesh), mesh === brass, mesh.name);
-    assert.equal(levelsThrough(mesh.geometry, 3).every(g => g === mesh.geometry), mesh !== brass, mesh.name);
+    checkPackedGeometry(mesh);
   }
-  const [near, , far, distant] = levelsThrough(brass.geometry, 3);
-  assert.notEqual(far, distant);
+  const packed = brass.geometry;
   const view = new Box3(new Vector3(22, -1, 39), new Vector3(26, 2, 43));
-  for (const [offset, expected] of fittingSteps(near, far, distant)) {
+  for (const offset of [0, 14, 22, 11, 3]) {
     chunks.update({ x: 24 + offset, z: 41 }, view);
     assert.equal(brass.count, 1);
-    assert.ok(brass.geometry === expected, `brass tier at ${offset} m`);
+    assert.equal(brass.geometry, packed);
   }
 });
 
@@ -2260,9 +2266,9 @@ test('parking surface layers preserve lot boundaries, textured bays and stripe o
   assert.deepEqual(base.geometry.index.array, originalIndex);
 });
 
-// The packed crowns and island tops should reuse at least as many corners
+// The packed castings and planting should reuse at least as many corners
 // as the old distant tier without any geometry swaps on a camera reversal.
-function checkPackedPlanting(mesh) {
+function checkPackedGeometry(mesh) {
   const packed = mesh.geometry;
   assert.ok(packed.index.count > packed.attributes.position.count, mesh.name);
   const distant = levelsThrough(packed.toNonIndexed(), 3)[3];
@@ -2338,7 +2344,7 @@ test('parking lots lay asphalt once and cull packed islands without distance swi
   const { x, z } = new Vector3().setFromMatrixPosition(matrix);
   const view = new Box3(new Vector3(x - 1, -2, z - 1), new Vector3(x + 1, 1, z + 1));
   assert.equal(instanceLOD, undefined);
-  const packed = checkPackedPlanting(islands);
+  const packed = checkPackedGeometry(islands);
   for (const y of [0, 14, 24, 0]) {
     chunks.update({ x, y, z }, view, box);
     assert.equal(islands.count, 1);
@@ -2689,14 +2695,13 @@ test('Monticello seats keep platform layout and cull the two etched bays indepen
   const { group: seats } = await chunks.preloadId(id, platform.seats);
   assert.equal((await chunks.preloadId(id)).group, seats);
   assert.equal(pads.mock.callCount(), 2);
-  const { box, perPass } = isolateChunk(chunks, id);
+  const { box, perPass, instanceLOD } = isolateChunk(chunks, id);
+  assert.equal(instanceLOD, undefined);
   assert.equal(perPass, true);
   seats.computeBoundingBox();
   assert.ok(box.containsBox(seats.boundingBox));
-  const [near, , far, distant] = levelsThrough(seats.geometry, 3);
-  assert.ok(near.index.count > 2 * near.attributes.position.count);
-  assert.notEqual(near, far);
-  assert.notEqual(far, distant);
+  const packed = checkPackedGeometry(seats);
+  assert.ok(packed.index.count > 2 * packed.attributes.position.count);
   const slice = x => new Box3(new Vector3(x - 0.4, -2, 238), new Vector3(x + 0.4, 2, 246));
   const matrix = new Matrix4();
   for (const [i, x] of [-85, -83].entries()) {
@@ -2713,9 +2718,9 @@ test('Monticello seats keep platform layout and cull the two etched bays indepen
   chunks.update(position, slice(-90), slice(-83));
   assert.equal(seats.visible, true);
   assert.equal(seats.count, 1);
-  for (const [offset, expected] of fittingSteps(near, far, distant)) {
+  for (const offset of [0, 14, 22, 11, 3]) {
     chunks.update({ x: -83 + offset, z: 244 }, slice(-83));
-    assert.equal(seats.geometry, expected);
+    assert.equal(seats.geometry, packed);
   }
 });
 
@@ -3567,7 +3572,7 @@ test('the plaza grove and downtown crowns reuse exact corners at all distances',
   for (const id of chunks.chunks.keys()) {
     if (!['trees-downtown', 'trees-plaza'].includes(id)) chunks.chunks.delete(id);
   }
-  const crown = checkPackedPlanting(grove.children[1]);
+  const crown = checkPackedGeometry(grove.children[1]);
   assert.equal(chunks.chunks.get('trees-plaza').instanceLOD, undefined);
   for (const y of [5, 19, 32, 5]) {
     chunks.update({ x: 32, y, z: 47 }, box);
@@ -3630,7 +3635,7 @@ test('Saint Pauls separates the verge and low wells without disturbing the tree 
   for (const mesh of verge.children) {
     if (mesh !== grate && mesh !== court) assert.equal(instanceLOD.filter(mesh), false, mesh.name);
   }
-  const crown = checkPackedPlanting(verge.children[1]);
+  const crown = checkPackedGeometry(verge.children[1]);
   checkPlantingTiers(chunks, court, new Box3().setFromObject(court));
   assert.equal(verge.children[1].geometry, crown);
   for (const mesh of [...wells.children, grate]) {
@@ -3715,7 +3720,7 @@ test('avenue crowns and shoots keep their own colors as the camera and sun move 
     const colors = leaves[0].instanceColor.array.slice();
     assert.ok(leaves.every(mesh => mesh.geometry.index));
     assert.equal(chunks.chunks.get(id).instanceLOD, undefined);
-    checkPackedPlanting(leaves[0]);
+    checkPackedGeometry(leaves[0]);
     const stop = chunks.watch(scene, camera, light);
     light.castShadow = true;
     const frame = (eye, sun) => {

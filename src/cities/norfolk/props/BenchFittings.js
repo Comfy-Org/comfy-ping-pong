@@ -1,12 +1,8 @@
 import * as THREE from 'three';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { benchTimber, lampIron, lampBrass } from '../materials.js';
-import { section } from './Bench.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { benchHardware, benchPart, section } from './Bench.js';
 
-// Index one profile before placing its matching copies at both ends.
-export function indexedSection(outline, width, curveSegments) {
-  return mergeVertices(new THREE.BufferGeometry().copy(section(outline, width, curveSegments)));
-}
+export { section as indexedSection };
 
 // Ease the four long edges. Each slat takes a different strip of the
 // same grain, running along the board and across its bevels.
@@ -18,7 +14,7 @@ function boards(length) {
   ].map(([z, y]) => new THREE.Vector2(z, y)));
   // Index the profile once, keeping the normal seams along the bevels.
   // Clone plain buffers so each grain strip and pose needs no extrusion.
-  const board = indexedSection(profile, length);
+  const board = section(profile, length);
   const slats = [];
   function slat(y, z, angle) {
     const g = board.clone();
@@ -42,7 +38,7 @@ function boards(length) {
 
 // Each bench style has its own end castings and seat span. Keep the
 // timber courses, mounting plates and shadow positions in the same frame.
-export function buildBenches(label, sites, shadows, { length, leg, feet }, { iron, brass, frameLOD }) {
+export function buildBenches(label, sites, shadows, { length, leg, feet }, { iron, brass }) {
   for (const x of [-leg, leg]) {
     // Flush pins pick up the light along the top and bottom back rails.
     for (const y of [0.551, 0.845]) {
@@ -60,17 +56,10 @@ export function buildBenches(label, sites, shadows, { length, leg, feet }, { iro
   const group = new THREE.Group();
   group.name = label;
   const meshes = [
-    [boards(length), benchTimber(), 'Oiled timber slats', false],
-    [mergeGeometries(iron), lampIron(), 'Cast bench frames', frameLOD],
-    [mergeGeometries(brass), lampBrass(), 'Brass fittings'],
-  ].map(([geometry, material, name, lodLimit]) => {
-    const mesh = new THREE.InstancedMesh(geometry, material, sites.length);
-    mesh.name = name;
-    if (lodLimit !== undefined) mesh.userData.lodLimit = lodLimit;
-    mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
-    return mesh;
-  });
+    benchPart(group, boards(length), 'wood', sites.length, 'Oiled timber slats'),
+    benchPart(group, benchHardware(iron), 'iron', sites.length, 'Cast bench frames'),
+    benchPart(group, benchHardware(brass), 'brass', sites.length, 'Brass fittings'),
+  ];
   const transform = new THREE.Matrix4();
   sites.forEach(({ x, y, z, turn }, i) => {
     transform.makeRotationY(turn).setPosition(x, y, z);
