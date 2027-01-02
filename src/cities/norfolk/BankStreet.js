@@ -1,4 +1,4 @@
-import { IcosahedronGeometry } from 'three';
+import { Color, IcosahedronGeometry } from 'three';
 import { FRONTAGE } from './materials.js';
 import { courtRim } from './MarketLayout.js';
 import { banks, panels } from './props/WalkRuns.js';
@@ -8,6 +8,7 @@ import { bankFrontId } from './landmarks/BankFront.js';
 import { bankCourtDoors } from './landmarks/BankCourt.js';
 import { bankShopFront, greenShopEntries } from './landmarks/MonticelloApartments.js';
 import { gutter, inletGrates } from './landmarks/NorfolkAcademy.js';
+import { tube } from './landmarks/NauticusSteel.js';
 import { face } from './landmarks/StreetFront.js';
 import { edgeFrame } from './landmarks/Frontage.js';
 import { curb, sidewalkCurb } from './PlazaApproach.js';
@@ -782,7 +783,7 @@ export function bankStreet({ roads, paths, buildings, areas }, avenues, kerbs, a
 // The seats face the garden from the same strip of brick.
 function courtFurnishings(mass, garden, borders, at) {
   const { shadows, street } = garden;
-  const { tires, slate, cornice, bronze } = FRONTAGE;
+  const { bronze } = FRONTAGE;
   for (const z of [180.4, 188.5, 200.7, 208.8]) {
     const [x, v] = at(z);
     const { band, point } = face(mass, at(z + 1), at(z - 1));
@@ -790,48 +791,115 @@ function courtFurnishings(mass, garden, borders, at) {
     const stations = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([u, v]) =>
       d => point(1 + u * (0.93 + d), v * (0.93 + d)));
     borders.push({ stations: [...stations, stations[0]], width: 0 });
-    // Granite perimeter, recessed iron slots and a soil opening.
-    band(0.07, 1.93, 0, 0.034, 0.93, cornice, -0.93);
-    band(0.18, 1.82, 0.034, 0.047, 0.82, tires, -0.82);
-    band(0.68, 1.32, 0.047, 0.055, 0.32, bronze, -0.32);
-    for (const d of [-0.81, 0.76]) band(0.19, 1.81, 0.047, 0.068, d + 0.05, slate, d);
-    for (let i = -8; i <= 8; i++) {
-      const u = 1 + i * 0.094;
-      const slat = (a, b) => band(u - 0.032, u + 0.032, 0.047, 0.068, b, slate, a);
-      if (Math.abs(i) > 3) slat(-0.76, 0.76);
-      else {
-        slat(-0.76, -0.32);
-        slat(0.32, 0.76);
-      }
-    }
-    shadows.pad(x, street, v, 1.8, 1.8, 0, 0.24, 0.4);
-    shadows.disc(x, street + 0.069, v, 0.17, 0.58, 0.65);
     const ring = treeRings(x, v);
-    mass.loft(ring(0.19), ring(0.104), 0.052, 0.32, bronze);
+    courtGrate(mass, point, band, ring);
+    shadows.pad(x, street, v, 1.8, 1.8, 0, 0.24, 0.4);
+    shadows.disc(x, street, v, 0.145, 0.145, 0.67, 16, 0.052);
+    mass.loft(ring(0.16), ring(0.104), 0.044, 0.32, bronze);
+    for (let i = 0; i < 5; i++) {
+      const a = i * 2 * Math.PI / 5 + z;
+      const knee = ring(0.049, 0.142, a);
+      mass.loft(ring(0.059, 0.206, a), knee, 0.046, 0.103, bronze);
+      mass.loft(knee, ring(0.023, 0.068, a), 0.103, 0.235 + 0.052 * Math.sin(a), bronze);
+    }
     mass.loft(ring(0.104), ring(0.057), 0.32, 3.51, bronze);
     treeCrown(mass, garden, x, v, z * 1.27, ring, 0.92, 1.32);
   }
 
   for (const z of [184.45, 204.75]) {
-    const { band, rect, point } = face(mass, at(z + 1), at(z - 1));
     const [x, v] = at(z);
     shadows.pad(x, street, v, 0.6, 1.87, 0, 0.44, 0.54);
-    for (const u of [0.24, 1.76]) {
-      const [a, b] = point(u);
-      shadows.disc(a, street, b, 0.12, 0.34, 0.65);
-      const frame = (front, back) => rect(u - 0.036, u + 0.036, front, back);
-      band(u - 0.075, u + 0.075, 0, 0.058, 0.27, tires, -0.25);
-      mass.loft(frame(0.11, -0.09), frame(0.19, -0.17), 0.058, 0.35, tires);
-      band(u - 0.036, u + 0.036, 0.35, 0.41, 0.28, slate, -0.23);
-      mass.loft(frame(-0.17, -0.23), frame(-0.31, -0.37), 0.41, 0.93, tires, { cap: true });
-      band(u - 0.03, u + 0.03, 0.41, 0.65, 0.21, tires, 0.16);
-      band(u - 0.044, u + 0.044, 0.65, 0.692, 0.25, slate, -0.27);
+    courtSeat(mass, face(mass, at(z + 1), at(z - 1)), shadows, street);
+  }
+}
+
+// Four fan castings meet at the mitres in the brick. Sample at equal
+// intervals along the square edge so the slots stay narrow at the corners.
+function courtGrate(mass, point, band, ring) {
+  const { tires, slate, cornice, bronze, roofs } = FRONTAGE;
+  band(0.07, 1.93, 0, 0.033, 0.93, tires, -0.93);
+  mass.loft(ring(0.314, 0, 0, 32), ring(0.31, 0, 0, 32), 0.033, 0.049, bronze, { cap: true });
+  // A single collar covers the ends of all four sets of ribs.
+  mass.block(ring(0.346, 0, 0, 32), { holes: [ring(0.292, 0, 0, 32).reverse()],
+    base: 0.033, top: 0.068, tone: slate, roof: slate, edges: false });
+  for (let side = 0; side < 4; side++) {
+    const a = side * Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
+    const edge = (d, t) => point(1 + d * (s + t * c), d * (c - t * s));
+    const rim = (outer, inner, gap) => [edge(outer, gap - 1), edge(outer, 1 - gap),
+      edge(inner, 1 - gap), edge(inner, gap - 1)];
+    mass.loft(rim(0.93, 0.816, 0.004), rim(0.921, 0.823, 0.011), 0.033, 0.066, cornice, { cap: true });
+    const frame = rim(0.814, 0.762, 0.005);
+    mass.loft(frame, frame, 0.033, 0.068, slate, { cap: true });
+    for (const t of [-0.84, 0.84]) {
+      const pin = edge(0.788, t);
+      tube(mass, pin, 0.068, pin, 0.072, 0.017, roofs[1], 0.014, 6);
     }
-    for (let i = 0; i < 5; i++) {
-      const d = 0.31 - i * 0.101;
-      band(0.08, 1.92, 0.41, 0.462, d, bronze, d - 0.088);
-      const back = -0.185 - i * 0.024, h = 0.48 + i * 0.09;
-      band(0.08, 1.92, h, h + 0.077, back + 0.042, bronze, back - 0.012);
+    const hub = t => edge(0.342 / Math.hypot(1, t), t);
+    for (let i = 0; i < 16; i++) {
+      const l = i / 8 - 1, r = l + 0.125;
+      const rib = [edge(0.762, l + 0.014), edge(0.762, r - 0.014),
+        hub(r - 0.022), hub(l + 0.022)];
+      mass.loft(rib, rib, 0.033, 0.064, slate, { cap: true });
+    }
+  }
+}
+
+// The two benches face the court. Run the arm bows outside the timber
+// ends, with the tilted back boards bearing on the inside pair of stays.
+function courtSeat(mass, { point, rect, band }, shadows, street) {
+  const { tires, slate, bronze, masonry, roofs } = FRONTAGE;
+  const back = y => -0.184 - (y - 0.41) * 0.245;
+  for (const side of [-1, 1]) {
+    const u = 1 + side * 0.76, arm = 1 + side * 0.868;
+    const [x, z] = point(u);
+    shadows.disc(x, street, z, 0.12, 0.34, 0.65);
+    const foot = d => rect(u - d, u + d, 0.27, -0.25);
+    mass.loft(foot(0.075), foot(0.068), 0, 0.042, tires, { cap: true });
+    for (const d of [-0.204, 0.224]) {
+      const pin = point(u, d);
+      tube(mass, pin, 0.042, pin, 0.061, 0.022, roofs[1], 0.019, 6);
+    }
+    // Open up the cast pedestal between its two splayed legs.
+    for (const sign of [-1, 1]) {
+      const leg = (offset, half) => {
+        const d = 0.01 + sign * offset;
+        return rect(u - 0.035, u + 0.035, d + half, d - half);
+      };
+      mass.loft(leg(0.082, 0.043), leg(0.127, 0.032), 0.042, 0.35, tires);
+    }
+    band(Math.min(u, arm) - 0.037, Math.max(u, arm) + 0.037, 0.35, 0.41, 0.28, slate, -0.23);
+    const stay = y => rect(u - 0.036, u + 0.036, back(y), back(y) - 0.06);
+    mass.loft(stay(0.41), stay(0.911), 0.41, 0.911, tires, { cap: true });
+    const bow = (front, rear, half) => rect(arm - half, arm + half, front, rear);
+    mass.loft(bow(0.211, 0.162, 0.03), bow(0.248, 0.199, 0.03), 0.41, 0.619, tires);
+    mass.loft(bow(-0.17, -0.222, 0.03), bow(-0.226, -0.278, 0.03), 0.41, 0.619, tires);
+    // Roll the ends of the hand rests over the two uprights.
+    const rest = (half, d) => [
+      point(arm - half / 2, d), point(arm + half / 2, d),
+      point(arm + half, d - 0.018), point(arm + half, -d - 0.012),
+      point(arm + half / 2, -d - 0.03), point(arm - half / 2, -d - 0.03),
+      point(arm - half, -d - 0.012), point(arm - half, d - 0.018),
+    ];
+    const grip = rest(0.04, 0.273);
+    mass.loft(rest(0.034, 0.265), grip, 0.619, 0.645, tires, { soffit: true });
+    mass.loft(grip, rest(0.035, 0.258), 0.645, 0.671, slate);
+    mass.loft(rest(0.035, 0.258), rest(0.024, 0.228), 0.671, 0.682, slate, { cap: true });
+  }
+  const wood = new Color(bronze), warm = new Color(masonry[2]);
+  for (let i = 0; i < 5; i++) {
+    const d = 0.31 - i * 0.101;
+    const seat = t => rect(0.18 + t, 1.82 - t, d - t, d - 0.088 + t);
+    const tone = wood.clone().lerp(warm, [0.62, 0.4, 0.54, 0.46, 0.58][i]);
+    mass.loft(seat(0), seat(0), 0.41, 0.453, tone, { soffit: true });
+    mass.loft(seat(0), seat(0.009), 0.453, 0.462, tone, { cap: true });
+    const low = 0.48 + i * 0.09, high = low + 0.077;
+    const board = (y, t) => rect(0.18 + t, 1.82 - t, back(y) + 0.052 - t, back(y));
+    mass.loft(board(low, 0), board(high - 0.009, 0), low, high - 0.009, tone, { soffit: true });
+    mass.loft(board(high - 0.009, 0), board(high, 0.009), high - 0.009, high, tone, { cap: true });
+    for (const u of [0.24, 1.76]) {
+      const head = point(u, d - 0.044), y = low + 0.038;
+      tube(mass, head, 0.461, head, 0.465, 0.009, slate, 0.007, 6);
+      tube(mass, point(u, back(y) + 0.048), y, point(u, back(y) + 0.055), y + 0.002, 0.009, slate, 0.007, 6);
     }
   }
 }
