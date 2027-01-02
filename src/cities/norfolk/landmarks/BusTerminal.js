@@ -2,6 +2,7 @@ import { Color } from 'three';
 import { FRONTAGE } from '../materials.js';
 import { face, brickFace, lights } from './StreetFront.js';
 import { edgeFrame } from './Frontage.js';
+import { tube } from './NauticusSteel.js';
 import { roofSheets } from './parts.js';
 
 const { slate, silver, recess, officeGlass, cornice, lintel, roofs, tires } = FRONTAGE;
@@ -266,17 +267,25 @@ function wing({ mass, brick }, start, end, panes) {
   band(0, w, 6.39, 6.53, 1.4, silver, -0.32);
 }
 
+const gateSill = 0.32, gateFloor = 0.032;
+const gateReveal = { back: -0.68, front: 0.16, splay: 0.24 };
+
 // Dark enamel service doors flank the glazed boarding gates. The wall
 // face is 16 cm forward of the shell, leaving the leaves in shadow.
-function gateDoors(f, panes, x, half, top, service) {
-  const { band, point, panel } = f;
+function gateDoors(mass, f, panes, x, half, top, service) {
+  const { band, point, panel, rect } = f;
   const left = x - half, right = x + half;
   band(left, right, 0, top, 0.045, FRONTAGE.tires);
-  band(left, right, 0, 0.055, 0.23, silver);
+  const landing = service ? 0.014 : gateFloor;
+  if (!service) band(left, right, 0, landing, gateSill, recess);
+  mass.loft(rect(left, right, gateSill, 0), rect(left, right, 0.18, 0), landing, 0.055, silver, { cap: true });
   band(left, right, top - 0.085, top, 0.2, slate);
   for (const t of [left, right - 0.075]) band(t, t + 0.075, 0.05, top - 0.085, 0.17, slate);
   const glass = (l, r, low, high) => {
-    panel(l, r, low, high, recess, 0.087);
+    // Fold the stops over the edge of the glass. The reflected pane
+    // sits inside the metal lip, clear of the enamel behind it.
+    for (const u of [l, r - 0.032]) band(u, u + 0.032, low, high, 0.124, slate, 0.061);
+    for (const y of [low, high - 0.032]) band(l + 0.032, r - 0.032, y, y + 0.032, 0.124, slate, 0.061);
     panes.panel(point(l + 0.032), point(r - 0.032), low + 0.032, high - 0.032,
       FRONTAGE.glass, 0.103, FRONTAGE.windows[1]);
   };
@@ -289,21 +298,60 @@ function gateDoors(f, panes, x, half, top, service) {
     const r = side > 0 ? right - 0.086 : x - 0.012;
     panel(l, r, 0.055, 2.2, FRONTAGE.lancet, 0.068);
     glass(l + 0.105, r - 0.105, service ? 1.19 : 0.36, 2.09);
-    panel(l + 0.025, r - 0.025, 0.075, 0.25, slate, 0.09, silver);
-    const pull = side > 0 ? l + 0.11 : r - 0.11;
-    if (!service) band(l, r, 0.91, 1.02, 0.13, slate, 0.065);
-    for (const y of [0.94, 1.3]) band(pull - 0.026, pull + 0.026, y, y + 0.04, 0.18, silver, 0.06);
-    band(pull - 0.022, pull + 0.022, 0.94, 1.34, 0.21, silver, 0.17);
+    band(l + 0.025, r - 0.025, 0.075, 0.25, 0.094, silver, 0.065);
+    const stile = side > 0 ? l : r - 0.094;
+    band(stile, stile + 0.094, 0.26, 2.2, 0.137, slate, 0.064);
+    if (!service) band(l + 0.105, r - 0.105, 0.91, 1.02, 0.13, slate, 0.065);
+    const pull = stile + 0.047, grip = point(pull, 0.205);
+    for (const y of [0.94, 1.3]) {
+      tube(mass, point(pull, 0.137), y, point(pull, 0.153), y, 0.037, silver);
+      tube(mass, point(pull, 0.153), y, grip, y, 0.018, silver);
+    }
+    tube(mass, grip, 0.916, grip, 1.324, 0.021, silver);
+  }
+}
+
+// The four passenger landings run from the splayed brick reveals
+// to the original lip of the covered walk. Centre the paving joints
+// on the doors and set the ribbed mat into the first row of flags.
+function gateLanding(mass, { point, rect, length: halfPitch }, inset, door, half) {
+  const { front, back, splay } = gateReveal;
+  const edge = inset + 0.04, joint = 1.28;
+  const flag = (l, r, near, far) => {
+    const slab = gap => rect(l + gap, r - gap, far - gap, near + gap);
+    mass.loft(slab(0.003), slab(0.01), 0, gateFloor, roofs[3], { cap: true });
+  };
+  for (const side of [-1, 1]) {
+    const a = side * door, b = side * half, c = side * (half - splay);
+    const wing = [point(a, front), point(b, front), point(c, back), point(a, back)];
+    mass.block(side > 0 ? wing : wing.reverse(), { top: gateFloor, tone: cornice, roof: roofs[2], edges: false });
+  }
+  for (const [a, b] of [[-halfPitch, -half], [-half, -door], [door, half], [half, halfPitch]]) {
+    flag(a, b, front, joint);
+  }
+  const cuts = [-halfPitch, -half, 0, half, halfPitch];
+  const mid = (joint + edge) / 2;
+  for (const [near, far] of [[joint, mid], [mid, edge]]) {
+    for (let i = 1; i < cuts.length; i++) flag(cuts[i - 1], cuts[i], near, far);
+  }
+  const start = back + gateSill;
+  const mat = (gap, near, far, y, tone) => mass.block(rect(-door + gap, door - gap, far, near),
+    { top: y, tone, roof: tone, edges: false });
+  mat(0, start, joint, 0.029, silver);
+  mat(0.042, start + 0.042, joint - 0.042, 0.031, tires);
+  for (let i = 0; i < 20; i++) {
+    const d = start + 0.06 + i * (joint - start - 0.12) / 20;
+    mat(0.052, d, d + 0.034, 0.034, slate);
   }
 }
 
 // Set the boarding gates back into the wall, keeping all columns on
 // the canopy grid. The splayed returns carry the face brick to the
 // dark jambs. The bay at the end of the drive has a high service light.
-function gateBay({ mass, brick }, f, panes, i, pitch) {
+function gateBay({ mass, brick }, f, panes, i, pitch, inset) {
   const { point, band } = f;
   const l = i * pitch, r = l + pitch, x = (l + r) / 2;
-  const back = -0.68, front = 0.16;
+  const { back, front, splay } = gateReveal;
   const masonry = (a, b, bottom, top) => {
     band(a, b, bottom, top, front, lintel, back);
     brickFace(brick, point(a, front), point(b, front), top, lintel, bottom,
@@ -317,13 +365,13 @@ function gateBay({ mass, brick }, f, panes, i, pitch) {
   masonry(l, left, 0, 4.98);
   masonry(right, r, 0, 4.98);
   masonry(left, right, head, 4.98);
-  const a = point(left + 0.24, back), b = point(right - 0.24, back);
+  const a = point(left + splay, back), b = point(right - splay, back);
   for (const [u, v] of [[point(left, front), a], [b, point(right, front)]]) {
     const jamb = face(mass, u, v);
     jamb.band(0, jamb.length, 0, head, 0, cornice, -0.12);
     brickFace(brick, u, v, head, lintel, 0.28, { rise: 0.28 });
   }
-  mass.block([point(left, front), point(right, front), b, a],
+  if (service) mass.block([point(left, front), point(right, front), b, a],
     { top: 0.014, tone: cornice, roof: roofs[2], edges: false });
   const bay = face(mass, a, b), w = bay.length, mid = w / 2;
   const rail = service ? 2.2 : 2.62;
@@ -332,17 +380,21 @@ function gateBay({ mass, brick }, f, panes, i, pitch) {
   const sideLight = (u, v) => {
     bay.band(u, v, 0, 0.55, 0.12, officeGlass[0]);
     lights(panes, bay, u, v, 0.55, rail, 2, slate, i);
-    bay.band(u, v, 0.5, 0.59, 0.2, silver);
-    bay.band(u, v, 1.34, 1.4, 0.12, silver);
+    const centre = (u + v) / 2;
+    bay.band(centre - 0.034, centre + 0.034, 0.59, rail, 0.124, slate);
+    bay.band(u, v, 0.5, 0.55, 0.2, silver);
+    mass.loft(bay.rect(u, v, 0.2, 0), bay.rect(u, v, 0.091, 0), 0.55, 0.59, silver, { cap: true });
+    bay.band(u, v, 1.34, 1.4, 0.136, silver);
   };
   if (i === 0) {
-    gateDoors(bay, panes, mid, mid, rail, true);
+    gateDoors(mass, bay, panes, mid, mid, rail, true);
   } else if (i === 1) {
-    for (const sign of [-1, 1]) gateDoors(bay, panes, mid + sign * (mid - 0.55), 0.55, rail, true);
+    for (const sign of [-1, 1]) gateDoors(mass, bay, panes, mid + sign * (mid - 0.55), 0.55, rail, true);
     sideLight(1.1, w - 1.1);
   } else {
     const door = service ? 0.58 : 1.03;
-    gateDoors(bay, panes, mid, door, rail, service);
+    if (!service) gateLanding(mass, face(mass, point(x), point(r)), inset, door, half);
+    gateDoors(mass, bay, panes, mid, door, rail, service);
     sideLight(0, mid - door);
     sideLight(mid + door, w);
   }
@@ -354,18 +406,12 @@ function gateBay({ mass, brick }, f, panes, i, pitch) {
 // exposed return in the same pale brick and continue the paving under
 // the cantilever. The mapped walk stays on the outer side of the step.
 function gateRecess(mass, brick, f, split, inset) {
-  const { length: w, point, band, rect } = f;
+  const { length: w, point, band } = f;
   for (const [a, b] of [[point(split), point(split, -inset)], [point(w, -inset), point(w)]]) {
     const side = face(mass, a, b);
     side.band(0, side.length, 0, 4.98, 0, lintel, -0.19);
     side.band(0, side.length, 0, 0.28, 0.04, cornice);
     brickFace(brick, a, b, 4.98, lintel, 0.28, { rise: 0.28 });
-  }
-  const pitch = (w - split) / 8;
-  for (let i = 0; i < 8; i++) {
-    const l = split + i * pitch, r = l + pitch;
-    const slab = gap => rect(l + gap, r - gap, 0.04, -inset + 0.19);
-    mass.loft(slab(0.004), slab(0.015), 0, 0.032, roofs[3], { cap: true });
   }
   band(split, w, 4.96, 5.64, 0, lintel, -inset);
 }
@@ -383,12 +429,32 @@ function boarding({ mass, brick }, a, b, panes, decks) {
   for (let i = 0; i < 7; i++) {
     const l = i * pitch, x = l + pitch / 2;
     if (i === 3) openings.push(point(split), inner.point(split));
-    openings.push(...gateBay({ mass, brick }, i < 3 ? f : inner, panes, i, pitch));
-    const t = l + 0.15;
     const bay = i < 3 ? f : inner;
-    bay.band(t - 0.087, t + 0.087, 0, 4.96, 0.34, slate, 0.16);
-    bay.band(t - 0.13, t + 0.13, 0, 0.32, 0.39, recess, 0.18);
-    if (i >= 3) band(t - 0.12, t + 0.12, 4.14, 4.97, 0.34, slate, -inset + 0.16);
+    openings.push(...gateBay({ mass, brick }, bay, panes, i, pitch, inset));
+    const t = l + 0.15;
+    // The first support is buried in the white end pier. Seat the
+    // exposed steel columns on the existing shoes, behind the walk.
+    if (i) {
+      bay.band(t - 0.13, t + 0.13, 0, 0.29, 0.39, recess, 0.18);
+      bay.band(t - 0.13, t + 0.13, 0.29, 0.34, 0.39, silver, 0.18);
+      bay.band(t - 0.037, t + 0.037, 0.34, 4.14, 0.317, slate, 0.18);
+      for (const d of [0.19, 0.34]) {
+        bay.band(t - 0.087, t + 0.087, 0.34, 4.14, d, officeGlass[0], d - 0.032);
+      }
+      bay.band(t - 0.12, t + 0.12, 4.14, 4.2, 0.36, slate, 0.16);
+      bay.band(t - 0.087, t + 0.087, 4.2, 4.83, 0.34, slate, 0.16);
+    }
+    // Continue the tapered beam's web and flanges across the four
+    // deeper bays. Pair the stiffeners at the wall and the splice.
+    if (i >= 3) {
+      const seat = -inset + 0.34;
+      band(t - 0.045, t + 0.045, 4.2, 4.83, 0.19, slate, seat);
+      band(t - 0.12, t + 0.12, 4.14, 4.2, 0.19, officeGlass[0], seat + 0.02);
+      band(t - 0.12, t + 0.12, 4.83, 4.96, 0.16, slate, seat - 0.18);
+      for (const d of [seat + 0.08, 0.13]) {
+        band(t - 0.108, t + 0.108, 4.2, 4.83, d, officeGlass[0], d - 0.038);
+      }
+    }
     mass.loft(rect(t - 0.045, t + 0.045, 0.34, 0.19), rect(t - 0.045, t + 0.045, 8.74, 0.19),
       4.19, 4.83, slate);
     const flange = d => rect(t - 0.12, t + 0.12, d, d - 0.63);
