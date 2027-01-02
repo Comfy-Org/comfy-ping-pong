@@ -1,6 +1,6 @@
 import { roundBayHouse } from './RoundBayHouse.js';
 import {
-  buteBayHouse, buteCorner, buteHouse, freemasonBay, freemasonPair, mansardHouse, yarmouthHouse,
+  buteBayHouse, buteCorner, buteHouse, freemasonBay, freemasonPair, gable, mansardHouse, yarmouthHouse,
 } from './FreemasonStone.js';
 import { hunterHouse } from './HunterHouse.js';
 import { brambletonCourt } from './BrambletonCourt.js';
@@ -15,6 +15,7 @@ import { graceCorner } from './FusionGrace.js';
 import { olneyCorner } from './OlneyCorner.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face, sash } from './StreetFront.js';
+import { upperLights } from './SouthFronts.js';
 import { plantScreen } from './GranbyRow.js';
 import { roofSheets } from './parts.js';
 import { dormerCheeks, rowDormer, terraceHip, terraceStack, yarmouthWall } from './Yarmouth.js';
@@ -149,6 +150,62 @@ function houseRoof(mass, bricks, glass, wall, hip, id, eaves) {
     for (const s of [-1, 1]) {
       const t = 0.82 + s * 0.91;
       mass.loft(section(t - 0.11, t + 0.11), section(0.71, 0.93), head, head + 0.74, bronze, { cap: true });
+    }
+  }
+}
+
+// Duke's rear bay narrows at the dogleg. Keep the raised strip
+// inside both parapets, with enough space for the rakes and gutter.
+// Infer a shallow ridge and steel lights like the boulevard workshops.
+function dukeMonitor(mass, bricks, glass, decks, yard, base, id) {
+  const ring = yard.rect(1.15, 10.81, -1.1, -34.1);
+  const foot = base + 0.42, top = base + 3.4, eave = top + 0.15;
+  const cuts = [];
+  upperLights(mass, glass, ring, foot, top, id, bricks, brown, cuts);
+  mass.block(cuts, { base: foot, top, tone: brown, edges: false });
+  const curb = yard.rect(0.94, 11.02, -0.89, -34.31);
+  mass.block(curb, { base, top: foot, tone: brown, roof: slate, edges: false });
+  around(mass, curb, ({ length, point }) => {
+    brickFace(bricks, point(0), point(length), foot, brown, base + 0.16);
+  });
+  yard.band(0.89, 11.07, base + 0.03, base + 0.16, -0.84, slate, -34.36);
+
+  const front = face(mass, ring[0], ring[1]), side = face(mass, ring[1], ring[2]);
+  const rise = 1.54, half = front.length / 2;
+  gable(mass, bricks, decks, front, side.length, eave, rise, brown, true, slate);
+  for (const end of [front, face(mass, ring[2], ring[3])]) {
+    // A folded drip and tilted blades under each peak.
+    end.band(half - 0.84, half + 0.84, eave + 0.19, eave + 0.96, 0.074, precast);
+    end.panel(half - 0.75, half + 0.75, eave + 0.26, eave + 0.89, bronze, 0.086);
+    const blade = d => end.rect(half - 0.74, half + 0.74, d, d - 0.036);
+    for (let k = 0; k < 5; k++) {
+      const y = eave + 0.285 + k * 0.12;
+      mass.loft(blade(0.207), blade(0.126), y, y + 0.081, slate, { cap: true, soffit: true });
+    }
+    end.band(half - 0.92, half + 0.92, eave + 0.14, eave + 0.23, 0.22, lintel);
+  }
+
+  // Drain each slope down the quarter piers between the eight
+  // window groups. Stop the shoes above the main roof membrane.
+  for (const wall of [side, face(mass, ring[3], ring[0])]) {
+    const { length, band, rect } = wall;
+    // Three sheet pans per steel bay. Tuck the tops under the ridge.
+    for (let j = 1; j < 24; j++) {
+      const x = length * j / 24;
+      const seam = d => rect(x - 0.018, x + 0.018, d, d - 0.18);
+      mass.loft(seam(0), seam(0.08 - half), eave + 0.11, eave + rise + 0.11 - 0.08 * rise / half,
+        slate, { soffit: true });
+    }
+    const trough = d => rect(-0.17, length + 0.17, d, 0.1);
+    mass.loft(trough(0.32), trough(0.49), eave - 0.09, eave + 0.045, slate, { soffit: true });
+    band(-0.17, length + 0.17, eave + 0.045, eave + 0.082, 0.51, bronze, -0.06);
+    for (const x of [length / 4, 3 * length / 4]) {
+      const pipe = d => rect(x - 0.062, x + 0.062, d, d - 0.124);
+      band(x - 0.062, x + 0.062, base + 0.29, eave - 0.09, 0.389, slate, 0.265);
+      mass.loft(pipe(0.59), pipe(0.389), base + 0.074, base + 0.29, slate, { soffit: true });
+      for (const y of [foot + 0.49, top - 0.62]) {
+        band(x - 0.096, x + 0.096, y, y + 0.064, 0.402, bronze, 0.21);
+      }
     }
   }
 }
@@ -374,11 +431,9 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
       // Keep the plant behind the lower parapet, clear of the mansard.
       for (const x of [16, 33]) plantScreen(mass, decks, wall(entrance).rect(x, x + 5, -5, -8.7), top, 1.21);
       break;
-    case 407402909: {
-      const wing = upper(7, 1, 11.7, 1, 35, 11.2, brown);
-      wing.forEach((a, i) => brickFace(bricks, a, wing[(i + 1) % wing.length], 11.2, brown, top));
+    case 407402909:
+      dukeMonitor(mass, bricks, glass, decks, wall(7), top, id);
       break;
-    }
   }
   return true;
 }
