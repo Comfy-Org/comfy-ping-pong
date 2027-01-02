@@ -1,4 +1,4 @@
-import { edgeFrame } from '../frame.js';
+import { crossingFrame, edgeFrame } from '../../shared/StreetFrame.js';
 import { banks } from './WalkRuns.js';
 
 // The two drives off Yarmouth flank a narrow outbuilding. The south
@@ -94,4 +94,42 @@ export function yarmouthAisle({ mass, borders, paving, gardens, clay, grass, tab
   paving.sill(point(39.93, 5.94), point(39.93, 4.32));
   paving.sill(lot[2], point(39.93, 5.94));
   paving.sill(lot[1], north(tie));
+}
+
+// East of the bay house the mapped parking strip meets the rear
+// Yarmouth apron. Keep the throat level where the two drives join.
+export function buteDrive({ mass, borders, paving, gardens, clay, crossingBed }, drive, lot, footprint, tree) {
+  const { point, length } = edgeFrame(drive.pts[1], drive.pts[2]);
+  const half = drive.width / 2;
+  const bay = footprint(407403087), shop = footprint(407401921);
+
+  // Leave a brick pocket for the existing tree at the pedestrian
+  // crossing. Turn the granite from the drive onto the lot edge.
+  const turn = paving.returnGutter(point(4.98, -half), point(6.22, -half), point(6.22, -4.24));
+  const cut = crossingFrame([point(6.22, -half), point(6.22, -9)], [lot[3], lot[2]])(0);
+  const pocket = [point(1.74, -half), ...turn, cut];
+  banks(mass, borders, [...pocket, lot[2]], 0, [-1]);
+  paving.gutter({ stations: [d => point(1.74, -half - d), d => point(4.98, -half - d)] });
+  paving.gutter({ stations: [d => point(6.22 - d, -4.24), d => point(6.22 - d, -7.3)] });
+  clay.shape([...pocket, point(1.74, -7.3)]);
+  gardens.well(tree);
+  crossingBed.shape([...turn, cut, lot[2], lot[1], point(length, 0), point(4.98, 0)]);
+
+  // A low stone edge behind the parking spaces follows the skew of
+  // the survey. The hedge stops either side of the projecting bay.
+  const edge = edgeFrame(cut, lot[2]);
+  paving.gutter({ stations: [d => edge.point(0, -d), d => edge.point(edge.length, -d)] },
+    { frameInlets: true });
+  clay.shape([cut, lot[2], bay[0], ...bay.slice(20).reverse()]);
+  for (const [l, r] of [[6.93, 9.26], [14.76, 18.08]]) gardens.bed(point(l, -8.36), point(r, -8.36));
+
+  // Opposite, the brick margin is only a little over a metre deep.
+  // Keep it flush right up to the shop and stop before the back lane.
+  const rear = edgeFrame(lot[2], lot[1]);
+  const apron = [lot[2], rear.point(rear.length + 3)];
+  const end = crossingFrame([point(0, half), point(length + 2, half)], apron)(0);
+  const walk = [point(1.74, half), end];
+  clay.shape([...walk, crossingFrame([shop[2], shop[1]], apron)(0), shop[2]]);
+  banks(mass, borders, walk, 0, [1], false);
+  paving.gutter(borders.at(-1), { frameInlets: true });
 }
