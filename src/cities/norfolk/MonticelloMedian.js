@@ -1034,7 +1034,8 @@ function anchorCurb() {
 // The door sill is slightly skewed to the street. Splay the full
 // landing between it and the curbside border instead of overlapping
 // the long walk with a second set of slabs under the canopy.
-function anchorWalk(downtown, landings, door) {
+function anchorWalk(avenues, roadway, bend, diagonal, door) {
+  const { downtown, landings } = avenues;
   const z = 551.89, half = 5.36;
   const start = downtown.length;
   panels(downtown, [[-68.73, 517.4], [-69.11, z - half]], 3.82);
@@ -1047,9 +1048,9 @@ function anchorWalk(downtown, landings, door) {
   // Turn the scored walk around the brick court, then split the
   // diagonal walk at the stone apron. Both files meet the door grid.
   panels(downtown, [[-69.18, 613.92], [-70.44, 620.35], [-70.3, 622.82],
-    [-69.11, 625.44], [-64.68, 629.54], [-61.63, 633.83]], 3.45);
+    [-69.11, 625.44], [-66.24, 628.10]], 3.45);
   const axis = 7.96, width = 3.08;
-  panels(downtown, [[-55.84, 631.11], door(axis, -half)], width);
+  anchorTurn(avenues, roadway, bend, diagonal, width, d => door(axis + d, -half));
   panels(downtown, [door(axis, half), [10, 609.43]], width);
   landings.push({ width: 2 * half, length: axis + width / 2, files: 6, at: door });
 }
@@ -1102,35 +1103,76 @@ function railJunction(roadway, { walks, borders }, kerbs, mass) {
   }
 }
 
-// Mitre the diagonal entrance to the refuge at the actual curb.
-// The two edges of the crossing reach the gutter at different stations.
-function refugeRamp(roadway, bars, landings, nose, diagonal) {
+// Fit the bend between the two mapped crossings. Each pair of cuts
+// spans the walk from the court to the road. The ramps share their
+// back edges with the outer file of flags instead of crossing it.
+function anchorTurn({ downtown, landings, bars }, roadway, bend, diagonal, walkWidth, door) {
   const { pts, width } = plan.paths.find(p => p.id === 392769160);
   const { length, point } = edgeFrame(pts[0], pts.at(-1));
-  const [x, z] = nose.at(-1), [u, v] = diagonal[0];
+  const [x, z] = bend.nose.at(-1), [u, v] = diagonal[0];
   const distance = ([a, b]) => b - z - (a - x) * (v - z) / (u - x);
   const cut = d => {
     const h = distance(point(0, d));
     return length * h / (h - distance(point(length, d)));
   };
-  const start = Math.max(cut(-width / 2), cut(width / 2));
-  const span = cut(0);
-  landings.push({ width, length: span, at: (t, d) => point(t / span * cut(d), d) });
+  const half = width / 2;
+  const start = Math.max(cut(-half), cut(half));
   paintLadder(roadway, bars, point, width, start, length - .46);
+  const ladder = edgeFrame([-87.18, 641.03], [-65.04, 634.8]);
+  paintLadder(roadway, bars, ladder.point, 3.2, 0, ladder.length);
+
+  // Cut the last north-south panel square. Turn its joint in stages,
+  // widening at the rail crossing and easing back to the entrance grid.
+  const last = downtown.at(-1);
+  last.endCut = 0;
+  const cuts = [
+    [last.at(last.length, last.half), last.at(last.length, -last.half)],
+    [[-62.94, 629.46], [-65.88, 631.97]],
+    [[-60.85, 630.12], [-60.67, 634.56]],
+    [[-57.75, 629.38], point(0, -half)],
+    [[-54.32, 628.29], point(2.57, half)],
+    [door(-walkWidth / 2), door(walkWidth / 2)],
+  ];
+  // Positive offsets face the court on the walk, then the far side
+  // of each ramp when looking out across the carriageway.
+  const course = ([a, b], [c, d], span) => {
+    const reach = (Math.hypot(c[0] - a[0], c[1] - a[1]) + Math.hypot(d[0] - b[0], d[1] - b[1])) / 2;
+    return { length: reach, at(t, offset) {
+      const s = t / reach, k = .5 - offset / span;
+      return a.map((n, j) => (n + (b[j] - n) * k) * (1 - s) + (c[j] + (d[j] - c[j]) * k) * s);
+    } };
+  };
+  for (let i = 1; i < cuts.length; i++) {
+    downtown.push({ ...course(cuts[i - 1], cuts[i], walkWidth), half: walkWidth / 2, startCut: 0, endCut: 0 });
+  }
+  // Carry the bowed sill through the last row of flags to the asphalt.
+  const ramp = course([cuts[2][1], cuts[1][1]], [bend.nose[0], bend.start], width);
+  landings.push({ width, files: 4, length: ramp.length, at(t, offset) {
+    const [x, z] = ramp.at(t, offset);
+    return [x, z + bend.bow(.5 - offset / width) * t / ramp.length];
+  } });
+  const edge = d => point(cut(d), d);
+  landings.push({ width, ...course([cuts[4][1], cuts[3][1]], [edge(half), edge(-half)], width) });
 }
 
 // South of the theatre the walk passes the two anchor entrances.
 // Carry the brick apron around the clipped corner and drop the curb
 // before the diagonal crossing. Leave both cross-street ramps open.
 function southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows) {
-  const { brick, downtown, white, landings, borders, trees, grass, walks, bars } = avenues;
+  const { brick, downtown, white, borders, trees, grass, walks } = avenues;
   const { ring } = building(722606830);
   anchorGardens(avenues, mass, shrubs, shadows, ring);
   const east = anchorCurb();
   const west = civicBank();
   // Continue the inside turn to the diagonal carriageway. Split
   // the raised edge at both crossings, keeping the end fans flush.
-  const nose = [[-59.73, 635.46], [-58.31, 635.15], [-55.47, 634.36]];
+  const nose = [[-60.54, 635.59], [-59.37, 635.39], [-58.31, 635.15], [-55.47, 634.36]];
+  const start = east.at(-1);
+  const bow = t => 3.2 * t * (1 - t);
+  const curve = [.25, .5, .75].map(t => [
+    start[0] + t * (nose[0][0] - start[0]),
+    start[1] + t * (nose[0][1] - start[1]) + bow(t),
+  ]);
   const portal = edgeFrame(ring[3], ring[4]);
   const door = (t, d) => portal.point(portal.length / 2 - d, t);
   // Ease the skew carriageway into a straight run parallel to the
@@ -1141,7 +1183,7 @@ function southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows) {
     diagonal.push(door(11.46 - 0.43 * (1 - t) ** 2, -22 + t * 15));
   }
   diagonal.push(door(11.46, 7), door(11.5, 13), [-3.18, 617.83]);
-  const lip = [...east, [-65.11, 634.33], [-62.97, 635.36], [-61.48, 635.57], ...nose, ...diagonal];
+  const lip = [...east, ...curve, ...nose, ...diagonal];
   brick.shape([...lip, [2, 616.5],
     [-17.32, 608.2], [-34.78, 616.31], [-49.28, 619.66], [-62.91, 609.1], [-64.24, 517.4]]);
   brick.shape([...west, [-89.6, 642.3], [-110.89, 644.3], [-111.2, 588.53], [-99.6, 588.52],
@@ -1166,18 +1208,10 @@ function southWalks(avenues, kerbs, roadway, mass, drains, shrubs, shadows) {
     white.ribbon(stations.map(at => at(-0.34)), 0.135, false);
   }
   railJunction(roadway, avenues, kerbs, mass);
-  refugeRamp(roadway, bars, landings, nose, diagonal);
-  const ladder = edgeFrame([-87.18, 641.03], [-65.04, 634.8]);
-  paintLadder(roadway, bars, ladder.point, 3.2, 0, ladder.length);
-  landings.push({ width: 3.2, length: 2.96, at: (t, d) => ladder.point(t - 2.96, d) });
-  panels(downtown, [[-65.04, 634.8], [-61.63, 633.83]], 3.2);
   cornerPaving(walks);
-  anchorWalk(downtown, landings, door);
+  anchorWalk(avenues, roadway, { start, bow, nose }, diagonal, door);
   panels(downtown, [[-90.52, 528.68], [-91.56, 532.44], [-90.85, 581.2],
     [-90.12, 634.12], [-88.49, 641.39]], 2.8);
-  // Bridge the corner paving to the foot of the second crossing.
-  walks.shape([[-63.2, 633.1], [-56.28, 629.54], [-53.21, 630.3],
-    [-51.78, 633.4], [-55.2, 634.12], [-61.37, 635.21]]);
   // Put the canopy on the verge. Keep the full paved width between
   // the roots and the doors, including the turn into the brick court.
   for (const [x, z, end] of [[-71.98, 521, 539], [-71.72, 565, 605], [-96.17, 537, 581], [-96, 595, 631]]) {
