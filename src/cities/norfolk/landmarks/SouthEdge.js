@@ -81,22 +81,57 @@ function salterGables(mass, bricks, shingles, ring, top, tone) {
   for (const u of [0.28, eave.length - 0.28]) courtOutlet(mass, eave, u, top);
 }
 
-// Two banks of pitched lights over the deep boulevard shop. Keep
-// the flashing inside the upper parapet, with a clear strip between
-// the banks. Each glazing bar folds over both slopes of the ridge.
-function workshopRoof(mass, { length, rect, band }, y) {
-  for (const x of [length * 0.29, length * 0.71]) {
-    const strip = (r, a, b) => rect(x - r, x + r, -a, -b);
-    band(x - 1.55, x + 1.55, y, y + 0.26, -3.44, slate, -17.56);
-    band(x - 1.62, x + 1.62, y + 0.26, y + 0.34, -3.36, cornice, -17.64);
-    mass.loft(strip(1.48, 3.5, 17.5), strip(0.09, 3.5, 17.5),
-      y + 0.34, y + 1.08, FRONTAGE.windows[2], { cap: true });
-    for (let i = 0; i <= 8; i++) {
-      const d = 3.5 + 1.75 * i;
-      const rib = r => strip(r, d - 0.047, d + 0.047);
-      mass.loft(rib(1.55), rib(0.12), y + 0.34, y + 1.12, slate, { cap: true });
+// Addison's two long roof lights sit over the paired window bays.
+// Set out both on the upper walls so the passage between them stays
+// parallel to the ridges. The deck falls to the rear under level curbs.
+function addisonRoof(mass, glass, bricks, decks, outline, top, tone) {
+  shopRoof(mass, bricks, decks, outline, top, tone, 0.012);
+  const [a, b, c] = outline;
+  const { length, rect, band } = face(mass, a, b);
+  const start = 2.4, end = edgeFrame(b, c).length - start;
+  const eave = top + 0.44, rise = 0.92, ridge = eave + rise;
+  const half = 1.48, cap = 0.09, pitch = (end - start) / 8;
+  const radius = h => half - (half - cap) * h / rise;
+  for (const x of [length / 4, 3 * length / 4]) {
+    const strip = (r, l, h) => rect(x - r, x + r, -l, -h);
+    band(x - 1.53, x + 1.53, top, eave - 0.11, -start, slate, -end);
+    band(x - 1.61, x + 1.61, eave - 0.11, eave - 0.047, -start + 0.08, cornice, -end - 0.08);
+    band(x - 1.56, x + 1.56, eave - 0.047, eave, -start + 0.03, bronze, -end - 0.03);
+
+    // Eight pairs of reflective panes. The narrow steel bars stand
+    // above the glass and return under the folded ridge flashing.
+    for (let j = 0; j < 8; j++) {
+      const l = start + j * pitch;
+      const pane = r => strip(r, l + 0.01, l + pitch - 0.01);
+      glass.loft(pane(half), pane(cap), eave, ridge, FRONTAGE.windows[j % 3 ? 1 : 3]);
     }
-    band(x - 0.156, x + 0.156, y + 1.08, y + 1.18, -3.4, slate, -17.6);
+    for (const side of [-1, 1]) {
+      const slope = (r, w, l, h) => rect(x + side * r - w, x + side * r + w, -l, -h);
+      for (let j = 0; j <= 8; j++) {
+        const d = start + j * pitch, width = j === 0 || j === 8 ? 0.08 : 0.032;
+        const bar = r => slope(r + 0.015, 0.056, d - width, d + width);
+        mass.loft(bar(half), bar(cap), eave, ridge, slate, { cap: true });
+      }
+      const rail = h => slope(radius(h), 0.039, start, end);
+      const mid = rise / 2;
+      mass.loft(rail(mid - 0.016), rail(mid + 0.016), eave + mid - 0.016, eave + mid + 0.016,
+        slate, { cap: true, soffit: true });
+    }
+    // Set the sloping louvres between the end rafters. Each blade
+    // narrows as the two rakes close in above the vent.
+    for (const side of [-1, 1]) {
+      const d = side < 0 ? start : end;
+      const cheek = (r, out) => strip(r, d + side * out - 0.036, d + side * out + 0.036);
+      mass.loft(cheek(half - 0.03, 0), cheek(cap - 0.015, 0), eave, ridge, FRONTAGE.recess);
+      for (let j = 0; j < 5; j++) {
+        const low = 0.064 + j * 0.158, high = low + 0.104;
+        mass.loft(cheek(radius(low) - 0.1, 0.127), cheek(radius(high) - 0.1, 0.054), eave + low, eave + high,
+          FRONTAGE.paint[1], { cap: true, soffit: true });
+      }
+    }
+    band(x - 0.14, x + 0.14, ridge - 0.042, ridge + 0.064, -start + 0.12, slate, -end - 0.12);
+    mass.loft(strip(0.19, start - 0.14, end + 0.14), strip(0.043, start - 0.14, end + 0.14),
+      ridge + 0.064, ridge + 0.132, FRONTAGE.paint[1], { cap: true, soffit: true });
   }
 }
 
@@ -586,11 +621,12 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   const bay = (i, left, right, near, far) =>
     face(mass, b.ring[i], b.ring[(i + 1) % b.ring.length]).rect(left, right, -near, -far);
   const step = (outline, high, finish) => {
-    if (cornerShop || wilson) {
+    if (cornerShop || wilson || addison) {
       const cuts = [];
       upperLights(mass, glass, outline, top, high, id, bricks, finish, cuts);
       mass.block(cuts, { base: top, top: high, tone: finish, roof: roofs[0], edges: false });
-      monitorRoof(mass, bricks, decks, outline, high, finish);
+      if (addison) addisonRoof(mass, glass, bricks, decks, outline, high, finish);
+      else monitorRoof(mass, bricks, decks, outline, high, finish);
       return;
     }
     mass.block(outline, { base: top, top: high, tone: finish, roof: roofs[0] });
@@ -609,10 +645,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
       step(bay(11, 10.8, 18.2, 0.5, 12.6), 6.52, clay);
       step(bay(11, 21.1, 28.5, 0.5, 15.7), 7.44, buff);
       break;
-    case 407401767:
-      step(bay(7, 1.2, 16.4, 0.8, 19.6), 8.48, buff);
-      workshopRoof(mass, face(mass, ring[5], ring[6]), 8.48);
-      break;
+    case 407401767: step(bay(7, 1.2, 16.4, 0.8, 19.6), 8.48, buff); break;
     case 407402639: step(bay(3, 1.4, 17.58, 1.2, 8.3), 9.75, brown); break;
     case 407403049: moseleyRoof(mass, bricks, rowPlan(ring), top, tone); break;
     case 407247287: salterGables(mass, bricks, shingles, rowPlan(ring), top, tone); break;
