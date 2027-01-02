@@ -211,34 +211,51 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   avenues.walks.ribbon([start, gable.point(mid, 6.5)], 1.95, false);
   avenues.landings.push({ at: apron.point, length: apron.length, width: 1.95 });
 
+  const courts = [];
+  let olneyGable;
   for (const id of [407247097, 407247163]) {
     const row = eastRow(plan.buildings.find(b => b.id === id));
     const { walls, lincoln: layout, direction, setback } = rowLayout({ id, ring: row });
-    const offset = id === 407247163 ? 3.45 : 4.1;
-    const verge = offset + 0.84;
+    const toLincoln = id === 407247097, offset = toLincoln ? 4.1 : 3.45;
+    const verge = offset + 0.84, sides = [];
     for (const i of [1, 3]) {
       const { point, length } = edgeFrame(row[i], row[(i + 1) % 4]);
       grass.shape([point(-2), point(length + 2), point(length + 1.6, verge), point(-1.6, verge)]);
       pave([point(-1.5, offset), point(length + 1.5, offset)], 1.4);
+      sides[i] = downtown.at(-1);
       const court = edgeFrame(walls[i], walls[(i + 1) % 4]);
       const pairs = rowDoors(court.length, layout.pairs);
+      courts.push({ court, pairs, green: toLincoln && i === 1 ? sides[i] : null });
+      // Start at the clipped nose of each Lincoln porch. Its brick
+      // margins are the same width as the borders on the path.
       for (const x of pairs) for (const s of [-1, 1]) {
-        const t = setback + x + s * court.length / pairs.length * 0.18;
-        pave([point(t), point(t, offset - 0.7)], 1.35);
+        const t = x + s * court.length / pairs.length * 0.18;
+        pave([court.point(t, 1.45), court.point(t, offset - 0.7)], 1.35);
       }
     }
     for (const i of [0, 2]) {
       const { point, length } = edgeFrame(row[i], row[i + 1]);
-      // Only the row facing Lincoln meets the public walk. Continue
-      // each gable path across the turf and fit its last flag to the
-      // inside edge of the two slightly different Lincoln tangents.
-      const toLincoln = id === 407247097;
-      const start = toLincoln && i === 0 ? -offset - 4.014 : -offset;
-      const stop = length + offset + (toLincoln && i === 2 ? 1.597 : 0);
-      pave([point(start, 1.5), point(stop, 1.5)], 1.4);
-      if (toLincoln && i === 2) downtown.at(-1).endCut = -0.0393;
+      // Six corners turn on a shared mitre. On the Lincoln side
+      // the gable paths continue through to the public sidewalk.
+      const ends = [];
+      for (const side of [(i + 3) % 4, i + 1]) {
+        const run = sides[side], start = side === i + 1;
+        if (toLincoln && side === 3) {
+          meetWalk(run, point(0, 0.8), point(length, 0.8), start);
+          ends.push(point(start ? length + offset : -offset, 1.5));
+        } else {
+          meetWalk(run, point(0, 1.5), point(length, 1.5), start);
+          // AvenueSlabs bisects the bend when the centrelines meet.
+          delete run[start ? 'startCut' : 'endCut'];
+          ends.push(run.at(start ? 0 : run.length, 0));
+        }
+      }
+      pave(ends, 1.4);
+      if (toLincoln) {
+        const walk = downtown[rowStart + (i === 0 ? 1 : 2)];
+        meetWalk(downtown.at(-1), walk.at(0, walk.half), walk.at(walk.length, walk.half), i === 0);
+      } else if (i === 0) olneyGable = downtown.at(-1);
       if (toLincoln && i === 0) {
-        downtown.at(-1).startCut = -0.0353;
         // Tie the gable path into the avenue at both edges of the lawn.
         pave([[432.6, -268.3], [433, -262.6]], 1.64);
         const branch = downtown.at(-1);
@@ -247,6 +264,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
       }
       const end = edgeFrame(walls[i], walls[i + 1]);
       pave([end.point(end.length / 2, -0.43), point(length / 2, 0.8)], 1.56);
+      meetWalk(downtown.at(-1), point(0, 0.8), point(length, 0.8));
       // Branch around the wall to the foot of the stair. Keep the
       // existing crosswalk along the gable clear of the first riser.
       const foot = direction > 0 ? 0 : length;
@@ -254,14 +272,18 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
     }
   }
   pave([[404.4, -439.4], [405, -431.32]], 1.64);
+  const olneyLink = downtown.at(-1);
+  meetWalk(olneyLink, olneyGable.at(0, olneyGable.half), olneyGable.at(olneyGable.length, olneyGable.half), true);
   plant(310313898, [[396.7, -399], [400, -380], [403, -346], [431.5, -330], [415, -302], [420, -281],
     [457, -320], [460, -300], [466, -282], [484, -288], [501, -291]]);
 
   // Wrap all four corners at Olney. The east walk skirts the works
   // yard, with a flush apron across the narrow service entrance.
   const olney = road(20613450);
-  const southWalk = path(1272271751);
+  const southWalk = path(1272271751), olneyStart = downtown.length;
   pave([[381, -431.07], southWalk[0], [412.45, -432.51], [415.04, -434.04], southWalk[2], [414.8, -453]]);
+  const olneyWalk = downtown[olneyStart];
+  meetWalk(olneyLink, olneyWalk.at(0, olneyWalk.half), olneyWalk.at(olneyWalk.length, olneyWalk.half));
   pave([...path(1304480174).slice(0, 2), [428.26, -445.74]]);
   pave([...path(1304480175).slice(0, 2), [454.02, -419.89]]);
   pave([[441.1, -413.6], [471.5, -400.54]]);
@@ -672,7 +694,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   eastLadders(avenues);
   eastCorners(avenues, mass, shrubs, shadows);
   eastPlanting(plan, mass, shrubs, shadows, lobby, chapelRing, gable, churchWall, frontage,
-    { reunion, reunionPaths, garden, postalWall, trees, aisleWalk, landings: avenues.landings });
+    { reunion, reunionPaths, garden, postalWall, trees, aisleWalk, courts, landings: avenues.landings });
   return crossingDetails(avenues, mass, plates);
 }
 
