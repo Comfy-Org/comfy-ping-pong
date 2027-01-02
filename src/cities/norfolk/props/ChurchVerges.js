@@ -68,8 +68,8 @@ function woodLantern(mass, at) {
 // Wood Street at Reunion (Virginia Housing, Sykes study, p. 87).
 // The curb diverges slightly from the flags. Fit the inlets against
 // its road face and centre the small mulch rings in the grass strip.
-export function reunionVerge(avenues, { mass, shadows, drains }, walk) {
-  const { at } = walk;
+export function reunionVerge(avenues, { mass, shadows, drains }, { front, bank, nearCut }) {
+  const { at } = front;
   for (const [i, t] of [13.5, 29.8, 40.5].entries()) {
     sapling(avenues, mass, mass, shadows, at, 13248134960 + i, t, 1.8, 0.42, 0.49);
   }
@@ -80,9 +80,13 @@ export function reunionVerge(avenues, { mass, shadows, drains }, walk) {
   for (const t of [6.5, 21.3, 44.8]) woodLantern(mass, at(t, 1.81));
   valveBox(mass, at, 34.4, 1.79);
 
+  for (const t of [16.7, 24.82, 42.8]) woodLantern(mass, bank.point(t, -6.43));
+
   // The Wood curbs in KindredStreet are centred on their guides.
-  // Start the concrete pans 16 cm out from those centrelines.
-  for (const [a, b, side] of [
+  // Measure the pans from the road face of each curb.
+  for (const [a, b, side, lip = 0.16] of [
+    [bank.point(0), nearCut(-2), 1, 0.15],
+    [nearCut(2), bank.point(bank.length), 1, 0.15],
     [[322.74, 22.84], [358, 12.65], -1], [[358, 12.65], [364.5, 10.8], -1],
     [[333.9, 11.15], [362, 3.14], 1], [[362, 3.14], [378, -1.34], 1],
     // Follow the outside of Posey to each side of the service opening.
@@ -91,7 +95,7 @@ export function reunionVerge(avenues, { mass, shadows, drains }, walk) {
     [[410.48, 66.15], [415.11, 78.68], 1],
   ]) {
     const { point, length } = edgeFrame(a, b);
-    const edge = [point(0, -side * 0.16), point(length, -side * 0.16)];
+    const edge = [point(0, -side * lip), point(length, -side * lip)];
     const inlets = [];
     eastGutter(avenues, mass, shadows, inlets, ...edge, side, 0);
     gutterPans(mass, edge, side, 0, inlets);

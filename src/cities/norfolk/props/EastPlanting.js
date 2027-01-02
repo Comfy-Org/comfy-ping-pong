@@ -9,7 +9,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 // Short hedges separated by the doors, tree wells and drive cuts. Offsets
 // are to the centre of the bed, measured from the same faces as the walks.
 export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, church, [worksWall, worksWing],
-  { reunion, garden, postalWall, trees, landings }) {
+  { reunion, reunionPaths, garden, postalWall, trees, landings }) {
   const row = (frame, start, end, offset, edging = true) => {
     const { point } = frame;
     const rim = (l, r, d) => [point(l, offset + d), point(r, offset + d),
@@ -54,6 +54,22 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, 
   const rear = edgeFrame(reunion[4], reunion[5]);
   for (const [a, b] of [[1, 7.8], [11.7, 18.4], [25.3, 31.7], [35.8, 43.2]]) {
     row(rear, a, b, 1.54, false);
+  }
+
+  // Break the low beds opposite the entry and before each lantern.
+  // Infer the seating bays from the space behind the transit flags.
+  const { bank, transit } = reunionPaths;
+  for (const [a, b] of [[3.1, 8.4], [10.6, 14.83], [27.1, 34.6], [36.8, 40.8]]) {
+    row(bank, a, b, -5.61, false);
+  }
+  const { point } = transit;
+  const [x0, z0] = point(0), [x1, z1] = point(1);
+  const turn = Math.atan2(z0 - z1, x1 - x0);
+  for (const t of [4.2, 23.1]) {
+    landings.push({ width: 3.66, length: 2.14, files: 3, at: (s, d) => point(t - d, 1.2 + s) });
+    seat(mass, point, t, 2.63);
+    const [x, z] = point(t, 2.63);
+    shadows.pad(x, STREET, z, 1.88, 0.64, turn, 0.28, 0.55);
   }
 
   // Carry the foundation planting round the court, leaving breaks
