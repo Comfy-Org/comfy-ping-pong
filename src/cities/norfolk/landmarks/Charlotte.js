@@ -235,7 +235,7 @@ function arcadeGutter(mass, curbLine) {
 }
 
 function scupper(mass, f) {
-  const { band, panel, rect } = f;
+  const { band, point, rect } = f;
   const pan = d => rect(d, 1.74 - d, 0.437 - d, 0);
   band(0, 1.74, 0, 0.005, 0.465, slate);
   mass.loft(pan(0), pan(0.009), 0.005, 0.018, FRONTAGE.roofs[1], { cap: true });
@@ -246,14 +246,37 @@ function scupper(mass, f) {
   band(0.205, 1.535, 0.018, 0.032, 0.408, slate, 0.386);
   inletGrates(mass, f);
   band(0.12, 1.62, 0.018, 0.021, 0.107, FRONTAGE.roofs[1], 0.028);
-  band(0.12, 1.62, 0.018, 0.092, 0.034, FRONTAGE.tires, -0.03);
-  band(0.065, 1.675, 0.092, 0.122, 0.064, slate, -0.284);
-  for (const x of [0.12, 0.83, 1.54]) band(x, x + 0.08, 0.018, 0.095, 0.055, slate, -0.01);
-  for (let i = 0; i < 2; i++) {
-    const x = 0.12 + i * 0.75;
-    band(x, x + 0.734, 0.122, 0.132, 0.016, FRONTAGE.roofs[1], -0.253);
-    panel(x, x + 0.734, 0.095, 0.111, FRONTAGE.silver, 0.07);
-    for (const u of [x + 0.08, x + 0.58]) band(u, u + 0.073, 0.132, 0.135, -0.094, slate, -0.144);
+  // The dark throat is behind the projecting lip. Carry the ribs
+  // back to the granite and splay their feet out over the pan.
+  band(0.12, 1.62, 0.018, 0.092, 0.009, FRONTAGE.tires, -0.03);
+  const hood = d => rect(0.065 + d, 1.675 - d, 0.064 - d, -0.284 + d);
+  mass.loft(hood(0), hood(0.009), 0.092, 0.122, slate, { soffit: true, cap: true });
+  for (const x of [0.16, 0.87, 1.58]) {
+    mass.loft(rect(x - 0.048, x + 0.048, 0.081, -0.01), rect(x - 0.033, x + 0.033, 0.053, -0.01),
+      0.018, 0.092, slate);
+  }
+  // Two chamfered access lids sit over the grates. Each pair of
+  // recessed lifting slots straddles the raised anti-slip ribs.
+  for (const x of [0.495, 1.245]) {
+    const lid = (w, cut) => [
+      [-w + cut, 0.016], [w - cut, 0.016], [w, 0.016 - cut], [w, -0.253 + cut],
+      [w - cut, -0.253], [cut - w, -0.253], [-w, -0.253 + cut], [-w, 0.016 - cut],
+    ].map(([u, v]) => point(x + u, v));
+    mass.loft(lid(0.367, 0.032), lid(0.36, 0.025), 0.122, 0.132, FRONTAGE.roofs[1], { cap: true });
+    band(x - 0.34, x + 0.34, 0.101, 0.112, 0.068, FRONTAGE.silver, 0.054);
+    for (const u of [x - 0.25, x + 0.25]) {
+      mass.block(rect(u - 0.045, u + 0.045, -0.095, -0.143), {
+        base: 0.132, top: 0.133, tone: FRONTAGE.tires, roof: FRONTAGE.tires, edges: false,
+      });
+      for (const d of [-0.145, -0.104]) {
+        band(u - 0.05, u + 0.05, 0.132, 0.136, d + 0.011, slate, d);
+      }
+    }
+    for (let j = -3; j <= 3; j++) {
+      const u = x + 0.051 * j;
+      mass.loft(rect(u - 0.011, u + 0.011, -0.032, -0.205),
+        rect(u - 0.006, u + 0.006, -0.038, -0.199), 0.132, 0.136, slate, { cap: true });
+    }
   }
 }
 

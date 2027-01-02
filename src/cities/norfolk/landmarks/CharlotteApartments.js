@@ -26,7 +26,7 @@ function shopPier(mass, f, x, depth, entry) {
     mass.loft(block, block, levels[i - 1], levels[i] - 0.018,
       entry ? lintel : precast, { cap: true, soffit: true });
   }
-  if (entry) pierLight(f, x + 0.135, 0.056);
+  if (entry) pierLight(mass, f, x + 0.135, 0.056);
 }
 
 // Keep the flanking flags inside the glazed returns. Fold the leading
