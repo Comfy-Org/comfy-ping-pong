@@ -123,7 +123,7 @@ function hotelShops({ mass, glass: shops, formwork }, glass, f, onGranby, base) 
 
 // Open flights run behind the outside rails. Landings align with the
 // narrow second window and the top gallery, clear of the corner stone.
-export function escapeFlights(mass, f, x, base, floor) {
+export function escapeFlights(mass, f, x, base, floor, lastLanding = 6) {
   const { rect, band } = f;
   for (let k = 0; k < 6; k++) {
     const y = base + floor * k + 0.24;
@@ -139,6 +139,9 @@ export function escapeFlights(mass, f, x, base, floor) {
       const t = x - 1.94 + 3.88 * j / 22;
       band(t - 0.023, t + 0.023, y, y + 1, 1.4, slate, 1.35);
     }
+    // The short Brooke stair ends on the upper walk. The taller
+    // stacks continue past the sixth landing onto the roof.
+    if (k === lastLanding) break;
     for (const d of [0.41, 1.17]) {
       const section = t => rect(t - 0.11, t + 0.11, d + 0.055, d - 0.055);
       mass.loft(section(x - run), section(x + run), y, y + floor, slate);

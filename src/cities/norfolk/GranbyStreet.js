@@ -20,7 +20,7 @@ import { olneyGarage } from './landmarks/GranbyApproach.js';
 import { shulmanShops } from './landmarks/GranbyCivic.js';
 import { collegeShop, collegeDoors, adamsShop, paintedShop, displayInset, shopCuts, awningShop, loraineBays } from './landmarks/GranbyCollege.js';
 import { merchantShops } from './landmarks/GranbyTazewell.js';
-import { brookeEntry } from './landmarks/GranbyBrooke.js';
+import { brookeCornerDoors, brookeEntry } from './landmarks/GranbyBrooke.js';
 import { garageBays, hotelDoorAxis, plumePlan } from './landmarks/GranbyMain.js';
 import { studioEntries, studioRecess } from './landmarks/GranbyStudios.js';
 
@@ -2614,6 +2614,19 @@ function brookeWalk(paths, avenues, kerbs, asphalt, mass, buildings) {
   const walk = [[-174.25, 596.37], [-174.25, 614], [-174.74, 620], [-174.74, 661.61]];
   const halfWalk = 1.2;
   panels(downtown, walk, 2 * halfWalk);
+  // The shop turns onto Brooke. Project the recessed thresholds to
+  // their own sidewalk, with the wide end of the fan at the display.
+  const corner = buildings.find(b => b.id === 408624568).ring;
+  const [near, far] = paths.find(p => p.id === 1217203292).pts;
+  for (const { edge, x, half, depth, opening, inset } of brookeCornerDoors) {
+    const { point } = edgeFrame(corner[edge], corner[edge + 1]);
+    const [a, b] = edge === 2 ? [far, near] : walk;
+    const width = 2 * opening;
+    shopLanding(avenues.landings, d => point(x - d, -depth), width, 2, a, b, halfWalk);
+    const { at, length } = avenues.landings.at(-1);
+    avenues.walks.shape([point(x - half, -inset), at(0, opening), at(0, -opening),
+      point(x + half, -inset), at(length, -opening), at(length, opening)]);
+  }
   // Follow the splayed glass from the recessed doors out to the
   // shop line. Finish each apron at the through walk, not the gutter.
   for (const [id, steel] of [[408624569, true], [408624571, false]]) {
@@ -2652,16 +2665,22 @@ function brookeWalk(paths, avenues, kerbs, asphalt, mass, buildings) {
   // carriageway. Keep a continuous brick margin behind the granite.
   const lip = walk[2][0] + halfWalk + 0.31 + 0.19;
   const start = 23.4, stall = 6.4, end = start + 3 * stall;
-  const shoulder = (s, run) => Array.from({ length: 13 }, (_, i) => {
-    const t = i / 12, u = s + run * t;
-    const [x, z] = west(u);
-    return [THREE.MathUtils.lerp(x, lip, THREE.MathUtils.smootherstep(t, 0, 1)), z];
-  });
+  // Pair circular sweeps at each end of the parking lane. Correct
+  // the last tangent for the skew between the road and the paving.
+  const shoulder = (s, run) => {
+    const depth = west(s)[0] - lip;
+    const at = (u, d) => {
+      const [x, z] = west(u);
+      return [THREE.MathUtils.lerp(x, lip, d / depth), z];
+    };
+    return parkingShoulder(at, 0, depth, Math.abs(run))(s, Math.sign(run));
+  };
   const edge = [west(0), ...shoulder(16.8, start - 16.8),
     ...shoulder(48.8, end - 48.8).reverse(), west(lane.length)];
   asphalt.shape([west(0, -0.42), ...edge, west(lane.length, -0.42)]);
   kerbs.ribbon(edge, 0.53, false);
   banks(mass, borders, edge, 0, [-1]);
+  stoneGutter(avenues.walks, edge, 1);
   // Ease the gutter out of the traffic lane between the two ramps.
   // Both ends meet the existing crosswalks at their original widths.
   const taper = (s, direction) => Array.from({ length: 7 }, (_, i) =>
@@ -2683,10 +2702,27 @@ function brookeWalk(paths, avenues, kerbs, asphalt, mass, buildings) {
   }
   banks(mass, borders, [[-167.77, 656.02], [-167.86, 660.55]], 7.5, [-1]);
   banks(mass, borders, [[-167.77, 656.02], [-167.84, 658.2]], 7.5, [1]);
-  banks(mass, borders, [[-176.83, 590.87], [-196.11, 590.61], [-212.9, 591.38]], 5, [1]);
+  // Follow the bend in Brooke. The stone eases around the service
+  // entrance, leaving the full width of the scored walk alongside it.
+  const side = [[-176.83, 593.37], [-180.2, 593.32]];
+  for (let i = 1; i <= 8; i++) {
+    const t = i / 8;
+    side.push([-180.2 - 5.4 * t, 593.32 - .49 * THREE.MathUtils.smoothstep(t, 0, 1)]);
+  }
+  side.push([-196.11, 592.7], [-202.2, 592.99]);
+  for (let i = 1; i <= 8; i++) {
+    const t = i / 8;
+    side.push([-202.2 - 5.4 * t, 592.99 + .25 * t + .16 * THREE.MathUtils.smoothstep(t, 0, 1)]);
+  }
+  side.push([-212.9, 593.44]);
+  avenues.crossingBed.shape([[-176.83, 592.51], ...side, [-212.9, 592.51]]);
+  kerbs.ribbon(side, .56, false);
+  banks(mass, borders, side, 0, [1]);
   banks(mass, borders, [[-213.13, 674.67], [-179.2, 669.33], [-176.94, 668.95]], 7.5, [1]);
 
-  granbyReturn(mass, borders, kerbs, asphalt, -170.98, 593.43, -1, 1, -0.01, 1.72);
+  // Cut the final paving layer back to the curved lip. Both tactile
+  // pads meet here, so the entire return stays at crossing height.
+  granbyReturn(mass, borders, kerbs, avenues.crossingBed, -170.98, 593.43, -1, 1, -0.01, 1.24);
   granbyReturn(mass, borders, kerbs, asphalt, -171.65, 664.28, -1, -1, 0.16, 1.47, true);
 
   granbyCrossing(avenues, [-175.12, 588.38], [-174.79, 593.4], 3.9, 1.77);
