@@ -3,7 +3,8 @@ import { Flat } from '../geometry.js';
 // A single sheet for the ranks. Top of each cell is the wheel stop.
 // Leave a gutter around each patch so mipmaps pick up neutral asphalt.
 const columns = 4, rows = 2, margin = 0.04;
-const accessible = 6, aisle = 7;
+export const accessible = 6;
+const aisle = 7;
 
 function accessMark(g, palette) {
   g.fillStyle = palette.blue;
