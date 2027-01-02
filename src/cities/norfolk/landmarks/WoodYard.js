@@ -24,15 +24,27 @@ export function woodGuard({ band, panel }, l, r, y) {
 // The light frames project on the upper floors only. Stop the cladding
 // short of the brick heads below and turn its sides back to the wall.
 function whiteBay({ band, panel }, l, r) {
-  band(l - 0.16, r + 0.16, 3.86, 10.13, 0.45, lintel, -0.29);
-  for (const y of [3.86, 10.13]) band(l - 0.22, r + 0.22, y, y + 0.11, 0.57, precast, -0.16);
-  for (const y of [4.02, 6.95]) {
-    for (const x of [l, (l + r) / 2]) {
-      panel(x + 0.045, x + (r - l) / 2 - 0.045, y, y + 0.63, precast, 0.467);
-      panel(x + 0.09, x + (r - l) / 2 - 0.09, y + 0.05, y + 0.58, t.paint[0], 0.483);
-    }
+  const x = (l + r) / 2;
+  // A pair of boxed cheeks carries the cap. The centre stays open
+  // down to the recessed sashes, including under the projecting head.
+  for (const [a, b] of [[l - 0.16, l + 0.06], [r - 0.06, r + 0.16]]) {
+    band(a, b, 3.97, 10.13, 0.45, lintel, -0.29);
   }
   for (const u of [l, r]) band(u - 0.066, u + 0.066, 3.97, 10.13, 0.59, lintel, 0.44);
+  for (const y of [3.86, 10.13]) band(l - 0.22, r + 0.22, y, y + 0.11, 0.61, precast, -0.29);
+  band(l + 0.06, r - 0.06, 9.87, 10.13, 0.45, lintel, -0.29);
+  band(l - 0.18, r + 0.18, 10.24, 10.29, 0.58, t.slate, -0.09);
+
+  // Two recessed panels between the rails, split on the sash axis.
+  for (const [base, top] of [[3.97, 4.77], [6.73, 7.91]]) {
+    band(l + 0.06, r - 0.06, base, top - 0.11, 0.36, precast, -0.29);
+    band(l, r, base, base + 0.11, 0.55, lintel, 0.36);
+    band(l, r, top - 0.14, top - 0.11, 0.48, lintel, 0.36);
+    band(x - 0.048, x + 0.048, base + 0.11, top - 0.14, 0.48, lintel, 0.36);
+    for (const u of [l, x]) {
+      panel(u + 0.105, u + (r - l) / 2 - 0.105, base + 0.16, top - 0.19, t.paint[0], 0.378);
+    }
+  }
 }
 
 function yardWindows({ mass, brick }, glass, f, x, top, style, seed) {
@@ -50,9 +62,18 @@ function yardWindows({ mass, brick }, glass, f, x, top, style, seed) {
     const upper = head > 4, guard = upper && rail, white = upper && bay;
     const sill = head - (guard ? 2.41 : 1.96);
     if (white) {
-      sash(glass, f, x, 2 * half - 0.12, sill, head, seed, 0.45);
-      band(l, r, head, head + 0.09, 0.55, lintel, 0.45);
-      band(l, r, sill - 0.085, sill, 0.61, lintel, 0.45);
+      // The white projecting surround is deeper than the sash.
+      // Slope the exposed stool from the frame to the outer drip.
+      sash(glass, f, x, 2 * half - 0.12, sill, head, seed, 0.15);
+      const rail = sill + (head - sill) * 0.56;
+      band(l + 0.06, r - 0.06, rail, rail + 0.068, 0.3, lintel, 0.216);
+      for (const u of [l + 0.09, x, r - 0.09]) {
+        band(u - 0.034, u + 0.034, sill, head, 0.329, lintel, 0.202);
+      }
+      if (head > 9) band(l, r, head, head + 0.11, 0.55, lintel, 0.45);
+      band(l, r, sill - 0.11, sill - 0.047, 0.61, lintel, -0.29);
+      const stool = d => f.rect(l, r, d, -0.29);
+      mass.loft(stool(0.61), stool(0.26), sill - 0.047, sill, lintel, { cap: true });
     } else {
       wall(base, sill);
       brickFace(brick, point(l), back.point(l), head, masonry[2], sill, { offset: -l - depth, rise: sill });

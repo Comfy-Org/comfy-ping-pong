@@ -240,6 +240,41 @@ function woodCrown({ mass, brick }, { band, rect, point }, x, top, peaked, tone)
   }
 }
 
+// Above the Wood shops, the two tall leaves behind each rail share
+// a stone head. The shorter triplets have upright brick courses and
+// three sill stones, with their joints directly under the mullions.
+function woodOpening({ mass, brick }, glass, f, upper, { l, r, sill, head, tone, guard, seed }) {
+  const { point, band, panel, rect } = f;
+  const panes = guard ? 2 : 3, width = (r - l) / panes;
+  brickFace(brick, point(l, 0.017), upper.point(l), head, tone, sill, { offset: -l - 0.24, rise: sill });
+  brickFace(brick, upper.point(r), point(r, 0.017), head, tone, sill, { offset: -r - 0.017, rise: sill });
+  lights(glass, upper, l, r, sill, head, panes, lintel, seed);
+  upper.band(l, r, head - 0.54, head - 0.47, 0.129, lintel);
+  for (const y of [sill, head - 0.069]) upper.band(l, r, y, y + 0.069, 0.117, lintel);
+  for (let k = 0; k <= panes; k++) {
+    const u = l + k * width;
+    upper.band(u - 0.038, u + 0.038, sill, head, 0.148, lintel);
+  }
+  if (guard) {
+    band(l - 0.12, r + 0.12, head, head + 0.18, 0.09, precast, -0.24);
+    woodGuard(f, l, r, sill);
+    return;
+  }
+  band(l - 0.12, r + 0.12, head, head + 0.18, 0.079, cornice, -0.24);
+  const span = r - l + 0.24, count = Math.round(span / 0.104), step = span / count;
+  for (let k = 0; k < count; k++) {
+    const u = l - 0.12 + k * step;
+    panel(u + 0.005, u + step - 0.005, head + 0.01, head + 0.17, masonry[0], 0.09);
+  }
+  band(l - 0.09, r + 0.09, sill - 0.12, sill - 0.044, 0.16, precast, -0.24);
+  for (let k = 0; k < panes; k++) {
+    const a = k ? l + k * width + 0.007 : l - 0.09;
+    const b = k === panes - 1 ? r + 0.09 : l + (k + 1) * width - 0.007;
+    const stone = d => rect(a, b, d, -0.24);
+    mass.loft(stone(0.16), stone(-0.151), sill - 0.044, sill, precast, { cap: true });
+  }
+}
+
 function woodFront(shops, glass, f, i, top) {
   const { mass, brick } = shops, { length: w, point, band } = f;
   const cuts = [], n = shopCount(w), pitch = w / n;
@@ -285,11 +320,7 @@ function woodFront(shops, glass, f, i, top) {
     for (const head of [6.7, 9.84]) {
       const y = head - (guard ? 2.39 : 1.96);
       wall(x - half, x + half, base, y);
-      lights(glass, upper, x - half, x + half, y, head, guard ? 2 : 3, lintel, i + j);
-      upper.band(x - half, x + half, head - 0.54, head - 0.47, 0.106, lintel);
-      band(x - half - 0.12, x + half + 0.12, head, head + 0.18, 0.09, guard ? precast : masonry[0], -0.24);
-      if (guard) woodGuard(f, x - half, x + half, y);
-      else band(x - half - 0.09, x + half + 0.09, y - 0.12, y, 0.16, precast, -0.24);
+      woodOpening(shops, glass, f, upper, { l: x - half, r: x + half, sill: y, head, tone, guard, seed: i + j });
       base = head + 0.18;
     }
     wall(x - half, x + half, base, top);
