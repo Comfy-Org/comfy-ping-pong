@@ -4,7 +4,7 @@ import { levelAt } from '../shared/DistanceLOD.js';
 import { Shadows } from './Shadows.js';
 import { STREET } from './landmarks/PodiumLevels.js';
 import { tideCar } from './landmarks/TideCar.js';
-import { lampGlass, walkMetal } from './materials.js';
+import { lampGlass, trainShade, walkMetal } from './materials.js';
 import { axes } from './TideRoute.js';
 import { tideService } from './TideService.js';
 
@@ -30,11 +30,17 @@ function corridor(parent) {
   return chunks;
 }
 
+function pad(z, length) {
+  const shade = new Shadows();
+  shade.pad(0, 0, z, 1.9, length, 0, 0.6, 0.64);
+  return shade.geometry();
+}
+
 function train(models) {
   const group = new Group(), matrix = new Matrix4();
   group.name = 'Tide';
   group.position.y = STREET;
-  let tier, ends, centre, lights, lastDir, lastDistance;
+  let tier, ends, centre, lights, contact, lastDir, lastDistance;
   function batch(geometry, material, count) {
     const mesh = new InstancedMesh(geometry, material, count);
     mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -42,32 +48,18 @@ function train(models) {
     group.add(mesh);
     return mesh;
   }
-  // Share the pavement gradient used by street fittings. The three
-  // patches follow the castings independently, including on the turn.
-  function pad(z, length) {
-    const shade = new Shadows();
-    shade.pad(0, 0, z, 1.9, length, 0, 0.6, 0.64);
-    const mesh = shade.mesh();
-    mesh.matrixAutoUpdate = false;
-    group.add(mesh);
+  // Both cabs share one draw. Reuse the live matrices so the gradients
+  // follow the pivots through a bend without extra per-frame uploads.
+  function patch(geometry, body) {
+    const mesh = new InstancedMesh(geometry, trainShade(), body.count);
+    mesh.instanceMatrix = body.instanceMatrix;
+    mesh.name = 'Contact shade';
+    mesh.renderOrder = -1;
     return mesh;
-  }
-  const middle = pad(0, 5.7), outer = [pad(5.18, 10.2), pad(5.18, 10.2)];
-  function contact(mesh) {
-    mesh.visible = tier === 0;
-    if (mesh.visible) {
-      mesh.matrix.copy(matrix);
-      mesh.matrixWorldNeedsUpdate = true;
-    }
   }
   function pose({ dir, distance }, eye) {
     const axis = axes[dir], [x, z] = axis.at(distance);
     const next = levelAt(Math.hypot(eye.x - x, eye.z - z, eye.y - STREET), tier, lod);
-    // A station dwell can span many frames. Camera motion can still
-    // change the casting and contact patches while the train is stopped.
-    if (next === tier && dir === lastDir && distance === lastDistance) return;
-    lastDir = dir;
-    lastDistance = distance;
     if (next !== tier) {
       tier = next;
       const model = models[tier] ??= tideCar(2 - tier);
@@ -80,20 +72,32 @@ function train(models) {
         ends.geometry = model.cab;
         centre.geometry = model.centre;
       }
+      // The rail cell controls each moving mesh's visibility. Gate the
+      // parent instead, and allocate the pads only on first close approach.
+      if (!tier && !contact) {
+        model.middlePad ??= pad(0, 5.7);
+        model.cabPad ??= pad(5.18, 10.2);
+        contact = new Group().add(patch(model.middlePad, centre), patch(model.cabPad, ends));
+        group.add(contact);
+      }
+      if (contact) contact.visible = tier === 0;
     }
+    // During a dwell the camera can change the casting or reveal the
+    // contact patches, but all tiers use the same pivot transforms.
+    if (dir === lastDir && distance === lastDistance) return;
+    lastDir = dir;
+    lastDistance = distance;
     // Align the short truck to the chord between pivots. Each outer
     // section turns independently from its pivot toward the driven axle.
     const sign = dir ? -1 : 1;
     const front = axis.at(distance + sign * 3.1), rear = axis.at(distance - sign * 3.1);
     matrix.makeRotationY(Math.atan2(front[0] - rear[0], front[1] - rear[1])).setPosition(x, 0, z);
     centre.setMatrixAt(0, matrix);
-    contact(middle);
     for (let i = 0; i < 2; i++) {
       const [u, v] = i ? rear : front;
       const [a, b] = axis.at(distance + sign * (i ? -11.38 : 11.38));
       matrix.makeRotationY(Math.atan2(a - u, b - v)).setPosition(u, 0, v);
       ends.setMatrixAt(i, matrix);
-      contact(outer[i]);
       if (!i) lights.setMatrixAt(0, matrix);
     }
     ends.instanceMatrix.needsUpdate = centre.instanceMatrix.needsUpdate = lights.instanceMatrix.needsUpdate = true;

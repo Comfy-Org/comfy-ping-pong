@@ -70,12 +70,16 @@ export class Shadows {
     this.patch(x, y, z, 0, [[circle(radius), strength], [circle(radius + fade * 0.29), strength * 0.47], [circle(radius + fade), 0]], lift);
   }
 
-  mesh() {
+  geometry() {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.positions, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 4));
     g.setIndex(this.indices);
-    const mesh = new THREE.Mesh(g, groundShade());
+    return g;
+  }
+
+  mesh() {
+    const mesh = new THREE.Mesh(this.geometry(), groundShade());
     mesh.name = 'Contact shade';
     mesh.renderOrder = -1;
     return mesh;

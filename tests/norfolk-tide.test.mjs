@@ -126,10 +126,22 @@ test('Tide culls moving batches inside rail cells and holds uploads during stati
     camera.position.set(x + offset, STREET, z);
     tide.update();
   }
-  look(5);
+  look(200);
   const train = group.getObjectByName('Tide'), cell = train.parent;
+  assert.equal(train.getObjectByName('Contact shade'), undefined);
+  look(5);
   const batches = train.children.filter(m => m.isInstancedMesh);
   assert.deepEqual(batches.map(m => m.count), [2, 1, 1]);
+  const contact = train.getObjectByName('Contact shade').parent;
+  const [middle, outer] = contact.children;
+  assert.deepEqual(contact.children.map(m => m.count), [1, 2]);
+  assert.equal(middle.instanceMatrix, batches[1].instanceMatrix);
+  assert.equal(outer.instanceMatrix, batches[0].instanceMatrix);
+  for (const mesh of contact.children) {
+    assert.ok(mesh.isInstancedMesh && !mesh.castShadow && !mesh.receiveShadow);
+    assert.equal(mesh.renderOrder, -1);
+    assert.ok(mesh.material.vertexColors && mesh.material.transparent && !mesh.material.depthWrite);
+  }
   const versions = () => batches.map(m => m.instanceMatrix.version);
   const stopped = versions();
   const [ends] = batches, closeUp = ends.geometry;
@@ -137,13 +149,19 @@ test('Tide culls moving batches inside rail cells and holds uploads during stati
   look(77);
   assert.deepEqual(versions(), stopped);
   assert.equal(ends.geometry, closeUp);
+  assert.ok(contact.visible);
   look(79);
   const mid = ends.geometry;
   assert.notEqual(mid, closeUp);
+  assert.equal(contact.visible, false);
   look(70);
   assert.equal(ends.geometry, mid);
+  assert.equal(contact.visible, false);
   look(68);
   assert.equal(ends.geometry, closeUp);
+  assert.ok(contact.visible);
+  assert.equal(train.getObjectByName('Contact shade'), middle);
+  assert.deepEqual(versions(), stopped);
 
   // Look along the remaining length of this cell, away from the train.
   camera.position.set(x, STREET + 2, z + 25);
@@ -152,10 +170,11 @@ test('Tide culls moving batches inside rail cells and holds uploads during stati
   group.updateMatrixWorld();
   group.onBeforeRender({}, group, camera);
   assert.ok(cell.visible);
-  for (const mesh of batches) assert.equal(mesh.visible, false);
+  const moving = [...batches, ...contact.children];
+  for (const mesh of moving) assert.equal(mesh.visible, false);
 
   // Cross a cell boundary on the bend. Both cabs, the centre truck
-  // and the headlamps must stay inside their respective moving bounds.
+  // and their lights and contact patches must stay inside moving bounds.
   const matrix = new Matrix4(), point = new Vector3();
   for (seconds of [118, 120, 123, 145, 170, 300 + 118]) {
     tide.update();
@@ -163,12 +182,14 @@ test('Tide culls moving batches inside rail cells and holds uploads during stati
     const [u, v] = axes[dir].at(distance);
     camera.position.set(u, STREET + 2, v - 30);
     camera.lookAt(u, STREET + 2, v);
+    tide.update();
+    assert.ok(contact.visible);
     camera.updateMatrixWorld();
     group.updateMatrixWorld();
     group.onBeforeRender({}, group, camera);
     assert.notEqual(train.parent, cell);
     assert.ok(train.parent.visible);
-    for (const mesh of batches) {
+    for (const mesh of moving) {
       assert.ok(mesh.visible);
       const positions = mesh.geometry.attributes.position;
       for (let i = 0; i < mesh.count; i++) {
