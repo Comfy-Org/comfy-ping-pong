@@ -116,19 +116,19 @@ function raisedField(mass, { point, panel }, x, half, bottom, top, back, front, 
 
 // Round pulls and turned collars on the narrow meeting stiles.
 // The full backplate fits between the centre joint and panel bevel.
-function porticoPull(mass, f, x) {
-  raisedField(mass, f, x, 0.059, 2.193, 3.017, -0.32, -0.299, 0.012, bronze);
-  const axis = d => f.point(x, d);
-  const grip = axis(-0.181);
-  for (const y of [2.31, 2.9]) {
-    tube(mass, axis(-0.299), y, axis(-0.28), y, 0.047, shop, 0.043, 16);
-    tube(mass, axis(-0.28), y, axis(-0.252), y, 0.035, bronze, 0.021, 12);
-    tube(mass, axis(-0.252), y, grip, y, 0.021, shop, 0.021, 12);
+function memorialPull(mass, f, x, depth, low, high) {
+  raisedField(mass, f, x, 0.059, low - 0.117, high + 0.117, depth, depth + 0.021, 0.012, bronze);
+  const axis = d => f.point(x, depth + d);
+  const grip = axis(0.139);
+  for (const y of [low, high]) {
+    tube(mass, axis(0.021), y, axis(0.04), y, 0.047, shop, 0.043, 16);
+    tube(mass, axis(0.04), y, axis(0.068), y, 0.035, bronze, 0.021, 12);
+    tube(mass, axis(0.068), y, grip, y, 0.021, shop, 0.021, 12);
     tube(mass, grip, y - 0.029, grip, y + 0.029, 0.031, shop, 0.031, 12);
     tube(mass, grip, y - 0.038, grip, y - 0.029, 0.022, shop, 0.031, 12);
     tube(mass, grip, y + 0.029, grip, y + 0.038, 0.031, shop, 0.022, 12);
   }
-  tube(mass, grip, 2.348, grip, 2.862, 0.022, shop, 0.022, 12);
+  tube(mass, grip, low + 0.038, grip, high - 0.038, 0.022, shop, 0.022, 12);
 }
 
 // Recess the double doors behind the two middle columns. The return
@@ -157,7 +157,7 @@ function portal(mass, glass, f, x) {
       raisedField(mass, f, t, 0.365, low + 0.025, high - 0.025, -0.358, -0.304, 0.061, enamel);
     }
     raisedField(mass, f, t, 0.491, 1.352, 1.478, -0.325, -0.302, 0.012, shop);
-    porticoPull(mass, f, x + side * 0.081);
+    memorialPull(mass, f, x + side * 0.081, -0.32, 2.31, 2.9);
     const jamb = x + side * 1.38;
     band(jamb - 0.12, jamb + 0.12, landing, 6.06, 0.18, stone);
     band(jamb - 0.17, jamb + 0.17, 5.86, 6.06, 0.23, lintel);
@@ -194,10 +194,29 @@ function gardenDoor(mass, glass, f, x) {
   inner.panel(0, 1.84, 0, 4.02, recess, 0.045);
   for (const side of [-1, 1]) {
     const t = 0.92 + side * 0.44;
-    inner.panel(t - 0.42, t + 0.42, 0.09, 3.11, stationBrick, 0.066);
+    // The garden leaves have two short panels below a tall light.
+    // Keep the meeting stiles wide enough to carry the bronze plates.
+    inner.band(t - 0.43, t + 0.43, 0.086, 3.055, 0.066, stationBrick, 0.044);
+    for (const u of [t - 0.37, t + 0.37]) {
+      inner.band(u - 0.06, u + 0.06, 0.094, 3.055, 0.124, stationBrick, 0.063);
+    }
+    const rail = inner.rect(t - 0.31, t + 0.31, 0.118, 0.061);
+    for (const [base, top] of [[0.094, 0.27], [0.81, 0.96], [1.5, 1.62], [2.97, 3.055]]) {
+      mass.block(rail, { base, top, tone: stationBrick, roof: stationBrick, edges: false, soffit: true });
+    }
+    raisedField(mass, inner, t, 0.402, 0.108, 0.232, 0.116, 0.14, 0.012, shop);
+    memorialPull(mass, inner, 0.92 + side * 0.071, 0.124, 1.053, 1.473);
     for (const y of [0.27, 0.96]) {
       inner.panel(t - 0.31, t + 0.31, y, y + 0.54, bronze, 0.085);
       raisedField(mass, inner, t, 0.29, y + 0.02, y + 0.52, 0.087, 0.124, 0.049, enamel);
+    }
+    // Lap the horizontal stops over the upright ends so the
+    // corners stay closed when looking up from the threshold.
+    for (const u of [t - 0.31, t + 0.31]) {
+      raisedField(mass, inner, u, 0.025, 1.61, 2.98, 0.093, 0.143, 0.012, enamel);
+    }
+    for (const y of [1.62, 2.97]) {
+      raisedField(mass, inner, t, 0.338, y - 0.025, y + 0.025, 0.093, 0.149, 0.012, enamel);
     }
     glass.panel(inner.point(t - 0.31), inner.point(t + 0.31), 1.62, 2.97, recess, 0.097, windows[2]);
     glass.panel(inner.point(t - 0.4), inner.point(t + 0.4), 3.25, 3.85, slate, 0.097, windows[3]);
@@ -206,10 +225,26 @@ function gardenDoor(mass, glass, f, x) {
     band(jamb - 0.12, jamb + 0.12, 3.84, 4.01, 0.335, lintel);
     band(jamb - 0.104, jamb + 0.104, 0, 0.32, 0.299, granite);
   }
-  band(x - 0.92, x + 0.92, 0, 0.086, 0.305, granite, -reveal);
+  // Tie the transom to the meeting joint and return its bottom
+  // moulding across both leaves, just clear of the door heads.
+  for (const u of [0.48, 0.92, 1.36]) {
+    raisedField(mass, inner, u, 0.025, 3.25, 3.85, 0.126, 0.162, 0.011, enamel);
+  }
+  inner.band(0, 1.84, 3.123, 3.25, 0.146, stationBrick, 0.044);
+  inner.band(0.032, 1.808, 3.205, 3.266, 0.178, enamel, 0.14);
+  inner.band(0.032, 1.808, 3.838, 3.879, 0.161, enamel, 0.079);
+
+  // Fall to the paving within the existing sill footprint.
+  const sill = d => f.rect(x - 0.92, x + 0.92, d, -reveal);
+  mass.loft(sill(0.305), sill(0.235), 0, 0.05, granite);
+  mass.loft(sill(0.235), sill(-0.085), 0.05, 0.086, stone, { cap: true });
+  // The projecting drip and sloped cap stop short of the pilasters.
+  band(x - 1.14, x + 1.14, 3.974, 4.01, 0.366, cornice, -reveal);
   band(x - 1.2, x + 1.2, 4.01, 4.18, 0.414, stone, -reveal);
-  band(x - 1.24, x + 1.24, 4.18, 4.24, 0.452, lintel, -reveal);
-  band(x - 1.04, x + 1.04, 4.24, lowerHead, 0.053, granite, -reveal);
+  const drip = f.rect(x - 1.24, x + 1.24, 0.452, -reveal);
+  mass.loft(f.rect(x - 1.2, x + 1.2, 0.414, -reveal), drip, 4.18, 4.224, lintel);
+  mass.loft(drip, f.rect(x - 1.04, x + 1.04, 0.053, -reveal), 4.224, 4.298, stone, { cap: true });
+  band(x - 1.04, x + 1.04, 4.298, lowerHead, 0.053, granite, -reveal);
   f.panel(x - 0.87, x + 0.87, 4.45, 5.93, cornice, 0.063);
   raisedField(mass, f, x, 0.811, 4.51, 5.87, 0.066, 0.128, 0.074, stone);
 }
