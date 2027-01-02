@@ -95,21 +95,14 @@ function postalHall(shops, { glass, decks }, r) {
   shell(shops, decks, ring, top, tone, 6, (f, i) => {
     if (i <= 6) {
       postalReturn(shops.mass, f);
-      if (i === 6) postalPlinth(shops.mass, f);
+      if (i === 6) postalPlinth(shops.mass, shops.brick, f);
     }
   }, { insets, finished: wing });
   const front = face(shops.mass, r[16], r[17]);
-  const upper = front.rect(6, 57, -8, -36);
-  shops.mass.block(upper, { base: 6.28, top: 7.91, tone: cornice, roof: roofs[0] });
-  roofSheets(decks, upper, 7.94, 0);
+  clerestory(shops.mass, glass, decks, front);
   for (const x of [16, 47]) airBank(shops.mass, front, x, 22, 7.94, 3);
   const court = face(shops.mass, r[18], r[19]);
   for (const x of [14, 45]) airBank(shops.mass, court, x, 17, 6.3, 2);
-  around(shops.mass, upper, (f, i) => {
-    clerestory(shops.mass, f, i % 2);
-    if (i % 2 === 0) lights(glass, f, 1, f.length - 1, 6.53, 7.56, 24, slate);
-    f.band(-0.23, f.length + 0.23, 7.71, 8.02, 0.26, precast, -0.33);
-  });
 }
 
 // The red panel tower marks the corner of the two public elevations.
