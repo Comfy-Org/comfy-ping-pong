@@ -4,7 +4,9 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 import { shopCount } from '../landmarks/MarinerShops.js';
 import { postalBays } from '../landmarks/PostalHall.js';
 import { inletApron } from './BoulevardFrontage.js';
-import { forkPans, gutterPans, marinerVerge, poseyVerge, sapling } from './ChurchVerges.js';
+import {
+  fenchurchGarden, forkPans, gutterPans, marinerVerge, poseyVerge, sapling,
+} from './ChurchVerges.js';
 import { driveSill, eastGutter } from './EastCorners.js';
 import { banks } from './WalkRuns.js';
 
@@ -539,7 +541,7 @@ export function marinerWalk(avenues, surfaces, ring, drive, lot, pave, plates) {
 // The Fenchurch footway cuts across three parking aisles. Leave the
 // full width of each drive flush and run two files of scored concrete
 // through it. Turn the curb back on the planted strips at each mouth.
-export function fenchurchAisles(avenues, surfaces, walk, roads, pave, freemason) {
+export function fenchurchAisles(avenues, surfaces, walk, roads, pave, freemason, fenWalk) {
   const { grass, landings } = avenues;
   const { mass, paving, shadows } = surfaces;
   const curb = courtCurb(avenues, surfaces);
@@ -560,35 +562,84 @@ export function fenchurchAisles(avenues, surfaces, walk, roads, pave, freemason)
   }
   grass.shape([...lawn, [457, 303], [475, 305], [487, 188]]);
 
-  const outer = roads.get(1285433578), middle = roads.get(1285433579);
-  const lanes = [outer, middle, outer];
+  // Walk west from the inside mitre of the Fenchurch bend. The
+  // centre score of the first pair of flags lands on the mitre itself.
   const frames = walk.slice(1).map((b, i) => edgeFrame(walk[i], b));
-  let start = frames[0].point(1.2);
-  for (const [i, lane] of lanes.entries()) {
-    const { point, length } = frames[i];
-    const next = frames[i + 1];
-    const half = lane.width / 2 + 0.51;
-    const a = point(length - half), b = next.point(half);
-    pave([start, a]);
-    const apron = edgeFrame(a, b);
-    landings.push({ at: apron.point, length: apron.length, width: 2.4, files: 2 });
-    start = b;
+  const bank = [];
+  banks(mass, bank, fenWalk, 2.4, [-1], false);
+  const [north, joint, south] = bank[0].stations.map(at => at(0));
+  const arms = [edgeFrame(joint, north), edgeFrame(joint, south)];
+  landings.push({ width: 2.4, length: 2, at(t, d) {
+    const a = arms[d < 0 ? 0 : 1].point(Math.abs(d));
+    const b = frames[0].point(3.2, d);
+    return a.map((v, k) => v + (b[k] - v) * t / 2);
+  } });
+
+  // The outside aisle doubles back on itself. Use the two tangents
+  // of each crossing for the ends of the flags, including the short
+  // west spur. Both files meet the next straight run without a wedge.
+  const outer = roads.get(1285433578), middle = roads.get(1285433579);
+  const lanes = [
+    { north: outer.pts[7], south: outer.pts[5], half: outer.width / 2 + 0.42 },
+    { north: middle.pts[0], south: middle.pts[2], half: middle.width / 2 + 0.42 },
+    { north: outer.pts[0], south: outer.pts[2], half: outer.width / 2 + 0.42 },
+  ];
+  let start = frames[0].point(3.2);
+  for (const [i, { half }] of lanes.entries()) {
+    const { point, length } = frames[i], next = frames[i + 1];
+    pave([start, point(length - half)]);
+    landings.push({ width: 2.4, length: 2 * half, at(t, d) {
+      const a = point(length - half, d), b = next.point(half, d);
+      return a.map((v, k) => v + (b[k] - v) * t / (2 * half));
+    } });
+    start = next.point(half);
   }
   pave([start, walk.at(-1)]);
 
-  // Both noses of each lawn are chamfered. Drop the last stone at
-  // the walking line, including on the oblique outer aisle.
-  for (let i = 1; i < lanes.length; i++) {
+  // Intersect the gutter edge with the cross sections of the walk.
+  // Each drive changes bearing at the path, so use its own tangent
+  // on each side. The offset includes the full width of the pan.
+  // Positive hand faces the west bank, positive side faces south.
+  const returnAt = (i, side, hand) => {
+    const lane = lanes[i], [x, z] = walk[i + 1];
+    const [u, v] = side < 0 ? lane.north : lane.south;
+    const { point, length } = frames[hand > 0 ? i + 1 : i];
+    const [a, b] = point(0), [c, e] = point(1);
+    const angle = Math.atan2(v - z, u - x) - Math.atan2(e - b, c - a);
+    const across = Math.abs(Math.sin(angle)), along = Math.cos(angle);
+    const start = hand > 0 ? 0 : length;
+    const lip = start + hand * lane.half / across;
+    return (d, inset = 0) => point(lip + d * along / across + hand * inset, side * d);
+  };
+
+  // Continue along the lawn to the east, stopping short of the
+  // transverse lane at the north end and the tree at the south end.
+  for (const side of [-1, 1]) {
+    const at = returnAt(0, side, -1), end = side < 0 ? 8.45 : 12.8;
+    curb([at(1.22), at(end)], side);
+    grass.shape([at(1.22), at(end), frames[0].point(4, side * end), frames[0].point(4, side * 1.2)]);
+  }
+  // Round the four islands into the parking rows. Only the dropped
+  // ends reach the path. The tree wells keep their original stations.
+  const nose = at => {
+    const edge = [at(1.22)];
+    for (let j = 0; j <= 4; j++) {
+      const angle = j * Math.PI / 8;
+      edge.push(at(2.68 + 0.88 * Math.sin(angle), 0.88 * (1 - Math.cos(angle))));
+    }
+    return edge;
+  };
+  for (const i of [1, 2]) {
     const { point, length } = frames[i];
-    const l = lanes[i - 1].width / 2 + 0.44, r = length - lanes[i].width / 2 - 0.44;
     for (const side of [-1, 1]) {
-      const at = (t, d) => point(t, side * d);
-      const edge = [at(l, 1.57), at(l, 2.81), at(l + 0.24, 3.32), at(l + 0.81, 3.56),
-        at(r - 0.81, 3.56), at(r - 0.24, 3.32), at(r, 2.81), at(r, 1.57)];
+      const edge = [...nose(returnAt(i - 1, side, 1)), ...nose(returnAt(i, side, -1)).reverse()];
       curb(edge, -side);
-      grass.shape([...edge, at(r, 1.12), at(l, 1.12)]);
+      grass.shape(edge);
       const id = 13248289380 + 2 * i + (side > 0 ? 1 : 0);
-      sapling(avenues, mass, paving, shadows, at, id, length / 2 + side * 1.82, 2.27, 0.59, 0.67);
+      sapling(avenues, mass, paving, shadows, (t, d) => point(t, side * d),
+        id, length / 2 + side * 1.82, 2.27, 0.59, 0.67);
     }
   }
+  fenchurchGarden(avenues, surfaces, frames);
+  return frames;
 }

@@ -9,7 +9,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 // Short hedges separated by the doors, tree wells and drive cuts. Offsets
 // are to the centre of the bed, measured from the same faces as the walks.
 export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, church, [worksWall, worksWing],
-  { reunion, reunionPaths, garden, postalWall, trees, landings }) {
+  { reunion, reunionPaths, garden, postalWall, trees, aisleWalk, landings }) {
   const row = (frame, start, end, offset, edging = true) => {
     const { point } = frame;
     const rim = (l, r, d) => [point(l, offset + d), point(r, offset + d),
@@ -149,6 +149,14 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, 
   // each balcony stack. Leave the splayed stone approach clear.
   for (const [a, b] of [[10, 13.64], [14.38, 20], [20.67, 25.32], [36.8, 41], [41.68, 46.18]]) {
     row(church, a, b, 1.22, false);
+  }
+
+  // Short low beds face the lights across the Fenchurch aisle walk.
+  // Leave the noses open for drivers and stop before the mulch rings.
+  for (const i of [1, 2]) {
+    const run = aisleWalk[i];
+    const centre = run.length / 2 + (i === 1 ? 2.1 : -2.1);
+    row(run, centre - 1.59, centre + 1.59, i === 1 ? -2.23 : 2.23, false);
   }
 
   // Low planting around the Fenchurch bend. Split at the path from

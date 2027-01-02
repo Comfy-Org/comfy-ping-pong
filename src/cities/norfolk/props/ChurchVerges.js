@@ -645,6 +645,21 @@ export function fenchurchVerge(avenues, { mass, paving, shadows }, stations, wal
   }
 }
 
+// The Fenchurch footway opens into lawn at the street end. Set the
+// bench back on its own flags, opposite the light. Repeat the iron
+// lanterns between the staggered tree wells, away from the aisles.
+export function fenchurchGarden({ landings }, { mass, shadows }, [entry, east, west]) {
+  const { point } = entry;
+  const t = 5.82;
+  landings.push({ length: 2.04, width: 3.2, files: 3, at: (s, d) => point(t - d, 1.2 + s) });
+  seat(mass, point, t, 2.55);
+  const [x, z] = point(t, 2.55), [a, b] = point(t + 1, 2.55);
+  shadows.pad(x, STREET, z, 1.88, 0.64, Math.atan2(z - b, a - x), 0.28, 0.55);
+  woodLantern(mass, point(5.24, -2.28));
+  woodLantern(mass, east.point(east.length / 2 - 2.24, 2.24));
+  woodLantern(mass, west.point(west.length / 2 + 2.24, -2.24));
+}
+
 // Mariner Street, Virginia Housing Kindred study p. 22. The concrete
 // flags sit between the open lawn and a narrow planting strip. Keep
 // the trees and iron footings clear of the two crossing landings.

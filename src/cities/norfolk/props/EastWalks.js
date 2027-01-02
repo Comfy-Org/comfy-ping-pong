@@ -618,7 +618,8 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   const firstFlag = downtown.length;
   pave([north.point(6.87, 1.2), ...fenWalk, [469.42, 299.37]]);
   downtown[firstFlag].startCut = skew(downtown[firstFlag], freemasonWalk.slice(2, 4));
-  fenchurchAisles(avenues, { mass, paving, shadows, drains }, aisles, roads, pave, freemasonWalk);
+  const aisleWalk = fenchurchAisles(avenues, { mass, paving, shadows, drains },
+    aisles, roads, pave, freemasonWalk, fenWalk);
   // Turn into the end of the parking aisle clear of the tree on the bend.
   const aisle = road(1285433578)[5];
   pave([[469.42, 299.37], [467.58, 300.58], [455.28, 300.12], [453.68, 298.49],
@@ -671,7 +672,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   eastLadders(avenues);
   eastCorners(avenues, mass, shrubs, shadows);
   eastPlanting(plan, mass, shrubs, shadows, lobby, chapelRing, gable, churchWall, frontage,
-    { reunion, reunionPaths, garden, postalWall, trees, landings: avenues.landings });
+    { reunion, reunionPaths, garden, postalWall, trees, aisleWalk, landings: avenues.landings });
   return crossingDetails(avenues, mass, plates);
 }
 
