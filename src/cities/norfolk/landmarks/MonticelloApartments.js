@@ -1088,13 +1088,9 @@ export function stationBase(mass, bricks, ring, decks) {
     const i = edge + 1;
     const f = face(mass, ring[i], ring[i + 1]);
     const { point: mouth, band, panel } = f;
-    garagePortal(f, 0, portal, depth, false);
+    garagePortal(mass, f, 0, portal, depth, false);
     ground.push(mouth(-portal, -depth), mouth(portal, -depth));
     panel(-portal, portal, 0, soffit, FRONTAGE.tires, -depth + 0.03, slate);
-    for (let j = 0; j < 10; j++) {
-      const y = 0.22 + j * 0.32;
-      panel(-portal, portal, y, y + 0.084, recess, -depth + 0.07);
-    }
     for (const sign of [-1, 1]) {
       const x = sign * portal;
       band(x - 0.36, x + 0.36, 0, soffit, 0.16, lintel, -0.58);
@@ -1184,7 +1180,7 @@ function bankEntrance(mass, glass, f, centre, stone) {
   stone(f, 0, left);
   stone(f, right, door);
   stone(f, end, f.length);
-  garagePortal(f, centre, right - centre, depth, true);
+  garagePortal(mass, f, centre, right - centre, depth, true);
   band(left, right, 0, soffit, -depth + 0.04, FRONTAGE.tires, -depth);
   band(left, right, 0, 0.025, 0, slate, -depth);
   for (const x of [left, right]) {
