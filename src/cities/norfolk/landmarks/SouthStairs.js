@@ -18,8 +18,8 @@ export function stairWalls(ring) {
 
 // Young Terrace street photographs show a solid pale stair cheek,
 // a dark picket rail and a single screened door under a short hood.
-export function stairEntry(mass, glass, f, direction) {
-  const { length: w, rect, band, panel, point } = f;
+export function stairEntry(mass, glass, f, back, direction) {
+  const { length: w, rect, band, panel } = f;
   const x = w / 2, landing = 2.94, steps = 17, rise = landing / steps;
   const edge = x + direction * 0.72, toe = x - direction * 0.72;
   const pitch = (x - 1.02) / (steps - 1);
@@ -52,17 +52,23 @@ export function stairEntry(mass, glass, f, direction) {
   for (let i = 1; i <= 8; i++) post(toe + (edge - toe) * i / 8, landing, 1.184, i === 8 ? 0.039 : 0.019);
   for (let i = 1; i < 7; i++) post(edge, landing, 1.184 * i / 7, 0.019);
 
+  // The screen sits inside the brick jambs. Leave the hood and
+  // its knee braces on the outer wall above the original landing.
+  const { band: rail, panel: leaf, point } = back;
   for (const sign of [-1, 1]) {
-    const u = x + sign * 0.556;
-    band(u - 0.054, u + 0.054, landing, 5.36, 0.169, t.lintel);
+    const u = x + sign * 0.567;
+    rail(u - 0.066, u + 0.066, landing, 5.36, 0.169, t.lintel);
   }
-  band(x - 0.554, x + 0.554, landing, 5.35, 0.096, t.lintel);
-  band(x - 0.634, x + 0.634, 5.279, 5.368, 0.192, t.precast);
-  panel(x - 0.501, x + 0.501, landing + 0.09, 5.279, t.slate, 0.113);
-  glass.panel(point(x - 0.455), point(x + 0.455), 4.04, 5.235, t.tires, 0.124, t.recess);
-  band(x - 0.51, x + 0.51, 3.936, 4.04, 0.144, t.lintel, 0.096);
+  rail(x - 0.554, x + 0.554, landing, 5.35, 0.096, t.lintel);
+  rail(x - 0.634, x + 0.634, 5.279, 5.37, 0.192, t.precast);
+  leaf(x - 0.501, x + 0.501, landing + 0.09, 5.279, t.slate, 0.113);
+  leaf(x - 0.425, x + 0.425, landing + 0.19, 3.85, t.tires, 0.124, t.windows[2]);
+  glass.panel(point(x - 0.455), point(x + 0.455), 4.04, 5.235, t.windows[2], 0.124, t.sky);
+  rail(x - 0.51, x + 0.51, 3.936, 4.04, 0.144, t.lintel, 0.096);
+  rail(x - 0.46, x + 0.46, 4.61, 4.655, 0.148, t.slate, 0.115);
   const pull = x - direction * 0.403;
-  band(pull - 0.047, pull + 0.047, 3.86, 4.096, 0.172, t.bronze, 0.109);
+  rail(pull - 0.047, pull + 0.047, 3.86, 4.096, 0.172, t.bronze, 0.109);
+
   band(x - 1.06, x + 1.06, 5.4, 5.495, 1.328, t.bronze);
   const hip = (half, d) => rect(x - half, x + half, d, 0);
   mass.loft(hip(1.096, 1.36), hip(0.31, 0.13), 5.495, 5.991, t.slate, { cap: true });
@@ -71,6 +77,7 @@ export function stairEntry(mass, glass, f, direction) {
     const brace = d => rect(u - 0.035, u + 0.035, d, d - 0.086);
     mass.loft(brace(0.103), brace(1.12), 5.012, 5.42, t.bronze);
   }
+  return { l: x - 0.64, r: x + 0.64, sill: landing, head: 5.37 };
 }
 
 // Shingles project past the brick to the gutter. The short plumbing

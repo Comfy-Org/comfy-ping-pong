@@ -96,15 +96,15 @@ export function courtGable(mass, f, top) {
   band(x - 0.68, x + 0.68, top + 1.07, top + 1.16, 0.25, t.lintel);
 }
 
-export function courtSash({ panel }, x, y, width, height) {
+export function courtSash(back, wall, x, y, width, height) {
   for (const s of [-1, 1]) {
     const u = x + s * width * 0.25;
-    panel(u - 0.021, u + 0.021, y + 0.06, y + height - 0.06, t.lintel, 0.126);
+    back.panel(u - 0.021, u + 0.021, y + 0.06, y + height - 0.06, t.lintel, 0.126);
   }
   if (y > 2) return;
-  // Narrow foundation vent below the sill.
-  panel(x - 0.42, x + 0.42, 0.47, 0.71, t.recess, 0.067);
-  for (const h of [0.52, 0.61]) panel(x - 0.37, x + 0.37, h, h + 0.034, t.cornice, 0.081);
+  // The vent stays on the outer brick even when the sash is inset.
+  wall.panel(x - 0.42, x + 0.42, 0.47, 0.71, t.recess, 0.067);
+  for (const h of [0.52, 0.61]) wall.panel(x - 0.37, x + 0.37, h, h + 0.034, t.cornice, 0.081);
 }
 
 // The housing authority's Young Terrace exterior shows paired white
