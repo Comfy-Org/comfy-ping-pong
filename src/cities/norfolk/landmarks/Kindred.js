@@ -2,7 +2,10 @@ import { WALK } from '../frame.js';
 import { FRONTAGE } from '../materials.js';
 import { airBank } from './EastRoofs.js';
 import { STREET } from './Podium.js';
-import { reunionBrick, reunionCorner, reunionEntry, reunionHead, reunionReturn } from './Reunion.js';
+import {
+  reunionBrick, reunionCorner, reunionEntry, reunionHead,
+  reunionPanelDepth, reunionPanels, reunionPanelTop, reunionReturn,
+} from './Reunion.js';
 import { balcony, brickFace, face, lights } from './StreetFront.js';
 import { originFronts } from './WoodCorner.js';
 import { roofSheets } from './parts.js';
@@ -35,7 +38,7 @@ export function kindredElevation({ mass, brick, formwork }, glass, a, b, reunion
   const bays = {
     porch: [formwork, recess, 0, 13.95],
     entry: [formwork, recess, 0, 14.5],
-    panel: [formwork, reunion ? slate : lintel, 0.38, 14.18],
+    panel: reunion ? [formwork, slate, reunionPanelDepth, reunionPanelTop] : [formwork, lintel, 0.38, 14.18],
     buff: [brick, masonry[3], 0.62, 14.38],
     brick: [brick, masonry[0], 0.62, 14.38],
   };
@@ -53,16 +56,22 @@ export function kindredElevation({ mass, brick, formwork }, glass, a, b, reunion
       continue;
     }
     const porch = type === 'porch', entry = type === 'entry';
-    const panel = type === 'panel';
+    const metal = reunion && type === 'panel';
     const [wall, tone, depth, top] = bays[type];
     const upper = type === 'brick' ? 10.4 : top;
     const section = d => face(mass, f.point(start, d), f.point(stop, d));
     const grade = section(0), high = depth ? section(depth) : grade;
     const skin = (parts, y, h, d, color) => brickFace(parts, f.point(start, d), f.point(stop, d), h, color, y, { rise: y });
 
-    if (depth) f.band(start, stop, 3.68, upper, depth, tone, -0.04);
+    const pitch = (stop - start) / count;
+    const width = Math.min(pitch - 0.82, reunion ? 3.16 : 2.07);
     skin(reunion ? brick : wall, 0, 3.68, 0, reunion ? masonry[2] : tone);
-    skin(wall, 3.68, upper, depth, tone);
+    if (metal) {
+      reunionPanels(mass, formwork, glass, grade, count, width, Math.floor(start));
+    } else {
+      if (depth) f.band(start, stop, 3.68, upper, depth, tone, -0.04);
+      skin(wall, 3.68, upper, depth, tone);
+    }
     if (upper < top) {
       f.band(start, stop, upper, top, depth, lintel, -0.04);
       skin(formwork, upper, top, depth, lintel);
@@ -84,12 +93,10 @@ export function kindredElevation({ mass, brick, formwork }, glass, a, b, reunion
     }
     if (!entry && !(porch && detailBay)) f.band(start, stop, 0.02, 0.39, 0.078, recess);
 
-    const pitch = (stop - start) / count;
     for (let i = 0; i < count; i++) {
       const x = (i + 0.5) * pitch;
-      const width = Math.min(pitch - 0.82, reunion ? 3.16 : 2.07);
       detailBay?.(grade, high, x, pitch, width, type);
-      for (let storey = 0; storey < 4; storey++) {
+      for (let storey = 0; storey < (metal ? 1 : 4); storey++) {
         const y = storey ? 3.73 + (storey - 1) * 3.33 : 0;
         const facade = storey ? high : grade;
         const seed = Math.floor(start) + i * 5 + storey;
@@ -102,12 +109,12 @@ export function kindredElevation({ mass, brick, formwork }, glass, a, b, reunion
         const sill = y + (porch || entry ? 0.16 : storey ? 0.7 : 0.98);
         const head = y + (storey ? 2.68 : 3.04);
         const panes = width > 2.8 ? 3 : 2;
-        facade.panel(l - 0.09, r + 0.09, sill - 0.08, head + 0.09, panel && reunion ? silver : tires, 0.034);
+        facade.panel(l - 0.09, r + 0.09, sill - 0.08, head + 0.09, metal ? silver : tires, 0.034);
         lights(glass, facade, l, r, sill, head, panes, tires, seed);
         facade.panel(l, r, sill + 0.61, sill + 0.68, tires, 0.089);
         if (reunion && !porch) {
           facade.band(l - 0.08, r + 0.08, sill - 0.1, sill, 0.15, precast);
-          if (panel && !i) facade.panel(0, stop - start, head + 0.1, head + 0.17, silver, 0.048);
+          if (metal && !i) facade.panel(0, stop - start, head + 0.1, head + 0.17, silver, 0.048);
         }
         if (storey && porch) {
           balcony(f, start + x, pitch - 0.32, y, 1.18);
@@ -179,6 +186,8 @@ export function kindred(shops, building, glass, decks, shadows) {
     side(7, [8.2, 'panel', 2], [0, 'brick', 2]);
     side(8, [9, 'brick'], [13, 'porch'], [0, 'panel', 2]);
     side(9, [corner.drive, 'brick'], [0, 'corner']);
+    // Match the two folded panel corners across the block.
+    for (const i of [1, 5]) reunionReturn(shops, ring, i, reunionPanelTop, true);
     // Both ends of the service court turn through solid brick.
     reunionReturn(shops, ring, 3, 14.42);
     reunionReturn(shops, ring, 6, 14.68);

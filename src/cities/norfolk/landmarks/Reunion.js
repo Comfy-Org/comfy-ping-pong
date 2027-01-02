@@ -2,6 +2,10 @@ import { FRONTAGE as t } from '../materials.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
+// The window heads, horizontal strips and corner folds share these levels.
+const upperFloors = [3.73, 7.06, 10.39];
+export const reunionPanelDepth = 0.38, reunionPanelTop = 14.18;
+
 // Virginia Housing's Sykes market study, p. 87. The corner windows
 // continue around the return under one deep, pale roof. Use the two
 // actual street bearings for the mitre and for the bands below it.
@@ -69,7 +73,7 @@ export function reunionEntry(mass, glass, f, x) {
   const l = x - 2.62, r = x + 2.62;
   const back = face(mass, point(l, -1.12), point(r, -1.12));
   band(l, r, 0, 0.023, 0.23, t.precast, -1.12);
-  band(l, r, 3.26, 14.06, 0, t.slate, -1.13);
+  band(l, r, 3.26, 14.06, -0.34, t.slate, -1.13);
   band(l, r, 14.06, 14.21, 0.18, t.tires, -1.16);
   lights(glass, back, 0.12, 5.12, 0.04, 3.25, 4, t.tires);
   back.band(0, 5.24, 2.36, 2.47, 0.13, t.silver);
@@ -81,9 +85,21 @@ export function reunionEntry(mass, glass, f, x) {
   }
   band(l - 0.24, r + 0.24, 3.12, 3.22, 2.24, t.lintel, -0.78);
   band(l - 0.28, r + 0.28, 3.22, 3.49, 2.28, t.slate, -0.78);
-  for (const [i, y] of [3.73, 7.06, 10.39].entries()) {
-    lights(glass, f, l + 0.38, r - 0.38, y + 0.1, y + 2.92, 4, t.silver, i);
-    band(l, r, y + 2.95, y + 3.07, 0.15, t.silver);
+  // Continue the door mullions up behind the projecting spandrels.
+  // The depth is inferred from the recess underneath the canopy.
+  const screen = face(mass, point(l, -0.34), point(r, -0.34));
+  for (const u of [l, r - 0.38]) band(u, u + 0.38, 3.49, 14.06, 0, t.slate, -0.35);
+  band(l + 0.38, r - 0.38, 3.49, 3.83, 0, t.slate, -0.35);
+  for (const [i, y] of upperFloors.entries()) {
+    const head = y + 2.92;
+    lights(glass, screen, 0.38, 4.86, y + 0.1, head, 4, t.tires, i);
+    screen.band(0.38, 4.86, head - 0.61, head - 0.55, 0.12, t.silver);
+    band(l + 0.38, r - 0.38, head, i === 2 ? 14.06 : y + 3.43, 0, t.slate, -0.35);
+    band(l, r, head + 0.03, head + 0.15, 0.15, t.silver, -0.04);
+  }
+  for (let j = 0; j <= 4; j++) {
+    const u = l + 0.38 + j * 1.12;
+    band(u - 0.042, u + 0.042, 3.49, 14.06, 0.065, t.silver, -0.31);
   }
   return { left: l, right: r, inset: [point(l), point(l, -1.12), point(r, -1.12), point(r)] };
 }
@@ -156,9 +172,43 @@ export function reunionBrick(mass, brick, glass, f, bays) {
   band(0, length, top, top + 0.09, 0.79, t.tires, -0.43);
 }
 
+// Narrow slate bays flanking the brick. Keep the existing window
+// centres and fold the silver trim back to the recessed glazing.
+export function reunionPanels(mass, formwork, glass, f, count, width, seed) {
+  const depth = reunionPanelDepth;
+  const { point, band, length } = f;
+  const pitch = length / count, half = width / 2;
+  const back = 0.08, frame = face(mass, point(0, back), point(length, back));
+  const skin = (a, b, low, high) => {
+    band(a, b, low, high, depth, t.slate, -0.04);
+    brickFace(formwork, point(a, depth), point(b, depth), high, t.slate, low,
+      { offset: length - b, rise: low });
+  };
+  let base = 3.7;
+  for (const [i, y] of upperFloors.entries()) {
+    const sill = y + 0.7, head = y + 2.68;
+    skin(0, length, base, sill);
+    let start = 0;
+    for (let j = 0; j < count; j++) {
+      const x = (j + 0.5) * pitch, l = x - half, r = x + half;
+      skin(start, l, sill, head);
+      lights(glass, frame, l, r, sill, head, width > 2.8 ? 3 : 2, t.tires, seed + 5 * j + i + 1);
+      frame.band(l, r, sill + 0.61, sill + 0.68, 0.11, t.tires, 0.04);
+      for (const u of [l, r]) band(u - 0.045, u + 0.045, sill, head, depth + 0.06, t.silver, back);
+      band(l - 0.08, r + 0.08, sill - 0.1, sill, depth + 0.15, t.precast, back);
+      band(l - 0.045, r + 0.045, head, head + 0.09, depth + 0.06, t.silver, back);
+      start = r;
+    }
+    skin(start, length, sill, head);
+    band(0, length, head + 0.1, head + 0.17, depth + 0.048, t.silver, depth);
+    base = head;
+  }
+  skin(0, length, base, reunionPanelTop);
+}
+
 // Bridge the two projecting faces on the actual survey angle. The
 // base, pale belt and coping all meet on the same corner bisector.
-export function reunionReturn({ mass, brick }, ring, i, top) {
+export function reunionReturn({ mass, brick }, ring, i, top, panel = false) {
   const origin = ring[i];
   const a = face(mass, ring[i - 1], origin), b = face(mass, origin, ring[i + 1]);
   const normal = (f, x) => f.point(x, 1).map((v, k) => v - origin[k]);
@@ -173,6 +223,15 @@ export function reunionReturn({ mass, brick }, ring, i, top) {
       brickFace(brick, tip, last, high, tone, base, { rise: base });
     }
   };
+  if (panel) {
+    const d = reunionPanelDepth;
+    corner(d + 0.09, 3.53, 3.7, t.lintel);
+    corner(d, 3.7, top, t.slate);
+    for (const y of upperFloors) corner(d + 0.048, y + 2.78, y + 2.85, t.silver);
+    corner(d + 0.16, top, top + 0.17, t.tires);
+    corner(d + 0.16, top + 0.17, top + 0.24, t.roofs[2]);
+    return;
+  }
   corner(0.24, 0.02, 0.34, t.recess);
   corner(0.21, 0.34, 3.53, t.masonry[2], true);
   corner(0.8, 3.53, 3.7, t.lintel);
