@@ -1,3 +1,4 @@
+import { terracePlanting } from './landmarks/BrambletonTerrace.js';
 import { face } from './landmarks/StreetFront.js';
 import { gutter } from './landmarks/NorfolkAcademy.js';
 import { westMedianEnd } from './props/BrambletonCrossings.js';
@@ -1026,19 +1027,7 @@ export function hotelTerrace(walks, flags, shrubs, _shadows, street) {
   walks.shape(apron);
   walks.shape(court);
   flags.shape(court, [coping]);
-  // The terrace planting sits on the two solid plinths between the
-  // stair flights. Keep the centre of the bowed gallery open.
-  const { ring } = building(407402442);
-  for (const end of [9, 11]) {
-    const f = edgeFrame(ring[10], ring[end]);
-    const turn = Math.atan2(ring[10][1] - ring[end][1], ring[end][0] - ring[10][0]);
-    for (let i = 0; i < 5; i++) {
-      const [x, z] = f.point(1.64 + i * 0.77, end === 9 ? 0.96 : -0.96);
-      const rise = 0.46 + 0.18 * Math.sin(i * 0.87);
-      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.79, rise, 0.61),
-        x, street + 3.14 + rise * 0.48, z, turn);
-    }
-  }
+  terracePlanting(shrubs, street, building(407402442).ring);
   return new Flat().shape(outline);
 }
 
