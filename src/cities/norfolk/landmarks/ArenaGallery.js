@@ -14,9 +14,9 @@ const GALLERY = 3.96;
 // https://homepages.bluffton.edu/~sullivanm/virginia/norfolk/scope/scope.html
 const GLASS = 0.16;
 const TOE = 0.145;
-const LOWER = [0.64, 0.31, 0.235, 0.235, 0.235, 0.31, 0.64];
+const LOWER = [0.64, 0.48, 0.36, 0.36, 0.36, 0.48, 0.64];
 const PANES = LOWER.length - 1;
-const projection = station => station === 0 ? 0.26 : 0.205;
+const projection = station => station === 0 ? 0.34 : 0.265;
 const DIVISIONS = 8;
 
 export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolBay, walkRadius) {
@@ -36,7 +36,9 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   };
 
   const head = 3.14, sill = GALLERY - 0.24, lintel = height - 0.4;
-  const transom = sill + 0.65 * (lintel - sill);
+  // The cross rail sits just above halfway up the tall lights.
+  // The lower plates carry the banners, the upper row reflects the eave.
+  const transom = sill + 0.55 * (lintel - sill);
 
   // The transom sits on one plane of bronze glass. Keep its normal
   // continuous so the reflected forks run unbroken up to the beam.
@@ -52,22 +54,26 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
     const colors = [];
     const [x, , z] = at(a, left, 0), [u, , v] = at(a + arc, right, 0);
     const width = Math.hypot(u - x, v - z), margin = 0.21 / width;
-    const exposure = 1 - Math.abs(right - left) / width;
+    // Vary the bronze coating by plate. Keep the reflection normal on
+    // the actual chord so the reflected fork stays registered with its foot.
+    const station = Math.round(a / arc);
+    const coating = 1 + 0.085 * Math.cos(station * 2.37) + 0.055 * Math.sin(station * 0.87);
+    const exposure = coating * (1 - Math.abs(right - left) / width);
     let k = 0;
     for (let row = levels.length - 1; row >= 0; row--) {
       const y = levels[row];
       // Keep a cooler reflected sky above the bronze apron reflection.
       // The tall plates take the same tint on both sides of the transom.
-      const sky = THREE.MathUtils.smoothstep(y, sill - 0.47, transom);
-      const bronze = THREE.MathUtils.smoothstep(y, TOE, sill);
+      const sky = THREE.MathUtils.smoothstep(y, transom - 0.25, lintel - 0.44);
+      const bronze = THREE.MathUtils.smoothstep(y, TOE, sill + 0.34);
       const shade = 1 - 0.75 * THREE.MathUtils.smoothstep(y, lintel - 1.64, lintel);
       const rail = lower ? Math.min(y - TOE, head - y) : Math.min(y - sill, Math.abs(y - transom));
       const light = exposure * shade * (0.52 + 0.48 * THREE.MathUtils.smoothstep(rail, 0, 0.27));
       for (const t of [0, margin, 1 - margin, 1]) {
         const value = light * (t === 0 || t === 1 ? 0.48 : 1) *
           (lower ? 0.69 - 0.46 * THREE.MathUtils.smoothstep(y, head - 0.54, head) : 1);
-        colors.push(value * (2.28 - 1.49 * sky), value * (3.1 + 1.86 * sky),
-          value * (3.54 - 0.63 * bronze + 1.26 * sky));
+        colors.push(value * (3.4 + 4.2 * bronze - 4.4 * sky), value * (2.86 + 0.81 * bronze + 0.91 * sky),
+          value * (2.48 - 0.62 * bronze + 2.12 * sky));
         normal.setXYZ(k, (v - z) / width, 0, (x - u) / width);
         position.setXYZ(k++, THREE.MathUtils.lerp(u, x, t), y, THREE.MathUtils.lerp(v, z, t));
       }
@@ -103,9 +109,9 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
       // Keep the bronze face nearly plumb through the floor band.
       // Deepen the web behind it at the splayed returns to the doors.
       const [x, , z] = at(angle, 1.06, 0), yaw = Math.PI / 2 - angle;
-      const depth = 1.06 - 0.075;
+      const depth = 1.06 - 0.035;
       const shoulder = 1.06 - GLASS + projection(station);
-      const width = station === 0 ? 0.158 : 0.107;
+      const width = station === 0 ? 0.19 : 0.14;
       fins.pier(x, z, yaw, [[0, width, depth, 0, depth / 2],
         [head - 0.15, width, depth, 0, depth / 2], [head, width, shoulder, 0, shoulder / 2]]);
       frames.pier(x, z, yaw, [[0.04, width * 0.8, 0.04, 0, depth],
@@ -138,13 +144,13 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   // Seat the upper lights directly under the exposed concrete beam.
   // A narrow recessed shoe replaces the projecting metal box at the head.
   profile(fins, [[-1.86, lintel], [0.16, lintel], [0.23, lintel + 0.056],
-    [0.23, height - 0.27], [-1.86, height - 0.27]]);
+    [0.23, height - 0.19], [-1.86, height - 0.19]]);
   profile(frames, [[0.11, lintel - 0.041], [0.19, lintel - 0.041],
     [0.19, lintel + 0.022], [0.11, lintel + 0.022]]);
-  profile(fins, [[-0.12, transom - 0.046], [0.13, transom - 0.046],
-    [0.13, transom + 0.041], [-0.12, transom + 0.068]]);
-  profile(frames, [[0.13, transom - 0.029], [0.16, transom - 0.021],
-    [0.16, transom + 0.021], [0.13, transom + 0.032]]);
+  profile(fins, [[-0.12, transom - 0.068], [0.156, transom - 0.068],
+    [0.156, transom + 0.052], [-0.12, transom + 0.085]]);
+  profile(frames, [[0.156, transom - 0.052], [0.195, transom - 0.036],
+    [0.195, transom + 0.044], [0.156, transom + 0.05]]);
 
   // The slab edge sits in shadow behind a folded band. Its lower
   // edge clears the timber trays at all five banks of doors.
@@ -164,18 +170,19 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   course(light, 9.14, spring - 0.1, 0.09, true);
 
   // One folded spandrel spans each pair of mullions. Run its edges
-  // along the glazing chord. The sloped returns tuck under the
-  // continuous sill and over the canopy at the entrance bays.
-  function spandrel(angle, entry) {
-    const foot = entry ? 3.52 : head + 0.062;
+  // along the glazing chord. At the doors the canopy takes its place.
+  function spandrel(angle) {
+    const foot = head + 0.015;
     const half = arc / 2, r = radius - GLASS;
     const width = 2 * r * Math.sin(half) - 0.094;
     const [x, , z] = at(angle, radius - r * Math.cos(half), 0);
     const yaw = Math.PI / 2 - angle;
-    const lip = sill - 0.082;
+    const lip = sill - 0.06;
     const fold = (y, front) => [y, width, front - 0.036, 0, (front + 0.036) / 2];
-    fins.pier(x, z, yaw, [fold(foot, 0.158), fold(foot + 0.036, 0.106),
-      fold(lip - 0.034, 0.106), fold(lip, 0.163)]);
+    // The folded bronze face sits forward of the recessed strip of
+    // dark metal below the sill, with the drip tucked under its nose.
+    frames.pier(x, z, yaw, [fold(foot, 0.169), fold(foot + 0.057, 0.235),
+      fold(lip - 0.062, 0.235), fold(lip, 0.189)]);
   }
 
   // The dark spandrel sits between the two storeys. Carry each web
@@ -183,18 +190,22 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
   function galleryFin(angle, station) {
     const [x, , z] = at(angle, GLASS, 0), yaw = Math.PI / 2 - angle;
     const jamb = station === 0;
-    const width = jamb ? 0.164 : 0.11;
+    const width = jamb ? 0.196 : 0.145;
     const front = projection(station);
     const section = (y, w, out) => [y, w, out + 0.18, 0, (out - 0.18) / 2];
     fins.pier(x, z, yaw, [
       section(head, width, front), section(sill, width, front),
-      section(lintel - 0.48, width, front), section(lintel, width + 0.024, front + 0.032),
+      section(lintel - 0.48, width, front), section(lintel - 0.12, width + 0.024, front + 0.024),
+      section(lintel, width, 0.177),
     ]);
     const cap = (y, w, out) => [y, w, 0.058, 0, out];
-    frames.pier(x, z, yaw, [
-      cap(head, width, front), cap(sill, width * 0.63, front),
-      cap(lintel - 0.48, width * 0.63, front),
-      cap(lintel, width * 0.63 + 0.024, front + 0.032),
+    // The bright cap runs up the blade, then folds back under the
+    // concrete ring. Leave the deep side faces in dark metal.
+    metal.pier(x, z, yaw, [
+      cap(head, width, front), cap(sill, width * 0.6, front),
+      cap(lintel - 0.48, width * 0.6, front),
+      cap(lintel - 0.12, width * 0.69, front + 0.024),
+      cap(lintel, width * 0.69, 0.177),
     ]);
     // Satin sleeves mark the floor line between the broad bronze panels.
     box(metal, angle, GLASS - front - 0.049, head + 0.067, width + 0.021, sill - head - 0.19, 0.068);
@@ -235,7 +246,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
       const angle = start + j * arc;
       pane(angle, GLASS, GLASS, false);
       galleryFin(angle, j);
-      spandrel(angle + arc / 2, entry);
+      if (!entry) spandrel(angle + arc / 2);
     }
     for (let j = 0; j < DIVISIONS; j++) {
       box(frames, start + j * step / DIVISIONS, 1.18, GALLERY, 0.075, 1.07, 0.075);
@@ -298,7 +309,7 @@ export function buildGallery(group, cx, cz, radius, height, bays, bearing, poolB
     if (!entry) continue;
     // The two street portals face Monticello and Brambleton respectively.
     const streetWalk = i === 10 || i === 16 ? walkRadius : null;
-    addEntrance({ facade, fins, decks, metal, canopy, doors, apron, joints, streetWalk },
+    addEntrance({ group, facade, fins, decks, metal, canopy, doors, apron, joints, streetWalk },
       cx, cz, radius, turn, step, height, i === poolBay);
   }
 

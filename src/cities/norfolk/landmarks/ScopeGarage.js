@@ -198,6 +198,7 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   // flush sill. Carry that opening through to the turning lane.
   const sill = Math.max(...dock.map(([, z]) => z));
   const [west, east] = dock.filter(([, z]) => z === sill).map(([x]) => x);
+  const apronFlare = 3.4;
   const bank = (row, side) => {
     const [x, z] = row(0), [u, v] = row(side);
     const half = Math.hypot(u - x, v - z);
@@ -205,9 +206,9 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     const spread = THREE.MathUtils.smoothstep(half, (right - left) / 2, (high - low) / 2);
     const channel = .29 + .19 * spread;
     const width = THREE.MathUtils.smoothstep(half, 2.85, 4.4);
-    // Let the kerb and pan run down together on the two returns.
-    // Leave a shallow joint across the drive instead of a raised edge.
-    const lowered = side > 0 ? 1 - THREE.MathUtils.smoothstep(Math.max(west - u, u - east), 0, 2.4) : 0;
+    // Fan the dropped kerb out along the rounded returns, leaving
+    // just a shallow joint where the dock paving meets the drive.
+    const lowered = side > 0 ? 1 - THREE.MathUtils.smoothstep(Math.max(west - u, u - east), 0, apronFlare) : 0;
     const scale = THREE.MathUtils.lerp(.24, 1, width) * (1 - .78 * lowered);
     const lane = half - (channel + .27) * scale;
     return {
@@ -297,12 +298,23 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   const handle = finish.clone().sub(start).multiplyScalar(.25);
   const lower = new THREE.CubicBezierCurve(crest, start, dockAxis.clone().sub(handle), dockAxis);
   const upper = new THREE.CubicBezierCurve(dockAxis, dockAxis.clone().add(handle), finish, neck);
-  const line = [...lower.getPoints(16), ...upper.getPoints(16).slice(1)];
+  const steps = 16;
+  const line = [...lower.getPoints(steps), ...upper.getPoints(steps).slice(1)];
   const flareSlope = flare * (1 - levels.at(-2)) / (run - cuts.at(-2));
+  const crestScale = 1 / Math.hypot(1, tangentAtCrest);
+  const neckHalf = 3.92;
   const rows = line.map((p, i) => {
+    if (i === 0) return grade(run);
+    if (i === line.length - 1) return side => [neck.x, neck.y + side * neckHalf];
     const u = i / (line.length - 1), eased = u * u * (3 - 2 * u);
     const reach = (high - low) / 2 * (1 - eased) + 6 * u * (1 - u) ** 2 * lead * flareSlope;
-    return side => [p.x + side * ux * reach, p.y + side * (uz * reach + 3.92 * eased)];
+    // Taper the width measured perpendicular to the drive. The cuts
+    // stay nearly north–south to match the walks, so solve for the
+    // gutter offset along each cut as the centreline changes bearing.
+    const direction = i < steps ? lower.getTangent(i / steps) : upper.getTangent((i - steps) / steps);
+    const half = reach * crestScale + neckHalf * tangent.x * eased;
+    const dx = ux * reach, dz = (half + direction.y * dx) / direction.x;
+    return side => [p.x + side * dx, p.y + side * dz];
   });
   const turningLane = (near, far, marked = true) => {
     const first = slab.tints.length;

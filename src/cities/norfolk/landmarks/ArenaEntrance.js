@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { fixedSignals, flagColors } from '../materials.js';
+import { Parts } from './parts.js';
 
 // Two scraper panels per door pair. The pool trays sit on the raised
 // vestibule floor, the side trays fit the existing recesses in the fan.
@@ -71,8 +73,9 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   // thresholds below it stay on their own concentric radii.
   const projection = a => {
     const t = 2 * (a - turn) / span;
-    // A shallow bow over the middle four pairs flattens at the jambs.
-    return (pool ? 0.88 : 0.56) * (1 - t * t) ** 2;
+    // Hold a broad brow over the centre doors. Sweep the outer bays
+    // back into the two deep jamb fins at the gallery spandrel.
+    return (pool ? 1.32 : 0.89) * (1 - THREE.MathUtils.smoothstep(Math.abs(t), 0.36, 1));
   };
   const nose = offset => a => projection(a) + offset;
   // The outer edge rises with the cantilever. Pitch the whole section,
@@ -95,22 +98,41 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
     }
     g.computeVertexNormals();
     batch.add(g);
+    return g;
   }
 
   // Line the canopy in separate timber trays. The joints break over
   // the jambs and the end trays follow the two angled pool returns.
-  sweep(fins, -inset - 0.6, nose(0.21), 3.19, 0.29);
-  // Continue the dark spandrel over the doors. Line up the breaks in
-  // the bowed face with the gallery above, even where the vestibule
-  // folds back from the two outside panes at the pool.
+  sweep(fins, -inset - 0.6, nose(0.21), 3.19, 0.38);
+  // The pool entrance has four luminous blue panels between solid
+  // returns. Keep the colour behind the folded rails, without lettering.
+  const panels = new Parts();
   const bay = span / pairs;
   for (let i = 0; i < pairs; i++) {
     const a = turn - span / 2 + (i + 0.5) * bay;
-    sweep(fins, nose(0.18), nose(0.26), 3.185, 0.286, a, bay - 0.052 / radius);
-    if (i) sweep(metal, nose(0.204), nose(0.285), 3.188, 0.282, a - bay / 2, 0.074 / radius);
+    const width = bay - 0.078 / radius;
+    if (pool && i > 0 && i < pairs - 1) {
+      const panel = sweep(panels, nose(0.214), nose(0.25), 3.195, 0.361, a, width);
+      const { position, uv } = panel.attributes;
+      const tint = new THREE.Color(flagColors[1]);
+      const colors = [];
+      for (let j = 0; j < position.count; j++) {
+        const strength = 0.48 + 0.47 * uv.getY(j);
+        colors.push(tint.r * strength, tint.g * strength, tint.b * strength);
+      }
+      panel.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    } else {
+      sweep(frames, nose(0.18), nose(0.26), 3.185, 0.38, a, width);
+    }
+    if (i) sweep(metal, nose(0.18), nose(0.289), 3.188, 0.38, a - bay / 2, 0.066 / radius);
   }
-  sweep(metal, nose(0.16), nose(0.29), 3.47, 0.035);
-  sweep(fins, -0.09, nose(0.16), 3.48, 0.045);
+  if (!panels.empty) {
+    const strip = panels.mesh(fixedSignals(), 'Pool entrance light band', { keepIndex: true });
+    strip.castShadow = false;
+    parts.group.add(strip);
+  }
+  sweep(metal, nose(0.16), nose(0.29), 3.554, 0.042);
+  sweep(fins, -0.09, nose(0.16), 3.564, 0.052);
   sweep(canopy, -inset - 3.94, -inset - 0.3, 3.12, 0.08);
   sweep(fins, -inset - 0.31, nose(0.23), 3.153, 0.049);
   sweep(frames, nose(0.169), nose(0.232), 3.105, 0.093);
@@ -132,12 +154,12 @@ export function addEntrance(parts, cx, cz, radius, turn, span, ceiling, pool) {
   // A pair of compact angled lights on the centre fascia post.
   const mountDepth = projection(turn) + 0.27;
   const [fx, fz] = point(turn, mountDepth);
-  fins.box(0.194, 0.32, 0.16, fx, 3.46 + rise(mountDepth), fz, turn);
+  fins.box(0.194, 0.32, 0.16, fx, 3.56 + rise(mountDepth), fz, turn);
   for (const sign of [-1, 1]) {
     const yaw = turn + sign * 0.56;
     const mount = (batch, w, h, d, out) => batch.add(
       new THREE.BoxGeometry(w, h, d).rotateX(0.52),
-      fx + out * Math.sin(yaw), 3.61 + rise(mountDepth) - out * 0.57, fz + out * Math.cos(yaw), yaw);
+      fx + out * Math.sin(yaw), 3.71 + rise(mountDepth) - out * 0.57, fz + out * Math.cos(yaw), yaw);
     mount(frames, 0.162, 0.146, 0.222, 0.177);
     mount(metal, 0.183, 0.164, 0.045, 0.267);
     mount(light, 0.135, 0.104, 0.014, 0.29);
