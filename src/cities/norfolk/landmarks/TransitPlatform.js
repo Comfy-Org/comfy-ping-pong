@@ -6,6 +6,7 @@ import { STREET } from './Podium.js';
 import { casting, Parts } from './parts.js';
 import { tinted, tuft } from '../props/MonticelloPlanters.js';
 import { face } from './StreetFront.js';
+import { tube } from './NauticusSteel.js';
 
 // Clear dimensions of the planting trough between the two coping runs.
 const wellHalf = .48, endCap = .32, soil = .624;
@@ -310,9 +311,9 @@ function berth({ group, colliders, mass }, ring, i) {
   colliders.push(...strips([at(-1, 1), at(1, 1), at(1, -1), at(-1, -1)], { step: .4 }));
 }
 
-function round(x, z, radius) {
-  return Array.from({ length: 10 }, (_, j) => {
-    const a = j * Math.PI / 5;
+function round(x, z, radius, sides = 10) {
+  return Array.from({ length: sides }, (_, j) => {
+    const a = j * Math.PI * 2 / sides;
     return [x + radius * Math.cos(a), z + radius * Math.sin(a)];
   });
 }
@@ -330,19 +331,44 @@ function standardShaft(radius, height, tone) {
   return shaft;
 }
 
-// The island standards and the smaller posts around the waiting hall
-// carry the same folded reflector. Face it away from the glazing.
-function canopyUplight(mass, { point, rect, band }, s, d, side, radius = .138) {
+// Both lines of standards and the smaller posts on the bow carry the
+// same uplight. Turn the arm and the clipped corners of the reflector
+// together so the broad edge always faces away from the glass.
+function canopyUplight(mass, { point, rect }, s, d, side, radius = .138) {
   const [x, z] = point(s, d);
-  const sleeve = round(x, z, radius + .033);
-  mass.loft(round(x, z, radius + .003), sleeve, 2.81, 2.93, t.windows[2]);
-  mass.loft(sleeve, sleeve, 2.93, 3.23, t.silver, { cap: true });
-  const plate = (v, w, depth) => rect(s - w, s + w, d + side * v + depth, d + side * v - depth);
-  const throat = plate(.32, .105, .097), rim = plate(.42, .242, .309);
-  mass.loft(throat, rim, 2.94, 3.13, t.silver, { soffit: true });
-  mass.loft(rim, rim, 3.13, 3.156, t.slate);
-  mass.loft(rim, plate(.42, .23, .3), 3.156, 3.2, t.lintel, { cap: true });
-  band(s - .068, s + .068, 2.985, 3.18, d + side * .165 + .075, t.windows[2], d + side * .165 - .075);
+  const collar = extra => round(x, z, radius + extra, 16);
+  const sleeve = collar(.033), seal = collar(.021);
+  mass.loft(collar(.003), seal, 2.81, 2.895, t.windows[2]);
+  mass.loft(seal, sleeve, 2.895, 2.923, t.slate);
+  mass.loft(sleeve, sleeve, 2.923, 3.183, t.silver);
+  mass.loft(sleeve, seal, 3.183, 3.201, t.windows[2]);
+  mass.loft(seal, collar(.008), 3.201, 3.23, t.silver, { cap: true });
+
+  // The pivot sits in the gap between the sleeve and the reflector.
+  // Keep the tail of the bracket inside even the narrower hall sleeve.
+  const at = (u, v) => point(s + side * u, d + side * v);
+  const arm = (w, reach) => [at(-w, reach), at(w, reach), at(w, .09), at(-w, .09)];
+  mass.loft(arm(.055, .28), arm(.068, .26), 2.978, 3.105, t.windows[2], { cap: true, soffit: true });
+  tube(mass, at(-.084, .202), 3.038, at(.084, .202), 3.038, .037, t.silver);
+  tube(mass, at(-.092, .202), 3.038, at(.092, .202), 3.038, .022, t.slate, .022, 6);
+
+  const shade = (w, back, front, cut) => [
+    at(-w + cut, front), at(w - cut, front), at(w, front - cut), at(w, back + cut),
+    at(w - cut, back), at(-w + cut, back), at(-w, back + cut), at(-w, front - cut),
+  ];
+  const foot = shade(.113, .249, .492, .037), lip = shade(.242, .188, .729, .065);
+  mass.loft(foot, lip, 2.94, 3.113, t.silver, { soffit: true });
+  mass.loft(lip, lip, 3.113, 3.137, t.slate);
+  const rim = shade(.232, .198, .719, .059), lens = shade(.195, .235, .682, .041);
+  mass.loft(lip, rim, 3.137, 3.17, t.silver, { cap: true });
+  mass.loft(lens, shade(.18, .25, .667, .033), 3.17, 3.2, t.lintel, { cap: true });
+
+  // The cooling ribs follow the rake of the underside, from the
+  // narrow throat to the folded edge above the boarding lane.
+  for (const u of [-.066, -.022, .022, .066]) {
+    const rib = v => rect(s + u - .006, s + u + .006, d + side * v + .018, d + side * v - .018);
+    mass.loft(rib(.487), rib(.709), 2.946, 3.113, t.windows[3], { soffit: true });
+  }
 }
 
 // At the bowed end keep each shoe inside the wall clearance. The
@@ -350,10 +376,11 @@ function canopyUplight(mass, { point, rect, band }, s, d, side, radius = .138) {
 export function hallPost(mass, frame, top) {
   const offset = .13, radius = .093;
   const [x, z] = frame.point(0, offset);
-  const shaft = round(x, z, radius), shoe = round(x, z, .117);
-  mass.loft(shaft, shaft, .12, top, t.windows[2]);
-  mass.loft(shoe, shoe, 0, .12, t.slate, { cap: true });
-  mass.loft(shaft, round(x, z, .143), top - .13, top + .04, t.silver);
+  const shaft = round(x, z, radius, 16), shoe = round(x, z, .117, 16);
+  mass.loft(shoe, shoe, 0, .084, t.slate);
+  mass.loft(shoe, shaft, .084, .12, t.silver);
+  mass.loft(shaft, shaft, .12, top - .13, t.windows[2]);
+  mass.loft(shaft, round(x, z, .143, 16), top - .13, top + .04, t.silver);
   canopyUplight(mass, frame, 0, offset, 1, radius);
 }
 
@@ -365,11 +392,10 @@ export function platformFittings(ctx, ring, ties) {
     const [x, z] = point(s, d);
     if (y < 2) mass.block(round(x, z, r), { top: y, tone, edges: false });
     else shell.add(standardShaft(r, y - .105, tone), x, (y + .105) / 2, z);
-    mass.block(round(x, z, r + .043), { top: .105, tone: t.slate, edges: false });
-    // Flush metal shoes and a rolled shoulder on the short approach posts.
-    const collar = (base, top, radius, finish) =>
-      mass.block(round(x, z, radius), { base, top, tone: finish, edges: false });
-    collar(.105, .135, r + .018, t.silver);
+    const shoe = round(x, z, r + .043, 16), lip = round(x, z, r + .018, 16);
+    mass.loft(shoe, shoe, 0, .079, t.slate);
+    mass.loft(shoe, lip, .079, .105, t.windows[2]);
+    mass.loft(lip, lip, .105, .135, t.silver, { cap: true });
     if (y > 2 && s >= spans[3]) {
       // The bearing plate and its four anchors sit inside the paver
       // square. Keep the plate below the existing raised shoe.
@@ -377,10 +403,15 @@ export function platformFittings(ctx, ring, ties) {
       mass.loft(plate(.26), plate(.247), .008, .04, t.slate, { cap: true });
       for (const a of [-.19, .19]) for (const b of [-.19, .19]) {
         const [u, v] = point(s + a, d + b);
-        mass.block(round(u, v, .027), { base: .04, top: .066, tone: t.silver, edges: false });
+        const nut = round(u, v, .027, 6);
+        mass.loft(round(u, v, .041), round(u, v, .037), .04, .049, t.windows[3], { cap: true });
+        mass.loft(nut, nut, .049, .066, t.silver, { cap: true });
       }
     }
     if (y < 2) {
+      // Rolled shoulder on the short approach posts.
+      const collar = (base, top, radius, finish) =>
+        mass.block(round(x, z, radius), { base, top, tone: finish, edges: false });
       collar(y - .108, y - .07, r + .006, t.slate);
       collar(y - .07, y - .018, r + .008, t.silver);
       mass.loft(round(x, z, r + .008), round(x, z, r - .018), y - .018, y + .012, t.silver, { cap: true });
@@ -397,9 +428,11 @@ export function platformFittings(ctx, ring, ties) {
       // Round sockets meet the low points of the folded soffit. Carry
       // the flared head into both slopes above the dark bearing ring.
       const [x, z] = point(s, d);
-      const neck = round(x, z, .157), cap = round(x, z, .203);
+      const neck = round(x, z, .157, 16), cap = round(x, z, .203, 16);
       mass.loft(neck, neck, y - .125, y - .085, t.slate, { soffit: true });
-      mass.loft(neck, cap, y - .085, y - .032, t.silver);
+      const shoulder = round(x, z, .184, 16);
+      mass.loft(neck, shoulder, y - .085, y - .071, t.windows[3]);
+      mass.loft(shoulder, cap, y - .071, y - .032, t.silver);
       mass.loft(cap, cap, y - .032, y + .12, t.silver);
     }
     const bench = (s, depth) => {
