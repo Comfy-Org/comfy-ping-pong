@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { levelsThrough } from '../../shared/DistanceLOD.js';
 
 // Bake the contrasting faces into each casting before instancing it.
 // For mixed castings give flat faces sequential indices. This preserves
@@ -20,6 +21,8 @@ export function casting(pieces, { keepIndex = false } = {}) {
       }
       g.setIndex(sequential.get(count));
     }
+    // Repeated studs already carry the tints of both the cap and the skirt.
+    if (color === undefined) return g;
     const tint = new THREE.Color(color);
     const rgb = new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3);
     for (let i = 0; i < rgb.count; i++) rgb.setXYZ(i, tint.r, tint.g, tint.b);
@@ -34,19 +37,23 @@ export const indexedCasting = pieces => casting(pieces, indexedOptions);
 
 // Each sidewalk chunk keeps its own instance lists, with the same site
 // coordinates and optional width scale used to lay out the pavement.
+// The last field selects the final useful index from DistanceLOD:
+// 0 original, 1 collapsed faces removed, 2 adjacent reuse, 3 wide reuse.
 export function sidewalkFittings(label, height, batches) {
   const group = new THREE.Group();
   group.name = label;
   group.position.y = height;
   const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
-  for (const [sites, geometry, material, name, lodLimit] of batches) {
-    const mesh = new THREE.InstancedMesh(geometry, material, sites.length);
+  for (const [sites, geometry, material, name, tier = 3] of batches) {
+    // Every tier draws the same solid surfaces. Start at the last distinct
+    // index to skip collapsed ends and share matching corners even up close.
+    const surface = tier ? levelsThrough(geometry, tier)[tier] : geometry;
+    const mesh = new THREE.InstancedMesh(surface, material, sites.length);
     sites.forEach(([x, z, turn, width = 1], i) => {
       matrix.makeRotationY(turn).scale(scale.set(width, 1, 1)).setPosition(x, 0, z);
       mesh.setMatrixAt(i, matrix);
     });
     mesh.name = name;
-    if (lodLimit !== undefined) mesh.userData.lodLimit = lodLimit;
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
   }

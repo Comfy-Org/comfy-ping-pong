@@ -76,12 +76,12 @@ function bollard() {
 }
 
 export function granbyFittings({ wells, beds, posts }) {
-  // The indexed foliage already shares all matching corners. The bollards
-  // only need the collapsed faces at the crown removed at mid distance.
+  // Only the grate needs adjacent corner reuse. The bollard just needs
+  // the collapsed crown faces removed, and the beds are already indexed.
   const group = sidewalkFittings('Granby sidewalk fittings', STREET, [
-    [wells, treeGrate(), walkMetal(), 'Granby tree grates', 'far'],
-    [beds, planterBed(), walkMetal(), 'Granby planter cutouts', false],
-    [posts, bollard(), walkMetal(), 'Granby bollards', 'mid'],
+    [wells, treeGrate(), walkMetal(), 'Granby tree grates', 2],
+    [beds, planterBed(), walkMetal(), 'Granby planter cutouts', 0],
+    [posts, bollard(), walkMetal(), 'Granby bollards', 1],
   ]);
   return { group };
 }

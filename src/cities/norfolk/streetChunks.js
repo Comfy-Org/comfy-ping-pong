@@ -62,10 +62,8 @@ const loadDowntown = () => import('./DowntownLandmarks.js');
 const streetRows = { load: loadRoads, cullInstances: 'separate' };
 // Walks and low hardware go straight to wide corner reuse at 12 m, back at 4 m.
 const walkLOD = { ...rimLOD, farAt: rimLOD.midAt };
-// Lamp and sidewalk rows use the walk cuts, with a final step at 20 m
-// (back to far at 12 m). Castings stop at their last distinct index.
+// Park and verge fittings can take a final step at 20 m, back to far at 12 m.
 const fittingTiers = { ...walkLOD, distantAt: 16 };
-const lowFittings = { ...streetRows, instanceLOD: { ...fittingTiers, filter: castingLimit } };
 
 // All ground layers share one paint order. CityChunks
 // tests their world bounds instead of the often city-wide mesh sphere.
@@ -500,7 +498,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'lamps-monticello',
       bounds: chunkBounds(-87, -72, 191, 262, STREET - 0.1, STREET + 5.1),
-      ...lowFittings,
+      ...streetRows, instanceLOD: { ...fittingTiers, filter: castingLimit },
       build: ({ buildStationLamps }, sites) => ({ group: buildStationLamps(sites) }),
     },
     // The two etched screens occupy just the central bays of the platform.
@@ -587,12 +585,12 @@ export function streetChunks(street, shadows, benches, mass) {
       ...indexedCameraLayer(panelRanges(1, 64)),
       build: (_, paving) => ({ group: groundMesh(null, paving, planterFinish(), 'Saint Pauls crossing flags') }),
     },
-    // Covers, grates and warning plates extend beyond the walkable grid.
+    // Sidewalk castings share their final index at every distance.
+    // Keep separate camera and shadow lists for each district.
     {
       id: 'downtown-sidewalks',
       bounds: chunkBounds(-610, 610, -630, 900, STREET - 0.1, STREET + 0.1),
-      // Keep curb-height plates on the grate tiers and skip valve covers.
-      ...lowFittings,
+      ...streetRows,
       build: ({ downtownFittings }, sites) => downtownFittings(sites),
     },
     // Cull the Brambleton kerbs and tree wells together, independently
@@ -600,14 +598,14 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'brambleton-fittings',
       bounds: chunkBounds(-435, 435, -270, 42, STREET - 0.1, STREET + 1.2),
-      ...lowFittings,
+      ...streetRows,
       build: ({ brambletonFittings }, sites) => brambletonFittings(sites),
     },
     // A narrow strip from the first bollards to the last tree grate.
     {
       id: 'granby-fittings',
       bounds: chunkBounds(-185, -155, 68, 695, STREET - 0.1, STREET + 1),
-      ...lowFittings,
+      ...streetRows,
       build: ({ granbyFittings }, sites) => granbyFittings(sites),
     },
     // From the Brambleton corner to the southernmost refuge island.
@@ -615,7 +613,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'saint-pauls-fittings',
       bounds: chunkBounds(68, 342, -130, 260, STREET - 0.1, STREET + 1.3),
-      ...lowFittings,
+      ...streetRows,
       build: ({ saintPaulsFittings }, sites) => saintPaulsFittings(sites),
     },
     // Only the textured forecourt, park and brickwork remain here.
