@@ -3,6 +3,7 @@ import { roofSheets } from './parts.js';
 import { around, brickFace, face, lights, sash } from './StreetFront.js';
 import { rainPipe } from './SouthRows.js';
 import { bar, doors } from './NorthTrim.js';
+import { hallRoof } from './WellsRoof.js';
 
 // Three iron landings on the painted building. The open flights switch
 // ends so the stair fits between the brick return and the opposite wall.
@@ -226,32 +227,79 @@ export function tazewellRoofs(mass, bricks, glass, decks, ring, top, painted) {
   }
   front.band(0, front.length, top - 0.43, top - 0.37, 0.19, t.masonry[2]);
   front.band(0, front.length, top + 0.074, top + 0.13, 0.326, t.tires, -0.23);
+  // Infer the sheltered steel lights from Brooke Court and a low hip
+  // like the Wells roof. Keep the plant room below the end transoms.
+  const tone = t.masonry[2], depth = 0.34;
   const wing = (a, b, high, plant) => {
-    const outline = rect(a, b, -0.8, -10.3);
-    mass.block(outline, { base: top, top: high, tone: t.masonry[2], roof: t.roofs[1], edges: false });
-    roofSheets(decks, outline, high + 0.03, 0, 0.9);
-    around(mass, outline, (wall, i) => {
-      const { length: w, band, point, panel } = wall;
-      brickFace(bricks, point(0), point(w), high, t.masonry[2], top, { rise: top });
-      band(0, w, high - 0.15, high + 0.15, 0.09, t.cornice, -0.25);
-      band(0, w, high + 0.15, high + 0.22, 0.14, t.slate, -0.29);
-      if (plant ? i === 3 : i === 1) return;
-      if (plant) {
-        panel(0.75, w - 0.75, top + 0.51, high - 0.36, t.tires, 0.06);
-        for (let k = 0; k < 7; k++) {
-          const y = top + 0.57 + k * 0.13;
-          band(0.78, w - 0.78, y, y + 0.057, 0.146, t.slate, 0.05);
+    const shell = [];
+    around(mass, rect(a, b, -0.8, -10.3), ({ length: w, band, point, rect: bay, panel }, i) => {
+      shell.push(point(0));
+      if (plant && i === 3) return; // Shared wall.
+      const sill = top + (plant ? 0.51 : i === 1 ? 2.35 : 0.97);
+      const head = high - (plant ? 0.36 : i === 1 ? 0.43 : 0.65);
+      const inset = face(mass, point(0, -depth), point(w, -depth));
+      const bond = (l, r, low, up) => brickFace(bricks, point(l), point(r), up, tone, low,
+        { offset: w - r, rise: low });
+      const count = plant && i === 1 ? 3 : 2;
+      const pitch = plant ? (w - 1) / count : w * 0.46;
+      const half = plant ? pitch / 2 - 0.24 : 1.32;
+      let start = 0;
+      for (let j = 0; j < count; j++) {
+        const x = w / 2 + (j - (count - 1) / 2) * pitch;
+        const l = x - half, r = x + half;
+        shell.push(point(l), point(l, -depth), point(r, -depth), point(r));
+        bond(start, l, top, high);
+        for (const [low, up] of [[top, sill - 0.12], [head + 0.14, high]]) {
+          band(l, r, low, up, 0, tone, -depth);
+          bond(l, r, low, up);
         }
-      } else {
-        for (const x of [w * 0.27, w * 0.73]) {
-          lights(glass, wall, x - 1.32, x + 1.32, top + 0.97, high - 0.65, 3, t.tires);
-          band(x - 1.39, x + 1.39, top + 0.84, top + 0.97, 0.19, t.precast);
+        brickFace(bricks, point(l), point(l, -depth), head, tone, sill, { rise: sill });
+        brickFace(bricks, point(r, -depth), point(r), head, tone, sill, { rise: sill });
+        band(l - 0.09, r + 0.09, sill - 0.12, sill, 0.14, t.precast, -depth);
+        band(l - 0.11, r + 0.11, head, head + 0.14, 0.065, t.lintel, -depth);
+        if (plant) {
+          panel(l, r, sill, head, t.tires, -depth + 0.02);
+          for (const u of [l + 0.05, r - 0.05]) {
+            band(u - 0.04, u + 0.04, sill, head, -0.04, t.slate, -depth);
+          }
+          const blade = d => bay(l + 0.09, r - 0.09, d, d - 0.036);
+          for (let k = 0; k < 7; k++) {
+            const y = sill + 0.05 + k * 0.13;
+            const nose = blade(-0.06);
+            mass.loft(nose, blade(-0.24), y, y + 0.085, t.slate, { cap: true });
+            mass.loft(nose, nose, y - 0.026, y, t.roofs[1], { soffit: true });
+          }
+        } else if (i === 1) {
+          lights(glass, inset, l, r, sill, head, 3, t.tires, j);
+        } else {
+          factoryLight(glass, inset, l, r, sill, head, 3, t.tires, i + j);
         }
+        start = r;
       }
+      bond(start, w, top, high);
     });
+    mass.block(shell, { base: top, top: high, tone, edges: false });
   };
   wing(11, 19.8, top + 3.5, false);
+  f.band(10.89, 19.91, top + 3.35, top + 3.62, -0.69, t.cornice, -10.41);
+  f.band(10.75, 20.05, top + 3.62, top + 3.76, -0.55, t.slate, -10.55);
+  const eaves = rect(10.76, 20.04, -0.56, -10.54);
+  const ridge = rect(13.74, 17.06, -5.48, -5.62);
+  hallRoof(mass, decks, eaves, ridge, top + 3.72, top + 4.62);
+  // Bed the rolled flashing on narrow battens along the shallow hips.
+  for (const [i, corner] of eaves.entries()) {
+    const { rect: hip, length } = face(mass, corner, ridge[i]);
+    const seat = hip(length - 0.53, length, 0.07, -0.07);
+    mass.loft(hip(0, 0.53, 0.07, -0.07), seat, top + 3.75, top + 4.62, t.slate);
+    mass.loft(seat, hip(length - 0.04, length, 0.07, -0.07), top + 4.62, top + 4.7, t.slate);
+  }
+
   wing(19.8, 26, top + 1.86, true);
+  // Return the membrane flashing against the taller brick wall.
+  f.band(19.8, 26.09, top + 1.71, top + 1.94, -0.71, t.cornice, -10.39);
+  f.band(19.8, 26.14, top + 1.94, top + 2, -0.66, t.slate, -10.44);
+  roofSheets(decks, rect(19.8, 26, -0.8, -10.3), top + 2.03, 0, 0.9);
+  f.band(19.8, 19.89, top + 2, top + 2.17, -0.8, t.slate, -10.3);
 }
 
 export function shopLayout(width) {
