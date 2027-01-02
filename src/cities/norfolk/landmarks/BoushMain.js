@@ -460,17 +460,17 @@ function tradeFloor(ring, level) {
 
 // Return the sky glass over the head of a window. The narrow
 // frames run up the incline and share the pane spacing below.
-function roofLight(mass, f, ridge, y, high, count) {
+function roofLight(mass, glass, f, ridge, y, high, count) {
   // Each terrace meets the curve at a different angle. Measure the
   // ridge on the upper cut and fan the frames out to meet both ends.
   const n = f.length, m = ridge.length;
-  const slope = (l, r, lip, tone) => mass.loft(
+  const slope = (batch, l, r, lip, tone) => batch.loft(
     f.rect(l * n, r * n, 0.06 + lip, -1.32),
     ridge.rect(l * m, r * m, 0.08 + lip, -0.1), y, high, tone, { cap: true });
-  slope(0, 1, 0, officeGlass[0]);
+  slope(glass, 0, 1, 0, officeGlass[0]);
   for (let j = 0; j <= count; j++) {
     const width = 0.074 / n, t = j * (1 - width) / count;
-    slope(t, t + width, 0.042, silver);
+    slope(mass, t, t + width, 0.065, lintel);
   }
   f.band(0, n, y - 0.105, y, 0.13, silver, -0.06);
 }
@@ -541,8 +541,8 @@ export function tradeCenter(mass, formwork, glass, decks, { ring, top }) {
     if (i >= 19 && i <= 32) {
       // Return the pale concrete frame to each dark light. The piers
       // follow the surveyed facets, with one board datum around the bend.
-      const bays = Math.max(1, Math.round(w / 4.45)), pitch = w / bays;
-      const pier = pitch * 0.17;
+      const bays = Math.max(1, Math.round(w / 4.45)), bay = w / bays;
+      const pier = bay * 0.15;
       const cast = (a, b, base, cap) => {
         band(a, b, base, cap, 0.155, FRONTAGE.precast, -0.04);
         brickFace(formwork, point(a, 0.155), point(b, 0.155), cap, lintel, base,
@@ -551,12 +551,14 @@ export function tradeCenter(mass, formwork, glass, decks, { ring, top }) {
       cast(0, w, 0.29, 0.71);
       cast(0, w, 3.72, podium - 0.29);
       for (let j = 0; j <= bays; j++) {
-        const x = pitch * j;
+        const x = bay * j;
         cast(Math.max(0, x - pier), Math.min(w, x + pier), 0.71, 3.72);
         if (j === bays) break;
-        const a = x + pier, b = x + pitch - pier;
+        const a = x + pier, b = x + bay - pier;
         panel(a, b, 0.71, 3.72, recess, 0.024);
-        glass.panel(point(a + 0.09), point(b - 0.09), 0.82, 3.58, recess, 0.045, windows[0]);
+        lights(glass, f, a + 0.1, b - 0.1, 0.8, 3.61, Math.ceil((b - a) / 1.65), slate, i);
+        band(a, b, 3.46, 3.72, 0.14, slate, 0.035);
+        panel(a, b, 2.86, 2.93, slate, 0.095);
         band(a, b, 0.71, 0.8, 0.19, cornice);
       }
       band(0, w, podium - 0.29, podium + 0.15, 0.21, lintel, -0.35);
@@ -567,11 +569,16 @@ export function tradeCenter(mass, formwork, glass, decks, { ring, top }) {
           return [x - (x + 211) * depth, z - (z - 874) * depth];
         };
         const wedge = (l, r, a, b) => [section(l, a), section(r, a), section(r, b), section(l, b)];
-        const spring = podium + 1.99, ridge = podium + pitch - 0.54;
+        // One continuous ridge at the first slab, independent of the
+        // varying widths of the stone bays below the winter garden.
+        const spring = podium + 1.87, ridge = podium + pitch - 0.12;
         const panes = Math.round(w / 1.53);
         block(mass, wedge(0, w, 0, 0.11), podium, spring, silver);
         lights(glass, f, 0, w, podium + 0.15, spring, panes, silver, i);
-        mass.loft(wedge(0, w, 0, 0.11), wedge(0, w, 0.093, 0.11), spring, ridge, officeGlass[0], { cap: true });
+        glass.loft(wedge(0, w, 0, 0.11), wedge(0, w, 0.093, 0.11), spring, ridge, officeGlass[0], { cap: true });
+        band(0, w, spring - 0.1, spring, 0.115, silver, -0.1);
+        block(mass, wedge(0, w, 0.044, 0.048), (spring + ridge) / 2 - 0.04,
+          (spring + ridge) / 2 + 0.04, silver, silver);
         for (let j = 0; j < panes; j++) {
           const l = w * j / panes;
           mass.loft(wedge(l, l + 0.07, -0.002, 0.002), wedge(l, l + 0.07, 0.091, 0.095),
@@ -585,6 +592,19 @@ export function tradeCenter(mass, formwork, glass, decks, { ring, top }) {
           band(x, x + 0.06, podium + 0.14, podium + 1.12, -0.02, slate, -0.09);
         }
       }
+    } else if (i >= 2 && i < 10) {
+      // The glazed entrance wraps the inside of the curve. Keep the
+      // doors flush to the drop-off and carry the transom across them.
+      const n = Math.max(2, Math.round(w / 1.34));
+      lights(glass, f, 0, w, 0.04, podium, n, slate, i);
+      band(0, w, 2.68, 2.81, 0.145, silver);
+      band(0, 0.19, 0, podium, 0.17, silver);
+      if (i === 4 || i === 7) {
+        const mid = w / 2;
+        for (const x of [mid - 1.2, mid, mid + 1.2]) band(x - 0.055, x + 0.055, 0, 2.68, 0.17, silver);
+        band(mid - 1.2, mid + 1.2, 0.9, 1, 0.18, silver);
+      }
+      return;
     } else {
       const n = Math.max(1, Math.round(w / 5));
       for (let j = 0; j < n; j++) {
@@ -606,27 +626,44 @@ export function tradeCenter(mass, formwork, glass, decks, { ring, top }) {
     const plan = i ? terrace(outline, west) : outline;
     const cut = west + 1.22;
     const roof = i ? terrace(outline, cut) : plan;
-    const sill = y + (i ? 0.59 : 0.26), head = high - 0.61;
+    const sill = y + (i ? 0.85 : 0.37), head = high - 0.88;
     block(mass, plan, y, head, exchangeStone);
     mass.block(roof, { base: head, top: high, tone: exchangeStone, roof: roofs[3], edges: false });
     around(mass, plan, f => {
       const { length: w, point, band, panel } = f;
       const n = Math.max(1, Math.round(w / 1.53));
+      const inclined = i && point(0)[0] === west && Math.abs(point(w)[0] - west) < 0.001;
+      // Broad pale spandrels alternate with a recessed dark ribbon.
+      // Vertical sheet joints line through every other mullion.
+      panel(0, w, sill, head, silver, 0.021);
       for (let j = 0; j < n; j++) {
         const l = j * w / n, r = (j + 1) * w / n;
-        glass.panel(point(l + 0.036), point(r - 0.036), sill, head,
-          slate, 0.052, officeGlass[(j + i) % 4]);
+        const gap = Math.min(0.033, (r - l) / 5);
+        glass.panel(point(l + gap), point(r - gap), sill, head,
+          slate, 0.052, windows[(j + i) % 3]);
+        if (j && !(j % 2)) {
+          panel(l - 0.014, l + 0.014, y, sill, silver, 0.03);
+          if (!inclined) panel(l - 0.014, l + 0.014, head, high, silver, 0.03);
+        }
       }
-      panel(0, w, sill - 0.08, sill, silver, 0.07);
-      if (i && point(0)[0] === west && Math.abs(point(w)[0] - west) < 0.001) {
+      band(0, w, sill - 0.085, sill, 0.105, silver, -0.02);
+      if (!inclined) {
+        band(0, w, head, head + 0.12, 0.16, exchangeStone, -0.04);
+      } else {
         const ends = roof.filter(([x]) => x === cut).sort((a, b) => b[1] - a[1]);
-        roofLight(mass, f, face(mass, ends[0], ends[1]), head, high, n);
+        roofLight(mass, glass, f, face(mass, ends[0], ends[1]), head, high, n);
         // The lower terrace curves away more sharply near the west
         // end. Stop the planters inside that return on every level.
         if (i > 1) {
           const start = i === 2 ? 5.5 : 3.2;
           band(start, w - 0.65, y, y + 0.48, 1.74, exchangeStone, 0.92);
-          band(start + 0.16, w - 0.81, y + 0.48, y + 0.72, 1.61, leafTints[0], 1.05);
+          const groups = Math.ceil((w - start - 1) / 3.2);
+          for (let j = 0; j < groups; j++) {
+            const span = (w - start - 1) / groups, a = start + 0.14 + j * span;
+            const h = 0.93 + 0.16 * Math.sin(i + 2.5 * j);
+            mass.loft(f.rect(a, a + span, 1.69, 0.96), f.rect(a + 0.14, a + span - 0.14, 1.54, 1.08),
+              y + 0.48, y + h, leafTints[(i + j) % 3], { cap: true });
+          }
         }
       }
     });
@@ -634,36 +671,54 @@ export function tradeCenter(mass, formwork, glass, decks, { ring, top }) {
     // frames. Run the precast lip on that cut, clear of the glazing.
     around(mass, roof, ({ length: w, band, panel }) => {
       band(0, w, high - 0.21, high + (i === 7 ? 0.34 : 0), 0.13, exchangeStone, -0.24);
-      panel(0, w, high - 0.28, high - 0.21, windows[1], 0.04, silver);
+      panel(0, w, high - 0.25, high - 0.21, silver, 0.04);
       if (i === 7) band(0, w, high + 0.34, high + 0.44, 0.18, silver, -0.29);
     });
     roofSheets(decks, roof, high + 0.018, 0, i === 7 ? 1.65 : 1.28);
   }
   tradeRoof(mass, decks, top);
 
-  // Curved porte cochere. Share both eaves between neighbouring
-  // wedges so the glazed outer slope turns with the driveway.
-  const arc = ring.slice(2, 11);
+  tradeCanopy(mass, glass, ring.slice(2, 11));
+}
+
+// The canopy spans the full drive to the planted island. Share radial
+// sections through the soffit, glazed skirt and lighter upper shell so
+// the ribs stay in line as the bays widen towards the building.
+function tradeCanopy(mass, glass, arc) {
   const eaves = arc.map(([x, z]) => {
-    const a = Math.atan2(z - 874, x + 211);
-    return [x - 8.4 * Math.cos(a), z - 8.4 * Math.sin(a)];
+    const scale = 15.8 / Math.hypot(x + 211, z - 874);
+    return [-211 + (x + 211) * scale, 874 + (z - 874) * scale];
   });
   for (let i = 1; i < arc.length; i++) {
-    const a = eaves[i - 1], b = eaves[i];
-    const f = face(mass, a, b);
-    const section = (t, depth) => {
-      const at = (e, p, u) => e.map((v, j) => v + (p[j] - v) * u);
-      return [at(a, arc[i - 1], t), at(b, arc[i], t), at(b, arc[i], depth), at(a, arc[i - 1], depth)];
-    };
-    block(mass, section(0, 1), 4.65, 5, silver);
-    mass.loft(section(0, 1), section(0.33, 1), 5, 6.38, officeGlass[0]);
-    mass.loft(section(0.33, 1), section(1, 1.03), 6.38, 9.2, lintel, { cap: true });
-    const n = Math.ceil(f.length / 1.36);
-    const rail = face(mass, ...section(0.33, 1).slice(0, 2));
-    for (let j = 0; j < n; j++) {
-      const strip = edge => edge.rect(edge.length * j / n, edge.length * j / n + 0.08, 0.06, -0.08);
-      mass.loft(strip(f), strip(rail), 5, 6.38, silver, { cap: true });
+    const across = t => face(mass, ...[i - 1, i].map(k =>
+      eaves[k].map((v, j) => v + (arc[k][j] - v) * t)));
+    const edge = across(0), knee = across(0.32), shoulder = across(0.65), wall = across(1);
+    const section = (l, r) => [l.point(0), l.point(l.length), r.point(r.length), r.point(0)];
+    block(mass, section(edge, wall), 4.52, 4.91, silver);
+    mass.loft(section(edge, wall), section(knee, wall), 4.91, 6.67, silver);
+    mass.loft(section(knee, wall), section(shoulder, wall), 6.67, 8.15, lintel);
+    mass.loft(section(shoulder, wall), section(wall, across(1.02)), 8.15, 9.18, lintel, { cap: true });
+    edge.band(0, edge.length, 4.49, 4.94, 0.1, exchangeStone, -0.16);
+    for (const t of [1 / 3, 2 / 3, 1]) {
+      const rail = across(0.32 * t), y = 4.91 + 1.76 * t;
+      rail.band(0, rail.length, y - 0.034, y + 0.034, 0.11, silver, -0.1);
     }
-    f.band(0, f.length, 4.48, 4.7, 0.12, slate);
+    const n = Math.ceil(knee.length / 1.12);
+    for (let j = 0; j < n; j++) {
+      // Leave the metal grid exposed between the individual glass lights.
+      const pane = f => f.rect(f.length * j / n + 0.047, f.length * (j + 1) / n - 0.047, 0.07, -0.02);
+      glass.loft(pane(edge), pane(knee), 4.91, 6.67, officeGlass[j % 2]);
+      const rib = f => f.rect(f.length * j / n, f.length * j / n + 0.066, 0.14, -0.09);
+      mass.loft(rib(knee), rib(shoulder), 6.67, 8.15, exchangeStone);
+      mass.loft(rib(shoulder), rib(wall), 8.15, 9.18, exchangeStone);
+    }
+    // The posts land inside the landscaped curb, clear of the drop-off lane.
+    const beam = face(mass, eaves[i], arc[i]);
+    beam.band(0, beam.length, 4.28, 4.53, 0.12, lintel, -0.12);
+    if (i % 2) {
+      const post = r => beam.rect(0.38 - r, 0.38 + r, r, -r);
+      block(mass, post(0.16), 0, 3.88, lintel);
+      mass.loft(post(0.16), post(0.34), 3.88, 4.46, lintel);
+    }
   }
 }

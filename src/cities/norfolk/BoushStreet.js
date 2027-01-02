@@ -124,6 +124,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   harbourArrival(avenues, kerbs, asphalt, mass, turf, shadows);
   mainBlock(avenues, kerbs, asphalt, mass, shadows);
   watersideBend(roads, avenues, kerbs, asphalt, mass, turf, shadows);
+  tradeCourt(roads, avenues, kerbs, asphalt, mass, turf, shadows);
   for (const [a, b] of [[375, 385], [417, 427.6]]) {
     asphalt.shape([[-311, a], [-301, a], [-301, b], [-311, b]]);
   }
@@ -2423,6 +2424,58 @@ function mainBlock({ brick, walks, downtown, borders, landings, white, yellow, c
   }
   paintLadder(crossingBed, bars, (z, d) => [-292.6 + d, z], 3.6, 749.2, 757.8);
   paintLadder(crossingBed, bars, (z, d) => [-292.6 + d, z], 3.6, southSill, 862.9);
+}
+
+// The arrival loop behind the Boush crescent. Leave the two mouths
+// and Main's through walk intact. Ease each change of bearing between
+// the midpoints of the surveyed legs, with common cuts for both curbs.
+function tradeCourt(roads, { brick, walks, borders, downtown }, kerbs, asphalt, mass, turf, shadows) {
+  const { pts, width } = roads.find(r => r.id === 408473922);
+  const mid = i => pts[i].map((v, j) => (v + pts[i + 1][j]) / 2);
+  const drive = [];
+  for (let i = 2; i < pts.length - 2; i++) {
+    const arc = curve(mid(i - 1), pts[i], mid(i));
+    drive.push(arc[0], arc[2], arc[4], arc[6]);
+  }
+  drive.push(mid(pts.length - 3));
+  const edges = [];
+  // Allow for the chord cut by the eased bend and a gutter at each side.
+  banks(mass, edges, drive, width + 1.2, [-1, 1], false);
+  const [{ stations: apron }, { stations: lawn }] = edges;
+  asphalt.shape([...apron.map(at => at(0)), ...lawn.map(at => at(0)).reverse()]);
+
+  // Carry a stone landing along the building side. Lower it at the
+  // glazed doors and fan the joints back towards the concave wall.
+  const landing = apron.map(at => at(1.08));
+  brick.shape([...apron.map(at => at(0)), ...apron.map(at => at(2.36)).reverse()]);
+  walks.ribbon(landing, 1.62, false);
+  panels(downtown, landing, 1.62);
+  kerbs.ribbon(apron.map(at => at(0)), 0.57, false);
+  for (const stations of [apron.slice(0, 9), apron.slice(17)]) {
+    sidewalkCurb(mass, stations, 0.31);
+    borders.push({ stations, width: 0.31 });
+  }
+
+  // The inside curb returns towards the public walk well short of
+  // the crossings. The canopy posts sit in the western planting bed.
+  const island = [
+    ...curve([-226, 873.36], lawn[0](0), lawn[2](0)),
+    ...lawn.slice(3, -5).map(at => at(0)),
+    ...curve(lawn.at(-5)(0), lawn.at(-1)(0), [-188, 874.65]),
+  ];
+  turf.shape(island);
+  roundedCurb([...island, island[0]], kerbs, mass);
+  for (let j = 4; j < lawn.length - 6; j++) {
+    const [x, z] = lawn[j](1.46);
+    const h = 0.56 + 0.13 * Math.cos(j * 2.4);
+    const crown = r => Array.from({ length: 8 }, (_, k) => {
+      const a = k * Math.PI / 4;
+      return [x + r * Math.cos(a), z + r * Math.sin(a)];
+    });
+    mass.loft(crown(0.78), crown(1.12), 0, h * 0.58, leafTints[4]);
+    mass.loft(crown(1.12), crown(0.73), h * 0.58, h, leafTints[j % 3], { cap: true });
+    shadows.disc(x, STREET, z, 1.16, 0.65, 0.56);
+  }
 }
 
 // At the foot of Boush both lanes turn through nearly a right angle.
