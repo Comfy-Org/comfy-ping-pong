@@ -1191,18 +1191,27 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders, crossi
   const gate = edgeFrame(ring[23], ring[0]);
   const [axis, end] = gate.point(9.45);
   const turn = 317.27, nose = 309, radius = 0.4;
-  const crossing = 316.45;
+  const crossing = 316.45, rampStart = crossing - 1.5;
+  const [corner, depth] = galleryMitre[1];
   const sections = [274.96, 283.61, 288, 292, 296, 300, 302,
-    ...Array.from({ length: 14 }, (_, i) => 303 + i), crossing, 316.56,
-    ...Array.from({ length: 11 }, (_, i) => turn + i * (end - turn) / 10)];
-  // Follow the skew of the lawn walk, then fan out in two stages.
-  // The east lane clears the rounded planting bed before it widens.
-  // The west lane swings out only once the raised curb has ended.
+    ...Array.from({ length: 12 }, (_, i) => 303 + i), rampStart, 315.5, 316, crossing, 316.56,
+    ...Array.from({ length: 6 }, (_, i) => turn + i * (depth - turn) / 6),
+    ...Array.from({ length: 7 }, (_, i) => depth + i * (end - depth) / 6)];
+  // Bring the west lane past the clipped corner of the gallery.
+  // A parabola from the crossing and a cubic into the arch share
+  // one tangent at the mitre. The opposite lane can flare earlier.
+  const inside = corner + 0.48;
+  const westEdge = z => 13.25 + 0.42 * ease(z, 283.61, 300) - 0.31 * ease(z, 300, crossing);
+  const slope = 2 * (inside - westEdge(crossing)) / (depth - crossing);
+  const westLip = z => {
+    if (z <= crossing) return westEdge(z);
+    if (z < depth) return westEdge(crossing) + (inside - westEdge(crossing)) * ((z - crossing) / (depth - crossing)) ** 2;
+    const u = (z - depth) / (end - depth);
+    return inside + (axis - 5.99 - inside) * ease(z, depth, end) + slope * (end - depth) * u * (1 - u) ** 2;
+  };
   const edge = (side, d) => sections.map(z => {
     if (z === end) return gate.point(9.45 + side * (5.99 + d));
-    const west = 13.25 + 0.42 * ease(z, 283.61, 300) - 0.31 * ease(z, 300, turn);
-    const lip = side < 0 ? west + (axis - 5.99 - west) * ease(z, turn, end) :
-      21.95 + (axis + 5.99 - 21.95) * ease(z, 304, end);
+    const lip = side < 0 ? westLip(z) : 21.95 + (axis + 5.99 - 21.95) * ease(z, 306, end);
     return [lip + side * d, z];
   });
   const drive = d => [...edge(1, d), ...edge(-1, d).reverse()];
@@ -1216,7 +1225,7 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders, crossi
     return [17.6 + (axis - 17.6) * t + side * half, z];
   });
   const paint = sections.slice(1, sections.indexOf(crossing) + 1);
-  const island = paint.filter(z => z >= nose && z < 316).concat(crossing);
+  const island = paint.filter(z => z >= nose && z <= rampStart).concat(crossing);
   const right = split(1, island), left = split(-1, island);
   const toe = inset => Array.from({ length: 13 }, (_, i) => {
     const a = Math.PI * i / 12, r = radius - inset;
@@ -1231,13 +1240,23 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders, crossi
   stone(toe);
   // Drop the median to the level of the gallery before the east walk.
   // The raised part resumes inside the portal, behind the crossing.
-  const lip = (i, inset, trim = 0) => [[left[i][0] + inset, left[i][1] - trim],
-    [right[i][0] - inset, right[i][1] - trim]];
+  const lip = (i, inset) => [[left[i][0] + inset, left[i][1]],
+    [right[i][0] - inset, right[i][1]]];
   const last = island.length - 1;
   for (let i = 0; i < last - 1; i++)
     stone(d => [...lip(i, d), ...lip(i + 1, d).reverse()]);
-  const ramp = (d, trim) => [...lip(last - 1, d), ...lip(last, d, trim).reverse()];
-  mass.loft(ramp(0.02, 0), ramp(0.05, 1.21), 0, 0.19, FRONTAGE.cornice, { cap: true });
+  // Keep a full stone at the shoulder. Fit the ramp between the
+  // diverging paint lines as it rounds down to the flush crossing.
+  const ramp = (t, inset) => {
+    const base = lip(last - 1, inset);
+    const end = lip(last, inset).map(([x, z], i) => [
+      base[i][0] + (x - base[i][0]) * t, rampStart + (z - rampStart) * t,
+    ]);
+    return [...base, ...end.reverse()];
+  };
+  mass.loft(ramp(1, 0.02), ramp(0.81, 0.027), 0, 0.035, FRONTAGE.cornice);
+  mass.loft(ramp(0.81, 0.027), ramp(0.24, 0.045), 0.035, 0.17, FRONTAGE.lintel);
+  mass.loft(ramp(0.24, 0.045), ramp(0.12, 0.05), 0.17, 0.19, FRONTAGE.lintel, { cap: true });
 
   // Fan a jointed concrete apron between the two flush returns. Use
   // the very same cuts as the gutters, including the skewed last row.
@@ -1272,7 +1291,14 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders, crossi
     // stones flush across the full width of the gallery turn.
     const bank = edge(side, 0).filter(([, z]) => z > 283.61);
     const drop = bank.findIndex(([, z]) => z === 316);
-    const cuts = bank.map(([x, z]) => d => [x + side * d, z]);
+    // Run the channel parallel to the lane. Ease the offset back
+    // onto the gate chord and the flat crossing at either end.
+    const cuts = bank.map(([x, z], i) => {
+      const [a, b] = bank[Math.max(i - 1, 0)], [u, v] = bank[Math.min(i + 1, bank.length - 1)];
+      const slope = i && i < bank.length - 1 ? (u - a) / (v - b) : 0;
+      const scale = side / Math.hypot(1, slope);
+      return d => [x + d * scale, z - d * slope * scale];
+    });
     const stations = [bend[0], ...cuts.slice(0, drop + 1)];
     const apron = cuts.slice(drop);
     flushCurb(mass, apron);
@@ -1280,7 +1306,7 @@ function garageApproach({ brick, walks, white, yellow, downtown, borders, crossi
     sidewalkCurb(mass, stations, 0.31);
     borders.push({ stations, width: 0.31 });
     terraceChannel(walks, stations);
-    white.ribbon(edge(side, -0.41).slice(1, paint.length + 1), 0.13, false);
+    white.ribbon(stations.map(at => at(-0.41)), 0.13, false);
     yellow.ribbon(split(side, paint).map(([x, z]) => [x + side * 0.07, z]), 0.13, false);
   }
   crossingBed.shape([[asphalt[0][0], 278.1], ...asphalt, [asphalt.at(-1)[0], 278.1]]);
