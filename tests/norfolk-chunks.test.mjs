@@ -30,23 +30,32 @@ import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
 import { asphalt, goLens, kerb, land, lawn, lot, paint, park, PAVER, PROMENADE_TILE, stopLens, TONES, WALK_LENS, water as waterMaterial, yellow } from '../src/cities/norfolk/materials.js';
 import { streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
-test('listing the arena entrances leaves the full plan with the lazy concourse', async t => {
+test('the street and entrance list leave each interior plan with its own lazy room', async t => {
   if (!modules.registerHooks) return t.skip('module.registerHooks unavailable');
   const loaded = new Set();
   const hook = modules.registerHooks({
     load(url, context, next) {
-      if (url.endsWith('/arenaConcoursePlan.js') || url.endsWith('/ArenaConcourse.js')) loaded.add(url);
+      const name = url.split('/').at(-1);
+      if (['arenaConcoursePlan.js', 'ArenaConcourse.js', 'hallLobbyPlan.js', 'HallLobby.js'].includes(name)) loaded.add(name);
       return next(url, context);
     },
   });
   t.after(() => hook.deregister());
 
+  // The exterior drapes follow the foyer stairs even before the doors load.
+  await import('../src/cities/norfolk/landmarks/ChryslerHall.js');
+  assert.equal(loaded.size, 0);
   const { interiors } = await import('../src/cities/norfolk/interiors/index.js');
+  const hall = interiors.find(room => room.kind === 'foyer');
   const arena = interiors.find(room => room.kind === 'concourse');
+  assert.equal(hall.portals.length, 3);
   assert.equal(arena.portals.length, 5);
   assert.equal(loaded.size, 0);
+  const lobby = await hall.load();
+  assert.deepEqual(loaded, new Set(['hallLobbyPlan.js', 'HallLobby.js']));
+  assert.equal(await hall.load(), lobby);
   const room = await arena.load();
-  assert.equal(loaded.size, 2);
+  assert.equal(loaded.size, 4);
   assert.equal(await arena.load(), room);
 });
 

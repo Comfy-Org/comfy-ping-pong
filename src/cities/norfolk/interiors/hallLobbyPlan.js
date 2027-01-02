@@ -1,4 +1,7 @@
 import { flight } from '../../shared/interiors/storeys.js';
+import { hallFrontage, hallPortals, hallStairs, FLOOR, GALLERY, VESTIBULE, STAIR, NOTCH, HEADROOM } from './hallFrontage.js';
+
+export { FLOOR, GALLERY, VESTIBULE, STAIR, FINISH } from './hallFrontage.js';
 
 /**
  * Chrysler Hall's foyer, as a plan: where its walls are, where you can walk and where its doors
@@ -16,23 +19,16 @@ import { flight } from '../../shared/interiors/storeys.js';
  * flights, and `landings`, which is the two flights and what's at their heads. You pass from one
  * to the other a step or two up a flight.
  *
- * Nothing here needs three.js, or a browser: it's numbers, for the scene (HallLobby.js), for
- * the city's list (index.js) and for the checks.
+ * The entrance list and the drapes behind the glass use hallFrontage.js directly.
+ * Only the streamed foyer needs this full plan.
  *
  * The frame is Norfolk's (frame.js): the pool front faces −x, Charlotte Street is +z.
  */
 
 /** The hall's own numbers (landmarks/ChryslerHall.js, HallColonnade.js, Facade.js). Its building, kept in step by tests/interiors-test.mjs. */
-export const FLOOR = 1.05; // the foyer floor above the plaza: seven risers of 0.15
-export const GALLERY = FLOOR + 4.9; // the dress circle
 export const SOFFIT = GALLERY - 0.46; // the underside of the dress circle and the stair landings
-const SETBACK = 5.3; // from the footprint in to the glass
-const INSET = 2.6; // the colonnade's, from the footprint
-const CORNER = 1.94; // and its shortened end bays
-export const VESTIBULE = 1.32; // how far the doors stand in from the glass
 const SILL = 1.0; // how far a window's sill stands in from it
 const LIP = 5.6; // the dress circle's edge, in from the west glass
-export const STAIR = { from: 2.425, to: 5.575, start: 3, steps: 36 }; // the two flights: across, and where they start from the middle
 export const LANDING = { to: 5.78, deep: 4.3 };
 /**
  * The rails either side of a flight, in from the west glass: the hall's own on the glass side, and
@@ -40,22 +36,16 @@ export const LANDING = { to: 5.78, deep: 4.3 };
  * thick about its lip) where the flight comes up beside it.
  */
 export const RAIL = { west: 2.5, east: 5.33 };
-/** How far up a flight the storeys change hands, and how much of a flight the ground floor has: its first treads (m from the foot). */
+/** Distance from the foot of a flight where the storeys change hands (m). */
 export const STEP_ON = 0.4;
-const NOTCH = 1.2;
 /**
  * How far up a flight the camera may be while you're on the ground floor (m from the foot). It
  * rides three metres behind you and higher than your head: as you step off the stair it's still
  * over the low treads, which are below it that far up and no further.
  */
 const OVER = 3.6;
-/** A walker's own half-width, and how far behind it the camera rides (world/Explore.js). */
+/** A walker's own half-width (world/Explore.js). */
 const RADIUS = 0.26;
-const CAMERA = 3.1;
-/** Headroom under a flight before you can walk beneath it (m). */
-const HEADROOM = 2.2;
-/** How far the finished floor stands above the structural one (shared/interiors/kit.js: FLOOR_FINISH). */
-export const FINISH = 0.05;
 
 const box = (minX, maxX, minZ, maxZ, more = {}) => ({ minX, maxX, minZ, maxZ, ...more });
 
@@ -63,20 +53,8 @@ const box = (minX, maxX, minZ, maxZ, more = {}) => ({ minX, maxX, minZ, maxZ, ..
  * @param footprint the hall's box on the ground: { minX, maxX, minZ, maxZ }
  */
 export function hallLobbyPlan(footprint) {
-  const { minX: x0, maxX: x1, minZ: z0, maxZ: z1 } = footprint;
-  const w = x1 - x0;
-  const d = z1 - z0;
-  const cx = (x0 + x1) / 2;
-  const cz = (z0 + z1) / 2;
-  /** The three glass lines. */
-  const west = x0 + SETBACK;
-  const north = z0 + SETBACK;
-  const south = z1 - SETBACK;
-  const foyerW = w - 2 * SETBACK;
-  const foyerD = d - 2 * SETBACK;
-  /** A bay of the pool front, and of the two sides. */
-  const bay = (d - 2 * (INSET + CORNER)) / 7;
-  const sideBay = (w - 2 * INSET) / 9;
+  const front = hallFrontage(footprint);
+  const { x0, x1, z0, z1, cx, cz, west, north, south, foyerW, foyerD, bay, sideBay, westDoors, sideDoors } = front;
   /** Where the glass stops and the stone corners begin. */
   const glassN = cz - 2.5 * bay;
   const glassS = cz + 2.5 * bay;
@@ -103,19 +81,10 @@ export function hallLobbyPlan(footprint) {
   // Doors. Pool front: bays 0, 1, 3 and 4 of five (the middle one is the box office). Sides: bays 2 and 4 of seven.
   const jamb = (bay / 3) * 0.62;
   const sideJamb = (sideBay / 3) * 0.62;
-  const westDoors = [-2, -1, 1, 2].map((i) => cz + i * bay);
-  const sideDoors = [-1, 1].map((i) => cx + i * sideBay);
   const sideBays = Array.from({ length: 7 }, (_, i) => ({ i, x: cx + (i - 3) * sideBay, door: i === 2 || i === 4 }));
 
-  // The stairs: one flight each way from the middle, up to a landing against the glass.
-  const run = (2 * bay - 4.5) / STAIR.steps;
-  const rise = (GALLERY - FLOOR) / STAIR.steps;
-  /** Steps from the foot before there's headroom under the flight. */
-  const low = Math.ceil((HEADROOM + 0.48) / rise);
-  const flights = [-1, 1].map((dir) => {
-    const foot = cz + dir * STAIR.start;
-    const head = foot + dir * STAIR.steps * run;
-    const clear = foot + dir * low * run;
+  const { flights: bases, run, rise, floor } = hallStairs(front);
+  const flights = bases.map(({ dir, foot, head, clear, solid }) => {
     const span = (a, b) => [Math.min(a, b), Math.max(a, b)];
     const first = span(foot - dir * 0.05, foot + dir * NOTCH);
     return {
@@ -133,7 +102,7 @@ export function hallLobbyPlan(footprint) {
        * On the ground floor: the part you can't walk under (from past its first treads, which are
        * the way onto it), and its two sides there; the part you can walk under; and the landing at its head.
        */
-      solid: box(west + STAIR.from - 0.08, west + STAIR.to + 0.08, ...span(foot + dir * NOTCH, clear), { name: 'stairs' }),
+      solid,
       cheeks: [
         box(west + STAIR.from - 0.08, west + RAIL.west + 0.06, ...first, { name: 'stairs' }),
         box(west + RAIL.east - 0.06, west + STAIR.to + 0.08, ...first, { name: 'stairs' }),
@@ -255,41 +224,11 @@ export function hallLobbyPlan(footprint) {
   /** Where the two storeys change hands: a step or two up each flight. */
   const stairs = flights.map((f) => ({ lower: 'ground', upper: 'landings', along: f.stair.along, at: STEP_ON }));
 
-  // ---------------------------------------------------------------- the ways in
-
-  const door = west + VESTIBULE + 0.1; // the inside face of a pool-front vestibule
-  const portals = [
-    ...[['plaza-north', westDoors[0]], ['plaza-south', westDoors[3]]].map(([id, z]) => ({
-      id,
-      // At the top of the pool steps, in front of the door, facing it.
-      at: { x: x0 - 0.45, z, yaw: Math.PI / 2 },
-      inside: { x: door + 0.6, z, yaw: Math.PI / 2 },
-      arrive: { x: door + CAMERA, z, yaw: Math.PI / 2 },
-      // The mark lies on the arcade's paving, between the columns.
-      mark: { x: x0 + 0.8, z, y: FLOOR },
-      r: 1.9,
-      label: 'Enter Chrysler Hall',
-      leave: 'Step out to the plaza',
-    })),
-    {
-      id: 'charlotte',
-      // At the top of the Charlotte Street steps, in front of the west of the two south doors.
-      at: { x: sideDoors[0], z: z1 + 0.42, yaw: Math.PI },
-      inside: { x: sideDoors[0], z: south - VESTIBULE - 0.7, yaw: Math.PI },
-      // Stood looking along the lobby toward the tall hall, and not at the wall across it.
-      arrive: { x: sideDoors[0] - 0.6, z: south - VESTIBULE - 1.5, yaw: -Math.PI / 2 },
-      mark: { x: sideDoors[0], z: z1 - 0.8, y: FLOOR },
-      r: 1.9,
-      label: 'Enter Chrysler Hall',
-      leave: 'Step out to Charlotte Street',
-    },
-  ];
-
   return {
     x0, x1, z0, z1, cx, cz, west, north, south, east, lip, bay, sideBay, jamb, sideJamb, glassN, glassS, glassW,
     core, bow, bowR, westDoors, sideDoors, sideBays, pockets, flights, run, rise,
-    floor: FLOOR + FINISH,
-    room, rects, colliders, camRects, camBlocks, portals,
+    floor,
+    room, rects, colliders, camRects, camBlocks, portals: hallPortals(front),
     upper, stairs, stairGround, camFloor,
   };
 }

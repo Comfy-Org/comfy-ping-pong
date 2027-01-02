@@ -1,6 +1,6 @@
 import { defineInterior } from '../../shared/interiors/define.js';
 import { building, CHRYSLER_HALL, SCOPE_ARENA } from '../plan.js';
-import { hallLobbyPlan } from './hallLobbyPlan.js';
+import { hallFrontage, hallPortals } from './hallFrontage.js';
 import { arenaEntrances } from './arenaEntrances.js';
 
 /**
@@ -35,7 +35,7 @@ export const interiors = [
       name: 'Chrysler Hall',
       kind: 'foyer',
       zone: { id: 'chrysler-hall-foyer', name: 'Chrysler Hall foyer' },
-      portals: hallLobbyPlan(hallBox).portals,
+      portals: hallPortals(hallFrontage(hallBox)),
       load: () => import('./HallLobby.js'),
       build: ({ buildHallLobby }) => buildHallLobby(hallBox),
     }),
