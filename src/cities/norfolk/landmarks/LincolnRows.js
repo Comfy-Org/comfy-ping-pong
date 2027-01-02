@@ -1,6 +1,7 @@
 import { FRONTAGE as t } from '../materials.js';
 import { brickFace } from './StreetFront.js';
 import { bar } from './NorthTrim.js';
+import { brickPanel } from './parts.js';
 
 // Two mirrored doors under separate hoods per pair of flats. Share the
 // spacing with the branches off the court walk, including the short row.
@@ -87,7 +88,7 @@ export function lincolnFlight(mass, f, at, rise, landing, edge) {
 
 // Trim the stacked entries in the same frame as the cast landing
 // and open steel flight. Leave the lower stair-side wall unglazed.
-export function stairGable(mass, f, direction, glass) {
+export function stairGable(mass, f, direction, glass, lincoln) {
   const { length: w, band, panel } = f;
   const x = w / 2;
   // Fold the drip edge down over the bargeboards and return the
@@ -125,6 +126,7 @@ export function stairGable(mass, f, direction, glass) {
     const y = 6.26 + 0.12 * j;
     band(x - 0.374, x + 0.374, y, y + 0.059, 0.16, t.precast, 0.109);
   }
+  if (lincoln) return; // The recessed court sashes include their own trim.
   for (const s of [-1, 1]) {
     const d = x + s * (x + 0.71) / 2;
     muntins(f, d, 4.1, 1.96, 1.22);
@@ -293,6 +295,49 @@ function courtWindow({ panel, band }, x, sill, w, h, light, unit = 0) {
   band(a - 0.055, b + 0.055, sill - 0.092, sill + 0.012, 0.105, t.cornice, -0.16);
   band(a, b, head - 0.058, head, -0.048, t.lintel, -0.16);
   return { l: a, r: b, sill, head };
+}
+
+// On the two Lincoln rows the paired court sashes turn the corner
+// beside the stair. Keep solid brick behind the ascending flight.
+export function lincolnFlank(f, { bricks, tone, outline, eaves }, a, b, lower) {
+  const { length: w, point, band, panel } = f;
+  const x = (a + b) / 2, l = x - 0.98, r = x + 0.98, back = -0.21;
+  outline.push(point(l), point(l, back), point(r, back), point(r));
+  const bond = (u, v, low, high) => brickFace(bricks, point(u), point(v), high, tone, low,
+    { offset: w - v, rise: low });
+  // Lap the face onto the returns, which stand one brick skin
+  // clear of the backing wall on both sides of the opening.
+  const skin = 0.017;
+  bond(a, l + skin, 0, eaves);
+  bond(r - skin, b, 0, eaves);
+  let base = 0;
+  const fill = high => {
+    band(l, r, base, high, 0, tone, back);
+    bond(l + skin, r - skin, base, high);
+  };
+  const pair = (sill, head, tint) => {
+    fill(sill - 0.092);
+    courtWindow(f, x, sill, r - l, head - sill, tint);
+    brickFace(bricks, point(l, skin), point(l, back), head, tone, sill, { rise: sill });
+    brickFace(bricks, point(r, back), point(r, skin), head, tone, sill, { rise: sill });
+    for (const u of [l + 0.032, r - 0.032]) {
+      band(u - 0.032, u + 0.032, sill + 0.012, head, -0.063, t.paint[0], back);
+    }
+    // Sample half a brick length across the head so the staggered
+    // mortar joints never split an upright brick in two.
+    band(l - 0.08, r + 0.08, head, head + 0.2, 0.049, tone, back);
+    const soldiers = brickPanel(0.1, r - l + 0.16, t.masonry[0], { offset: 0.005 });
+    soldiers.scale(2, 1, 1).rotateZ(Math.PI / 2);
+    const [u, v] = point(l), [p, q] = point(r);
+    const [cx, cz] = point(x, 0.066);
+    bricks.add(soldiers, cx, head + 0.1, cz, Math.atan2(q - v, u - p));
+    panel(x - 0.009, x + 0.009, sill - 0.092, sill + 0.012, t.stone, 0.109);
+    band(l - 0.04, r + 0.04, sill - 0.113, sill - 0.092, 0.084, t.stone, 0.023);
+    base = head + 0.2;
+  };
+  if (lower) pair(1.06, 2.31, t.sky);
+  pair(4.1, 5.32, t.windows[3]);
+  fill(eaves);
 }
 
 // Pull the backing wall inside the end returns and lay continuous
