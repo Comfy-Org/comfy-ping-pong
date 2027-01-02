@@ -1,5 +1,8 @@
 import { rows, band, turned, fence } from '../../shared/interiors/shapes.js';
 import { flight } from '../../shared/interiors/storeys.js';
+import { arenaEntrances, FLOOR } from './arenaEntrances.js';
+
+export { BAYS, FLOOR, DOORS, circle } from './arenaEntrances.js';
 
 /**
  * Norfolk Scope's public concourse, as a plan: the ring you walk round at plaza level, between the
@@ -26,10 +29,8 @@ import { flight } from '../../shared/interiors/storeys.js';
  * At the head of each flight the gallery's floor is made good (`landing`): the arena leaves a
  * wedge of its well open between the last tread and the floor, and the scene lays floor over it.
  *
- * Nothing here needs three.js, or a browser: it's numbers, for the scene (ArenaConcourse.js), for
- * the city's list (index.js) and for the checks. The doors are worked out at once (the list wants
- * them when the game starts); the walls, of which a round room has a great many, only when asked
- * for (`walls()`), which is when the concourse is built.
+ * The street reads the doors from arenaEntrances.js. The concourse uses that same layout
+ * for the flights and gallery, then cuts the walls on demand for each storey.
  *
  * The frame is Norfolk's (frame.js). Round the arena, a place is an angle and a depth: the angle
  * as the arena's own files measure it (bay i is at i × 15°; a point at angle a is toward
@@ -38,8 +39,6 @@ import { flight } from '../../shared/interiors/storeys.js';
  */
 
 /** The arena's own numbers (landmarks/ScopeArena.js, ArenaGallery.js, ArenaEntrance.js). Its building, kept in step by tests/interiors-test.mjs. */
-export const BAYS = 24;
-export const FLOOR = 0; // level with the plaza
 export const GALLERY = 3.96; // the upper concourse
 export const DECK = GALLERY - 0.52; // its underside: the ceiling down here
 export const BOWL = 9.5; // the lining of the seating bowl
@@ -47,7 +46,6 @@ export const PORTAL = { at: 9.12, deep: 0.52, wide: 3.52, high: 2.94, foot: 0.12
 export const PIER = { at: 4.65, wide: 0.76, deep: 1 }; // a concrete pier under each fork
 const MULLION = 1.06; // how far in the fins of the lower glass reach
 export const SILL = 0.94; // and its stone sill
-export const DOORS = { inner: 3.76, inset: 0.34, pool: 1.34 }; // a bank of doors: the outer row stands in by `inset`, the inner row `inner` behind it
 export const STAIR = { at: 3.2, wide: 2.45, steps: 23, run: 0.35, thick: 0.32, rail: 1.2 }; // a flight up to the gallery, along the glass; its handrail is that far out from its middle
 export const WELL = { from: 1.66, to: 4.58 }; // the hole in the gallery's floor a flight comes up through: from the glass side to the edge of the deck
 export const GUARD = { at: 1.18, high: 1.07 }; // the gallery's handrail, in from the glass line
@@ -90,29 +88,9 @@ export const RUNNER = { from: 8.05, to: 5.75 };
 
 const TURN = Math.PI * 2;
 
-/** The middle of a ring of points, and how far out they are. (As landmarks/ScopeArena.js reads the footprint.) */
-export function circle(ring) {
-  let x = 0;
-  let z = 0;
-  for (const p of ring) (x += p[0]), (z += p[1]);
-  x /= ring.length;
-  z /= ring.length;
-  let r = 0;
-  for (const p of ring) r += Math.hypot(p[0] - x, p[1] - z);
-  return { x, z, r: r / ring.length };
-}
-
-/**
- * @param footprint the arena's outline from the map ([x, z] points), or its circle: { x, z, r }
- */
+/** The full plan loads with the concourse when a walker nears an entrance. */
 export function arenaConcoursePlan(footprint) {
-  const { x: cx, z: cz, r: R } = Array.isArray(footprint) ? circle(footprint) : footprint;
-  const step = TURN / BAYS;
-  /** A place round the arena: at an angle, `depth` in from the glass line, and `u` metres along the wall toward lower angles. */
-  const at = (angle, depth = 0, u = 0) => ({
-    x: cx + Math.cos(angle) * (R - depth) + Math.sin(angle) * u,
-    z: cz + Math.sin(angle) * (R - depth) - Math.cos(angle) * u,
-  });
+  const { cx, cz, R, step, at, bays, doorBays, pool, doorLine, facingIn, facingAlong, portals } = arenaEntrances(footprint);
   /** How far in from the glass line a place is, and the angle it's at. */
   const depthOf = (x, z) => R - Math.hypot(x - cx, z - cz);
   const angleOf = (x, z) => (Math.atan2(z - cz, x - cx) + TURN) % TURN;
@@ -124,32 +102,6 @@ export function arenaConcoursePlan(footprint) {
     const p = at(angle, depth, u);
     return turned(p.x, p.z, w, d, outward(angle));
   };
-  /** The way a walker faces (yaw) to look in toward the centre, and along the concourse toward higher angles. */
-  const facingIn = (angle) => Math.atan2(-Math.cos(angle), -Math.sin(angle));
-  const facingAlong = (angle) => Math.atan2(-Math.sin(angle), Math.cos(angle));
-
-  // ---------------------------------------------------------------- the twenty-four bays
-
-  const pool = BAYS / 4;
-  const bays = Array.from({ length: BAYS }, (_, i) => {
-    const door = i === pool || i % 6 === 4;
-    const dir = door ? 0 : i % 6 === 3 ? -1 : i % 6 === 5 ? 1 : 0;
-    return {
-      i,
-      a: i * step,
-      /** A bank of doors, a flight of stairs up to the gallery, or windows on the plaza. */
-      kind: door ? 'door' : dir ? 'stair' : 'window',
-      pool: i === pool,
-      /** How far the bank's outer doors stand in from the glass line. */
-      inset: door ? (i === pool ? DOORS.pool : DOORS.inset) : 0,
-      /** Which way its flight climbs along the wall (toward lower angles, +1, or higher, −1). */
-      dir,
-    };
-  });
-  const doorBays = bays.filter((b) => b.kind === 'door');
-  /** The inner row of a bank's doors, in from the glass line. */
-  const doorLine = (b) => b.inset + DOORS.inner;
-
   /** The clear way round: from the frames of the bowl's portals out to the inside of the piers. */
   const lane = { from: PORTAL.at - PORTAL.deep / 2 - PORTAL.frame, to: PIER.at + PIER.deep / 2 };
 
@@ -276,30 +228,6 @@ export function arenaConcoursePlan(footprint) {
         well: part(0.1, length + OVER, 1.9, 4.42),
       };
     });
-
-  // ---------------------------------------------------------------- the ways in
-
-  const names = { [pool]: 'plaza', 4: 'plaza-east', 10: 'monticello', 16: 'brambleton', 22: 'east' };
-  const outside = { 10: 'Step out to Monticello Avenue', 16: 'Step out to Brambleton Avenue' };
-  const portals = doorBays.map((b) => {
-    const line = doorLine(b);
-    // Stood in the lane a little way round from the doors, looking along it: the bowl's wall is
-    // only a few steps in from the doors, and the camera wants the length of the concourse behind you.
-    const round = b.a + 2.2 / (R - 6.9);
-    return {
-      id: names[b.i] ?? `bay-${b.i}`,
-      bay: b.i,
-      // On the entrance paving, in front of the middle doors of the bank, facing them.
-      at: { ...at(b.a, -1.5), yaw: facingIn(b.a) },
-      inside: { ...at(b.a, line + 1.05), yaw: facingIn(b.a) },
-      arrive: { ...at(round, 6.9), yaw: facingAlong(round) },
-      mark: { ...at(b.a, -0.85), y: FLOOR },
-      // (A bank is six pairs of doors wide: F at any of the middle four.)
-      r: 3.2,
-      label: 'Enter Scope Arena',
-      leave: outside[b.i] ?? 'Step out to the plaza',
-    };
-  });
 
   // ---------------------------------------------------------------- what stops a walker, and the camera
 

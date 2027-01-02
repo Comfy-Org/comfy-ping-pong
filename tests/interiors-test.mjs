@@ -111,8 +111,9 @@ const settled = (page, inside, timeout = 20000) =>
 
 const HALL = /HallLobby/;
 const ID = 'chrysler-hall-foyer';
-// (The plan, arenaConcoursePlan, comes with the city's list: it's the doors. The concourse itself is this.)
-const CONCOURSE = /ArenaConcourse/;
+// Only the entrance layout belongs in the street download. Watch both
+// the separate development modules and their production chunk.
+const CONCOURSE = /\/(ArenaConcourse|arenaConcoursePlan)[.-]/;
 const AID = 'scope-arena-concourse';
 /** What the manager says of one interior. */
 const of = (seen, id) => seen.state?.interiors.find((i) => i.id === id);
