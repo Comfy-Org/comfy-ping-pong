@@ -1,28 +1,59 @@
 import { FRONTAGE as t } from '../materials.js';
+import { face, lights } from './StreetFront.js';
+
+// Share the five upper openings with the brick cuts on the two
+// short returns and the single wider bay above the entrance.
+export const civicDepth = 0.32;
+export function civicLayout(width) {
+  const count = Math.max(1, Math.round(width / 5.6)), pitch = width / count;
+  return Array.from({ length: count }, (_, index) => ({
+    index, x: (index + 0.5) * pitch, pitch, half: pitch * 0.41,
+  }));
+}
 
 // A stone frame around the short City Hall projection. The upper
 // triplets have fixed sun blades and a dark sill course. Align the
 // divisions in the lower lights to the existing glass, including
 // the wider pair of doors in the single street-facing bay.
-export function civicBay({ band, panel }, x, pitch, head, door) {
-  const half = pitch * 0.41, a = x - half, b = x + half;
+export function civicBay(mass, glass, f, bay, head, door) {
+  const { x, pitch, half, index } = bay;
+  const { point, rect, band, panel } = f;
+  const a = x - half, b = x + half;
   const span = (2 * half - 0.26) / 3;
+  const back = face(mass, point(a, -civicDepth), point(b, -civicDepth));
+  const transom = head - 1.26;
+  lights(glass, back, 0.13, 2 * half - 0.13, 4.7, transom, 3, t.slate, index);
+  lights(glass, back, 0.13, 2 * half - 0.13, transom, head - 0.57, 3, t.slate, index + 1);
+  back.band(0.09, 2 * half - 0.09, transom - 0.043, transom + 0.043, 0.139, t.bronze);
   band(a - 0.053, b + 0.053, 4.391, 4.662, 0.279, t.cornice);
-  band(a - 0.103, b + 0.103, 4.61, 4.691, 0.331, t.lintel);
-  band(a, b, head - 0.57, head - 0.42, 0.317, t.precast);
+  // A projecting drip and an inclined sill tucked under the glass.
+  band(a - 0.103, b + 0.103, 4.61, 4.676, 0.331, t.lintel, -civicDepth);
+  for (let j = 0; j < 3; j++) {
+    const l = j === 0 ? a : a + 0.13 + j * span + 0.009;
+    const r = j === 2 ? b : a + 0.13 + (j + 1) * span - 0.009;
+    mass.loft(rect(l, r, 0.327, -civicDepth), rect(l, r, -0.206, -civicDepth),
+      4.676, 4.749, t.precast, { cap: true });
+  }
+  band(a, b, head - 0.57, head - 0.42, 0.317, t.precast, -civicDepth);
   for (let j = 0; j <= 3; j++) {
     const u = a + 0.13 + j * span;
-    band(u - 0.052, u + 0.052, 4.671, head - 0.517, 0.221, t.bronze);
-    band(u - 0.029, u + 0.029, 4.69, head - 0.565, 0.288, t.silver, 0.202);
-    band(u - 0.034, u + 0.034, head - 1.26, head - 1.193, 0.607, t.bronze, 0.19);
+    band(u - 0.052, u + 0.052, 4.749, head - 0.57, -0.171, t.bronze, -civicDepth);
+    band(u - 0.029, u + 0.029, 4.749, head - 0.57, -0.146, t.silver, -0.171);
+    band(u - 0.034, u + 0.034, transom - 0.018, transom + 0.051, 0.642, t.bronze, -0.18);
   }
-  for (const depth of [0.348, 0.501, 0.653]) {
-    band(a, b, head - 1.201, head - 1.119, depth, t.silver, depth - 0.109);
+  // The folded noses sit on the outriggers. Leave daylight between
+  // successive blades, with the high edges toward the transom.
+  for (const d of [0.193, 0.423, 0.653]) {
+    const blade = depth => rect(a, b, depth, depth - 0.031);
+    mass.loft(blade(d), blade(d - 0.15), transom + 0.05, transom + 0.144,
+      t.silver, { cap: true, soffit: true });
+    band(a, b, transom + 0.018, transom + 0.054, d, t.lintel, d - 0.031);
   }
-  panel(a + 0.12, b - 0.12, head - 1.28, head - 1.186, t.bronze, 0.109);
   for (const s of [-1, 1]) {
     const u = x + s * (half + 0.036);
-    band(u - 0.091, u + 0.091, 4.185, head - 0.382, 0.228, t.precast);
+    band(u - 0.091, u + 0.091, 4.185, head - 0.382, 0.228, t.precast, -civicDepth);
+    const jamb = x + s * (half - 0.088);
+    band(jamb - 0.035, jamb + 0.035, 4.7, head - 0.57, 0.065, t.cornice, -civicDepth);
     band(u - 0.143, u + 0.143, head - 0.773, head - 0.545, 0.326, t.lintel);
   }
   if (door) return;

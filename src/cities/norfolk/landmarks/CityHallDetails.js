@@ -1,5 +1,7 @@
 import { FRONTAGE as t } from '../materials.js';
 import { around, brickFace, face, lights } from './StreetFront.js';
+import { banks } from '../props/WalkRuns.js';
+import { civicDepth, civicLayout } from './CityHallFronts.js';
 import { visitorHalf, visitorPost } from './VisitorEntry.js';
 import { doors } from './NorthTrim.js';
 import { circle } from './MemorialDome.js';
@@ -11,19 +13,62 @@ function vestibule({ point }, x) {
   return [point(x - mouth), point(x - 1.21, -0.78), point(x + 1.21, -0.78), point(x + mouth)];
 }
 
-export function civicShell(mass, bricks, ring, top, tone) {
-  const wall = face(mass, ring[2], ring[3]);
-  const opening = vestibule(wall, wall.length / 2);
-  // Keep the upper floor on the original building line. Only the
-  // rendering steps back, leaving the surveyed footprint intact.
-  mass.block([...ring.slice(0, 3), ...opening, ...ring.slice(3)], { top, tone, roof: t.roofs[1] });
-  mass.block(opening.reverse(), { base: canopyBase, top, tone, roof: t.roofs[1], edges: false });
-  brickFace(bricks, ring[2], ring[3], top, tone, canopyBase, { rise: canopyBase });
-  for (const [a, b] of [[0, wall.length / 2 - mouth], [wall.length / 2 + mouth, wall.length]]) {
-    brickFace(bricks, wall.point(a), wall.point(b), canopyBase, tone, 0, { offset: a });
-    wall.panel(a, b, 0, 0.58, t.bronze, 0.056, t.stone);
+export function civicShell(mass, bricks, ring, top, tone, spans) {
+  const outline = [];
+  for (const [i, a] of ring.entries()) {
+    outline.push(a);
+    if (i < 1 || i > 3) continue;
+    const b = ring[i + 1], span = spans[i];
+    const wall = face(mass, a, b);
+    wall.panel(0, wall.length, top - 0.44, top, t.cornice, 0.056, t.lintel);
+    if (i !== 2) wall.panel(0, wall.length, 0, 0.58, t.bronze, 0.056, t.stone);
+    // Brick UVs run from the far end of each street face.
+    const skin = (l, r, base, head) => brickFace(bricks, wall.point(l), wall.point(r),
+      head, tone, base, { offset: wall.length - r, rise: base });
+    let start = 0;
+    for (const bay of civicLayout(span.wall.length)) {
+      const x = span.start + bay.x, l = x - bay.half, r = x + bay.half;
+      const depth = i === 2 ? 0.84 : civicDepth;
+      const [left, right, backRight, backLeft] = wall.rect(l, r, 0, -depth);
+      outline.push(left, backLeft, backRight, right);
+      skin(start, l, 0, top);
+      start = r;
+
+      // The vestibule steps farther in than the triplet above it.
+      // Close the difference behind the upper frame and retain the
+      // original splayed returns below the canopy.
+      const base = i === 2 ? canopyBase : 0;
+      if (i === 2) {
+        mass.block([left, ...vestibule(wall, x), right, backRight, backLeft], { top: base, tone, edges: false });
+        wall.band(l, r, 4.66, top - 0.57, -civicDepth, tone, -depth);
+        for (const [u, v] of [[0, x - mouth], [x + mouth, wall.length]]) {
+          wall.panel(u, v, 0, 0.58, t.bronze, 0.056, t.stone);
+          skin(Math.max(l, u), Math.min(r, v), 0, base);
+        }
+      }
+      wall.band(l, r, base, 4.66, 0, tone, -depth);
+      wall.band(l, r, top - 0.57, top, 0, tone, -depth);
+      skin(l, r, base, 4.66);
+      skin(l, r, top - 0.57, top);
+    }
+    skin(start, wall.length, 0, top);
   }
-  wall.panel(0, wall.length, top - 0.44, top, t.cornice, 0.056, t.lintel);
+  mass.block(outline, { top, tone, roof: t.roofs[1] });
+
+  // Turn the four coping courses together over the avenue corners.
+  // Stop the returns where the detailed bays meet the survey rim.
+  const last = spans[3].wall;
+  const run = [spans[1].wall.point(0), ring[2], ring[3], last.point(last.length)];
+  const edges = [];
+  banks(mass, edges, run, 0, [1], false);
+  const { stations } = edges[0];
+  for (const [base, head, front, back, finish] of [
+    [-0.57, -0.28, 0.22, 0, t.precast], [-0.28, -0.19, 0.31, 0, t.bronze],
+    [-0.19, 0.16, 0.42, -0.32, t.lintel], [0.16, 0.24, 0.46, -0.38, t.slate],
+  ]) {
+    const rim = [...stations.map(at => at(front)), ...stations.map(at => at(back)).reverse()];
+    mass.block(rim, { base: top + base, top: top + head, tone: finish, edges: false, soffit: true });
+  }
 }
 
 // Carry the transom and kick plates around both splayed returns.
