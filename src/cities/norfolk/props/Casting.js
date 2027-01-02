@@ -39,8 +39,7 @@ export const indexedCasting = pieces => casting(pieces, indexedOptions);
 // coordinates and optional width scale used to lay out the pavement.
 // The last field selects the final useful index from DistanceLOD:
 // 0 original, 1 collapsed faces removed, 2 adjacent reuse, 3 wide reuse.
-export function sidewalkFittings(label, height, batches) {
-  const group = new THREE.Group();
+export function sidewalkFittings(label, height, batches, group = new THREE.Group()) {
   group.name = label;
   group.position.y = height;
   const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
@@ -49,7 +48,10 @@ export function sidewalkFittings(label, height, batches) {
     // index to skip collapsed ends and share matching corners even up close.
     const surface = tier ? levelsThrough(geometry, tier)[tier] : geometry;
     const mesh = new THREE.InstancedMesh(surface, material, sites.length);
-    sites.forEach(([x, z, turn, width = 1], i) => {
+    sites.forEach((site, i) => {
+      // Lamp rows and the park supply poses with street elevation baked in.
+      if (site.isMatrix4) return mesh.setMatrixAt(i, site);
+      const [x, z, turn, width = 1] = site;
       matrix.makeRotationY(turn).scale(scale.set(width, 1, 1)).setPosition(x, 0, z);
       mesh.setMatrixAt(i, matrix);
     });
