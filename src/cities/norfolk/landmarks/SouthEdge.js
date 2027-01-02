@@ -436,7 +436,8 @@ function slipLaneShop(mass, glass, bricks, decks, b, top, tone) {
     const { point, length } = wall, wrap = curvedBands(mass, runs, i);
     brickFace(bricks, point(0), point(length), top, tone, soffit, { rise: soffit });
     wrap(0, length, soffit, soffit + 0.14, 0.14, lintel, -0.14);
-    wrap(0, length, top - 0.41, top - 0.25, 0.13, cornice, -0.22);
+    // Seat the cornice on the bronze strip and cover the corbel tops.
+    wrap(0, length, top - 0.42, top - 0.25, 0.26, cornice, -0.22);
     wrap(0, length, top, top + 0.33, 0, tone, -0.26);
     brickFace(bricks, point(0), point(length), top + 0.33, tone, top, { rise: top });
     wrap(0, length, top + 0.33, top + 0.39, 0.061, bronze, -0.31);
@@ -457,22 +458,46 @@ function slipLaneMonitor(mass, glass, bricks, decks, street, base) {
   const l = 1.54, r = street.length - 1.54;
   const f = face(mass, street.point(l, -1.18), street.point(r, -1.18));
   const { rect, band, length: w } = f;
-  const depth = 2.4, high = base + 2.28, low = base + 0.36;
-  const foot = rect(0, w, 0, -depth);
-  mass.block(foot, { base, top: low, tone: slate, edges: false });
-  mass.loft(foot, rect(0, w, 0, -0.18), low, high, slate, { cap: true });
-  brickFace(bricks, f.point(0), f.point(w), high, red, base);
-  shopMonitor(mass, glass, bricks, f, base + 0.28, high, red, 5);
-  band(-0.09, w + 0.09, high - 0.26, high - 0.08, 0.27, lintel, -0.23);
-  band(-0.15, w + 0.15, high - 0.08, high + 0.11, 0.31, slate, -0.27);
-  const pitch = (high - low) / (depth - 0.18);
-  roofSheets(decks, rect(-0.06, w + 0.06, -0.18, -depth), low + 0.038, 2, 0.71, pitch);
-  for (let i = 0; i <= 5; i++) {
-    const x = w * i / 5;
-    const seam = d => rect(x - 0.045, x + 0.045, d + 0.094, d - 0.046);
-    mass.loft(seam(-depth), seam(-0.18), low, high, bronze, { cap: true });
+  const depth = 2.4, back = 0.42, ridge = 0.48, high = base + 2.28, low = base + 0.28;
+  // Leave solid masonry behind the recessed sashes before the shed
+  // starts to fall. The narrow end still clears the diagonal parapet.
+  mass.block(rect(0, w, 0, -depth), { base, top: low, tone: slate, edges: false });
+  const wall = rect(0, w, 0, -back), cuts = [wall[0]];
+  shopMonitor(mass, glass, bricks, f, low, high, red, 5, cuts);
+  mass.block([...cuts, ...wall.slice(1)], { base: low, top: high - 0.26, tone: red, edges: false });
+  band(-0.09, w + 0.09, high - 0.26, high - 0.08, 0.27, lintel, -back);
+  band(-0.15, w + 0.15, high - 0.08, high + 0.11, 0.31, slate, -ridge - 0.09);
+  mass.loft(rect(0, w, -back, -depth), rect(0, w, -back, -ridge), low, high, slate);
+
+  // Trim the two brick cheeks to the rake without stretching the bond.
+  for (const right of [false, true]) {
+    const x = right ? w : 0;
+    const a = f.point(x, right ? 0 : -depth), b = f.point(x, right ? -depth : 0);
+    const cheek = brickPanel(depth, high - low, red);
+    const { position, uv } = cheek.attributes;
+    const rear = right ? 0 : 1, side = right ? 1 : -1;
+    position.setX(rear, side * (depth / 2 - ridge));
+    uv.setX(rear, uv.getX(1 - rear) - side * uv.getX(1) * ridge / depth);
+    const [cx, cz] = edgeFrame(a, b).point(depth / 2, 0.017);
+    bricks.add(cheek, cx, (low + high) / 2, cz, Math.atan2(b[1] - a[1], a[0] - b[0]));
   }
-  band(-0.09, w + 0.09, low - 0.07, low + 0.11, -depth, slate, -depth - 0.19);
+
+  // Four pans per window bay. Fold the two outside seams down over
+  // the brick ends and catch the low edge in a narrow box gutter.
+  const pitch = (high - low) / (depth - ridge);
+  roofSheets(decks, rect(-0.06, w + 0.06, -ridge, -depth), low + 0.038, 2, 0.71, pitch);
+  for (let i = 0; i <= 20; i++) {
+    const end = i === 0 || i === 20;
+    const x = w * i / 20, half = end ? 0.084 : 0.022;
+    const seam = d => rect(x - half, x + half, 0.024 - d, -d - (end ? 0.17 : 0.073));
+    mass.loft(seam(depth), seam(ridge), low, high, bronze, { cap: true, soffit: true });
+  }
+  band(-0.09, w + 0.09, low - 0.085, low - 0.014, -depth, slate, -depth - 0.21);
+  // Leave a spillway at each end onto the falling shop roof.
+  band(0.12, w - 0.12, low - 0.014, low + 0.054, -depth - 0.16, bronze, -depth - 0.21);
+  for (const x of [-0.09, w + 0.05]) {
+    band(x, x + 0.04, low - 0.014, low + 0.054, -depth, bronze, -depth - 0.21);
+  }
 }
 
 export function southEdge(mass, bricks, decks, b, glass, shingles) {
@@ -621,11 +646,12 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   const bay = (i, left, right, near, far) =>
     face(mass, b.ring[i], b.ring[(i + 1) % b.ring.length]).rect(left, right, -near, -far);
   const step = (outline, high, finish) => {
-    if (cornerShop || wilson || addison) {
+    if (cornerShop || wilson || addison || stepped) {
       const cuts = [];
       upperLights(mass, glass, outline, top, high, id, bricks, finish, cuts);
       mass.block(cuts, { base: top, top: high, tone: finish, roof: roofs[0], edges: false });
-      if (addison) addisonRoof(mass, glass, bricks, decks, outline, high, finish);
+      if (stepped) shopRoof(mass, bricks, decks, outline, high, finish);
+      else if (addison) addisonRoof(mass, glass, bricks, decks, outline, high, finish);
       else monitorRoof(mass, bricks, decks, outline, high, finish);
       return;
     }
@@ -636,8 +662,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
       mass.panel(p, q, high - 0.24, high, cornice, 0.035, lintel);
     });
     upperLights(mass, glass, outline, top, high, id, bricks, finish);
-    if (stepped) shopRoof(mass, bricks, decks, outline, high, finish);
-    else roofSheets(decks, outline, high + 0.024, 0);
+    roofSheets(decks, outline, high + 0.024, 0);
   };
   switch (id) {
     case 407401841: step(bay(10, 3, 39, 2, 10), 10.26, brown); break;
