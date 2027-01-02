@@ -1,6 +1,7 @@
 import { brickPanel, roofSheets } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickFace, face } from './StreetFront.js';
+import { tube } from './NauticusSteel.js';
 import { edgeFrame } from './Frontage.js';
 
 const { masonry, lintel, cornice, precast, slate, silver, roofs, windows, sky, recess } = FRONTAGE;
@@ -15,6 +16,25 @@ function serviceBank({ band }, x, y) {
     band(t - 1.08, t + 1.08, y + 0.14, y + 0.84, -5.98, roofs[2], -8.16);
     band(t - 1, t + 1, y + 0.84, y + 0.98, -6.06, recess, -8.08);
     band(t - 1.06, t + 1.06, y + 0.98, y + 1.08, -6, silver, -8.14);
+  }
+}
+
+// The entrance pairs sit under the first porch. Return both ends
+// of each brushed pull to a bronze plate and slope the sill to the
+// existing path. Only the boulevard and Bute bays have deep reveals.
+function porchEntry(mass, { point, rect, band }, x, width, y, out, depth) {
+  const sill = d => rect(x - width / 2, x + width / 2, d, out);
+  mass.loft(sill(out + depth + 0.18), sill(out + 0.15), 0, y, precast, { cap: true });
+  for (const sign of [-1, 1]) {
+    const u = x + sign * 0.125, centre = x + sign * width / 4;
+    band(centre - width / 4 + 0.052, centre + width / 4 - 0.052,
+      y + 0.034, y + 0.137, out + 0.143, silver, out + 0.092);
+    band(u - 0.039, u + 0.039, 0.86, 1.52, out + 0.119, FRONTAGE.bronze, out + 0.069);
+    const grip = point(u, out + 0.19);
+    for (const h of [0.939, 1.441]) {
+      tube(mass, point(u, out + 0.118), h, grip, h, 0.022, silver, 0.016);
+    }
+    tube(mass, grip, 0.898, grip, 1.482, 0.018, silver);
   }
 }
 
@@ -134,7 +154,7 @@ function boulevardRow(mass, bricks, glass, { ring, top }) {
     band(0, w, top - 0.56, top - 0.13, 0, tone, -0.42);
     if (door) {
       for (const l of [0, w - 0.99]) band(l, l + 0.99, 0, 0.49, 0.055, masonry[2], -0.05);
-      for (const k of [1, 2]) porch(f, x, 2.94, k * pitch + 0.035, true);
+      for (const k of [1, 2]) porch(mass, f, x, 2.94, k * pitch + 0.035, { stacked: k === 1, street: true });
     } else band(0, w, 0, 0.49, 0.055, masonry[2], -0.05);
     band(0, w, top - 0.77, top - 0.6, 0.084, gold ? masonry[1] : masonry[3], -0.06);
     if (w < 2) {
@@ -219,6 +239,7 @@ function recessedBays(mass, bricks, glass, f, count, width, base, top, rows, pro
       wall(l, r, y, sill);
       if (profile?.glaze) profile.glaze(glass, inset, width, sill, head, panes, j);
       else opening(glass, inset, width / 2, width, sill, head - sill, panes, j, 0, reveal, profile?.header);
+      if (profile?.centre && sill < 0.15) porchEntry(mass, inset, width / 2, width, sill, 0, reveal);
       if (profile) {
         soldiers(bricks, f, l - 0.055, r + 0.055, head, profile.header);
         for (const [a, b] of [[point(l), point(l, -reveal)], [point(r, -reveal), point(r)]]) {
@@ -393,22 +414,51 @@ function crown(mass, { band, rect, point }, x, half, top, tone, gable, bricks) {
   }
 }
 
-function porch({ band, panel }, x, w, y, supported) {
+// The white porch fronts turn back to the brick on both sides.
+// Seat the pickets between rails so the gaps below them stay open
+// from both the garden paths and the upper decks.
+function porch(mass, { band, rect }, x, w, y, { stacked, street }) {
   const a = x - w / 2, b = x + w / 2;
-  band(a - 0.08, b + 0.08, y - 0.19, y, 1.23, lintel);
+  const slab = d => rect(a - d, b + d, 1.15 + d, 0);
+  const fascia = slab(0.08);
+  mass.loft(slab(0.04), fascia, y - 0.19, y - 0.134, precast, { soffit: true });
+  mass.loft(fascia, fascia, y - 0.134, y - 0.115, roofs[1]);
+  mass.loft(fascia, fascia, y - 0.115, y - 0.045, lintel);
+  mass.loft(fascia, slab(0.058), y - 0.045, y, cornice, { cap: true });
+
+  const low = y + 0.15, high = y + 0.91;
   for (const t of [a, b]) {
-    if (supported) band(t - 0.066, t + 0.066, Math.max(0, y - pitch - 0.12), y - 0.18, 1.13, lintel, 0.988);
-    for (const h of [0.07, 0.91]) band(t - 0.038, t + 0.038, y + h, y + h + 0.08, 1.14, lintel);
+    const post = r => rect(t - r, t + r, 1.06 + r, 1.06 - r);
+    // Only the boulevard pair stands on columns at grade. The
+    // garden stacks spring from the first cantilevered slab.
+    if (street && stacked) {
+      mass.loft(post(0.066), post(0.062), 0, 0.16, precast, { cap: true });
+      mass.loft(post(0.061), post(0.061), 0.16, y - 0.31, lintel);
+      mass.loft(post(0.061), post(0.066), y - 0.31, y - 0.19, cornice);
+    }
+    const top = stacked ? y + pitch - 0.19 : y + 1.015;
+    mass.loft(post(0.078), post(0.078), y, y + 0.064, precast, { cap: true });
+    mass.loft(post(0.059), post(0.059), y + 0.064, stacked ? top - 0.105 : top, lintel);
+    if (stacked) mass.loft(post(0.059), post(0.078), top - 0.105, top, cornice);
+    else mass.loft(post(0.074), post(0.05), top, top + 0.035, cornice, { cap: true, soffit: true });
+    for (const h of [y + 0.07, high]) {
+      band(t - 0.038, t + 0.038, h, h + 0.08, 1.01, lintel);
+      band(t - 0.056, t + 0.056, h - 0.018, h + 0.098, 0.122, precast);
+    }
+    band(t - 0.045, t + 0.045, high + 0.08, high + 0.098, 1.01, cornice, 0.122);
     for (let i = 1; i <= 5; i++) {
-      const d = 0.18 + i * 0.157;
-      band(t - 0.022, t + 0.022, y, y + 0.93, d + 0.04, lintel, d);
+      const d = 0.105 + i * 0.151;
+      const bar = rect(t - 0.02, t + 0.02, d + 0.02, d - 0.02);
+      mass.loft(bar, bar, low, high, lintel);
     }
   }
-  for (const h of [0.07, 0.91]) band(a, b, y + h, y + h + 0.08, 1.15, lintel, 1.07);
-  const n = Math.ceil(w / 0.165);
-  for (let i = 0; i <= n; i++) {
+  for (const h of [y + 0.07, high]) band(a + 0.059, b - 0.059, h, h + 0.08, 1.1, lintel, 1.02);
+  band(a + 0.059, b - 0.059, high + 0.08, high + 0.098, 1.105, cornice, 1.015);
+  const n = Math.ceil(w / 0.155);
+  for (let i = 1; i < n; i++) {
     const t = a + w * i / n;
-    panel(t - 0.022, t + 0.022, y, y + 0.98, lintel, 1.11);
+    const bar = rect(t - 0.02, t + 0.02, 1.08, 1.04);
+    mass.loft(bar, bar, low, high, lintel);
   }
 }
 
@@ -473,7 +523,7 @@ function gardenFront(mass, bricks, glass, { point }, bays, top) {
       const x = door - start;
       band(0, x - 1.04, 0, 0.42, 0.07, masonry[2]);
       band(x + 1.04, w, 0, 0.42, 0.07, masonry[2]);
-      for (const k of [1, 2]) porch(f, x, Math.min(2.78, 2 * (w - x - 0.12)), k * pitch + 0.035, k > 1);
+      for (const k of [1, 2]) porch(mass, f, x, Math.min(2.78, 2 * (w - x - 0.12)), k * pitch + 0.035, { stacked: k === 1 });
     }
     start = end;
     depth = inset;
@@ -564,7 +614,7 @@ export function stPaulsApartments(mass, bricks, glass, b, decks) {
     outline.push(...rowBays(mass, bricks, glass, f, high - 0.13, wall, { door, count }));
     band(0, w, top - 0.73, top - 0.58, 0.086, precast);
     if (door) {
-      for (const k of [1, 2]) porch(f, door, Math.min(2.6, 2 * (w - door - 0.12)), k * pitch + 0.035, k > 1);
+      for (const k of [1, 2]) porch(mass, f, door, Math.min(2.6, 2 * (w - door - 0.12)), k * pitch + 0.035, { stacked: k === 1 });
       band(0, door - 1, 0, 0.42, 0.089, masonry[2]);
       band(door + 1, w, 0, 0.42, 0.089, masonry[2]);
     } else band(0, w, 0, 0.42, 0.089, masonry[2]);
@@ -661,11 +711,12 @@ export function courtHomes(mass, bricks, glass, decks, { id, ring }) {
       for (const t of [x - width / 2, x, x + width / 2]) {
         band(t - 0.052, t + 0.052, 0, 2.62, 0.19, lintel, 0.11);
       }
-      band(x - width / 2, x + width / 2, 0, 0.22, 0.18, lintel);
+      band(x - width / 2, x + width / 2, 0.1, 0.26, 0.19, lintel);
+      porchEntry(mass, f, x, width, 0.1, 0.09, 0);
       for (let k = 0; k < floors; k++) {
         const y = k * pitch + 0.1;
         opening(glass, f, x, width, y, 2.53, 2, i + k, 0.09);
-        if (k) porch(f, x, Math.min(half * 1.78, 2.61), y, k > 1);
+        if (k) porch(mass, f, x, Math.min(half * 1.78, 2.61), y, { stacked: k < floors - 1 });
       }
     }
     windowRun(start, w);
