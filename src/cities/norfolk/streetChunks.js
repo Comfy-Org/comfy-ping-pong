@@ -854,11 +854,11 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     {
       id: 'trees-downtown', bounds: WALK,
-      ...avenueTrees,
+      ...streetRows,
       build: (_, trees) => trees,
     },
-    // The grove and scattered crowns use the same lossless tiers but
-    // select them independently for their visible camera and sun rows.
+    // Only the larger grove crowns still need distance tiers. Both rows
+    // keep separate camera and shadow instance lists.
     {
       id: 'trees-plaza',
       bounds: chunkBounds(19, 46, 40, 93, 0, 9),
