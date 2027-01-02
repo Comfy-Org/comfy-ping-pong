@@ -737,9 +737,9 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'buildings', load: loadDowntown,
       bounds: chunkBounds(-660, 630, -640, 1080, -5, 100),
       cullRanges: 'paged',
-      // Split opposing frontages when the lane exceeds ten metres.
+      // Split opposing frontages when the lane exceeds nine metres.
       // Dense floors within that radius still split after 112 quads.
-      rangeSize: meshTriangleRanges(10, 224),
+      rangeSize: meshTriangleRanges(9, 224),
       build: ({ buildBlocks }) => buildBlocks(mass),
     },
     {
@@ -781,9 +781,9 @@ export function streetChunks(street, shadows, benches, mass) {
     school && {
       id: 'andrews-glazing', load: loadDowntown,
       bounds: chunkBounds(-217, -176, 363, 394, STREET, 7),
-      // Cull each pane separately. Its two triangles share every reusable
-      // corner at the first tier, held from 12 m out to 4 m on return.
-      cameraOnly: true, cullRanges: 'compact', rangeSize: 2, rangeLOD: rimLOD,
+      // Each pane already reaches full corner reuse at the first tier.
+      // Pack it once and keep the two-triangle cuts at every distance.
+      ...indexedCameraLayer(() => 2),
       build: ({ buildAndrews }, surfaces) => buildAndrews(mass, school, shadows, surfaces),
     },
     {
