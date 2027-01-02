@@ -1,6 +1,7 @@
-import { Color } from 'three';
+import { Color, QuadraticBezierCurve, Vector2 } from 'three';
 import { FRONTAGE as t, TONES } from '../materials.js';
 import { circle, turned } from './MemorialDome.js';
+import { porticoAzaleas } from '../props/MemorialAzaleas.js';
 import { STREET } from './PodiumLevels.js';
 
 const [stone, granite, stucco] = TONES.commercial;
@@ -96,42 +97,70 @@ export function porticoFittings(mass, f, shadows, pitch, landing, beam) {
     const course = (lo, hi, a, b, tone, cap = false) =>
       mass.loft(ring(a), ring(b), landing + lo, landing + hi, tone, { cap });
     course(0, 0.056, 0.247, 0.247, t.cornice);
-    course(0.056, 0.39, 0.247, 0.455, granite);
+    course(0.056, 0.079, 0.247, 0.223, stone);
+    course(0.079, 0.116, 0.223, 0.26, granite);
+    course(0.116, 0.31, 0.26, 0.406, granite);
+    course(0.31, 0.369, 0.406, 0.449, stone);
+    course(0.369, 0.39, 0.449, 0.455, t.cornice);
     course(0.39, 0.438, 0.455, 0.488, stone);
     course(0.438, 0.475, 0.488, 0.476, t.lintel);
     course(0.475, 0.48, 0.476, 0.396, stone);
     mass.loft(ring(0.342).reverse(), ring(0.396).reverse(), landing + 0.38, landing + 0.48, t.cornice);
     course(0.36, 0.386, 0.35, 0.351, t.bronze, true);
+    porticoAzaleas(mass, centre, landing + 0.386, i);
     shadows.disc(centre[0], STREET + landing, centre[1], 0.24, 0.58, 0.56, 20, 0.006);
   }
 }
 
-// Each bronze rail bends over the bottom riser and levels out on
-// the landing. Elliptical cuts keep the inclined handhold as thick
-// as the upright where it turns. The sockets stay on the treads.
-export function stairRail(mass, { point, rect }, x, landing) {
-  const section = (d, radius, stretch = 1) => Array.from({ length: 10 }, (_, i) => {
-    const a = Math.PI * i / 5;
-    return point(x + radius * Math.cos(a), d - radius * stretch * Math.sin(a));
-  });
-  for (const [d, base] of [[-0.1, landing / 6], [-1.49, landing]]) {
-    const socket = (r, y, h, tone) => mass.block(section(d, r), {
-      base: base + y, top: base + y + h, tone, edges: false,
-    });
-    socket(0.079, 0, 0.039, t.bronze);
-    socket(0.058, 0.039, 0.068, t.shop);
-    socket(0.034, 0.107, 0.746, t.bronze);
-    socket(0.044, 0.823, 0.052, t.shop);
+// The two bronze rails follow the pitch of the six risers. Sweep
+// one round grip through the lower bend, level return and back post.
+export function stairRail(mass, { point }, x, landing) {
+  const first = landing / 6, top = landing + .91;
+  const bronze = new Color(t.bronze);
+  for (const [d, base] of [[-.1, first], [-1.49, landing]]) {
+    // Turn each brass collar into its socket on the centre tread.
+    const centre = point(x, d);
+    const brass = new Color(t.shop);
+    const courses = [
+      [.079, 0, 0], [.079, .023, 0], [.062, .04, -1], [.056, .041, -1],
+      [.043, .067, -.5], [.043, .093, 0], [.034, .103, -1],
+      [.034, .75, 0], [.042, .755, 1], [.042, .784, 0], [.034, .793, -1],
+    ];
+    turned(mass, centre, 16, 0, courses.map(([r, y, slope]) => [r, base + y, slope]),
+      i => i === 2 || i === 5 || i === 9 ? brass : bronze);
   }
-  const grip = (d, stretch) => section(d, 0.034, stretch);
-  mass.loft(grip(-0.1, 1), grip(-0.119, 1.12), 1.064, 1.113, t.bronze);
-  mass.loft(grip(-0.119, 1.12), grip(-0.154, 1.4), 1.113, 1.153, t.bronze);
-  mass.loft(grip(-0.154, 1.4), grip(-1.168, 1.4), 1.153, 2.145, t.bronze);
-  mass.loft(grip(-1.168, 1.4), grip(-1.224, 1.85), 2.145, 2.18, t.bronze, { cap: true });
-  const level = r => rect(x - r, x + r, -1.18, -1.526);
-  mass.loft(level(0.019), level(0.034), 2.139, 2.163, t.bronze, { soffit: true });
-  mass.loft(level(0.034), level(0.02), 2.163, 2.202, t.bronze, { cap: true });
-  mass.loft(grip(-1.49, 1), grip(-1.49, 1), 2.12, 2.165, t.bronze);
+
+  // The rail lies in one vertical plane. Use the stair's cross
+  // direction for every section, sampling only the three elbows.
+  // One long span between tangents is enough for the straight rake.
+  const bottom = first + .91, slope = (top - bottom) / 1.08;
+  const bends = [
+    [[-.1, bottom - .124], [-.1, bottom], [-.18, bottom + .08 * slope], 5],
+    [[-1.07, top - .11 * slope], [-1.18, top], [-1.29, top], 5],
+    [[-1.38, top], [-1.49, top], [-1.49, top - .124], 9],
+  ];
+  const [u, v] = point(x), [a, b] = point(x + 1);
+  const across = a - u, along = b - v;
+  const stock = circle([0, 0], 1, 12);
+  let prev;
+  for (const [start, corner, end, count] of bends) {
+    const arc = new QuadraticBezierCurve(new Vector2(...start), new Vector2(...corner), new Vector2(...end));
+    for (let i = 0; i <= count; i++) {
+      const { x: d, y } = arc.getPoint(i / count);
+      const tangent = arc.getTangent(i / count);
+      const [px, pz] = point(x, d);
+      const row = stock.map(([c, s]) => {
+        const nx = across * c + along * s * tangent.y, nz = along * c - across * s * tangent.y;
+        const ny = -s * tangent.x;
+        return [px + .034 * nx, y + .034 * ny, pz + .034 * nz, nx, ny, nz];
+      });
+      if (prev) for (let j = 0; j < row.length; j++) {
+        const k = (j + 1) % row.length;
+        for (const p of [prev[j], prev[k], row[j], row[j], prev[k], row[k]]) mass._corner(...p, bronze);
+      }
+      prev = row;
+    }
+  }
 }
 
 // The joinery sits inside the existing doorway, behind the outer
