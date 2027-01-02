@@ -414,7 +414,8 @@ export function shopMonitor(mass, glass, bricks, f, base, top, tone, count, cuts
 }
 
 export function upperLights(mass, glass, ring, base, top, id, bricks, tone, cuts) {
-  const piers = !!cuts || id === 407402631 || id === 407401767;
+  const stepped = id === 407402631 || id === 407401767;
+  const piers = !!cuts || stepped;
   ring.forEach((p, i) => {
     cuts?.push(p);
     const f = span(mass, p, ring[(i + 1) % ring.length])?.wall;
@@ -427,12 +428,12 @@ export function upperLights(mass, glass, ring, base, top, id, bricks, tone, cuts
       band(-0.21, 0, base, top - 0.26, 0.21, tone);
       band(-0.245, 0, base + 0.03, base + 0.18, 0.245, lintel);
       band(-0.22, 0, top - 0.26, top, 0.22, lintel);
-      if (id !== 407402631) band(-0.28, 0, top, top + 0.15, 0.28, slate);
+      if (!stepped) band(-0.28, 0, top, top + 0.15, 0.28, slate);
       brickFace(bricks, f.point(-0.21, 0.21), f.point(0, 0.21), top - 0.26, tone, base, { offset: w });
       brickFace(bricks, f.point(-0.21), f.point(-0.21, 0.21), top - 0.26, tone, base, { offset: 0 });
     }
     // Close the gap between the coping and the raised roof deck.
-    if (id !== 407402631) band(0, w, top, top + 0.15, 0.28, slate, -0.18);
+    if (!stepped) band(0, w, top, top + 0.15, 0.28, slate, -0.18);
     if (w < 2.4) return;
     const n = Math.max(1, Math.round(w / 3.89));
     if (piers) return shopMonitor(mass, glass, bricks, f, base, top, tone, n, cuts);
