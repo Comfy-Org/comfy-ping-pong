@@ -369,7 +369,7 @@ export function buildScopePlaza(plaza, arena, shadows, benches) {
   // Low, stepped planting beds along Charlotte. Gaps line up with the
   // mapped stairs from the sidewalk and the central approach to the water.
   const bed = (px, pz, width, depth) => {
-    terrace.bed(px, pz, width, depth, { dark, green, shrubs, shadows });
+    terrace.bed(px, pz, width, depth, { dark, green, shrubs, shadows, planters });
     barrier(px, pz, width, depth, 'planter');
   };
   const gardenLights = [[22.5, 49, true], [22.5, 84, true]];

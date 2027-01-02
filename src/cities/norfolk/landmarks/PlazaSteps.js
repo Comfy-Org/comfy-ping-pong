@@ -430,8 +430,8 @@ export function charlotteWall(parts, point, first, length, turn, street, shadows
     batch.box(w, top - bottom, d, x, bottom, z, turn);
   };
   const mid = length / 2;
-  box(trim, mid, length, 0, 0.42, street, street + 0.19);
-  box(stone, mid, length, 0, 0.46, street + 0.19, street + 0.31);
+  box(trim, mid, length, 0, 0.42, street, street + 0.11);
+  box(stone, mid, length, 0, 0.46, street + 0.11, street + 0.31);
   box(trim, mid, length, -0.034, 0.28, street + 0.31, 0.46);
   box(cap, mid, length, -0.044, 0.38, 0.46, 0.56);
   for (const y of [0.76, 1]) box(rails, mid, length, -0.08, 0.068, y, y + 0.06);
@@ -443,77 +443,79 @@ export function charlotteWall(parts, point, first, length, turn, street, shadows
     box(trim, t, 0.14, -0.08, 0.14, 0.56, 0.6);
     box(rails, t, 0.065, -0.08, 0.065, 0.6, 1.05);
   }
-  // The concrete maps clamp at their edges. Give each panel one
-  // complete flute repeat and keep the grain inside the same bounds
-  // on the sloping soffit, including the wide central spans.
-  const panel = (batch, t, section, cut, span = pitch) => {
+  // The liner has 64 grooves across its clamped map. Keep their
+  // pitch constant as the panels flare, including the short returns.
+  const panel = (batch, t, section, cut) => {
     const face = casting(section, cut);
     const { position, uv } = face.attributes;
     for (let k = 0; k < uv.count; k++) {
-      uv.setXY(k, 0.5 + uv.getX(k) * 4 / span, (position.getY(k) - street) / 2.1);
+      const u = batch === walls ? uv.getX(k) * 8 / (64 * 0.076) : position.getX(k) / 8;
+      uv.setXY(k, 0.5 + u, (position.getY(k) - street) / 2.5);
     }
     const [x, z] = point(first + t);
     batch.add(face, x, 0, z, turn);
   };
-  // Return the troughs into the wall every few panels. Keep two low
-  // bays at the stair cheeks and divide the longer centre on post lines.
+  // The ends of each planter descend to the landings. Keep the
+  // soffit, the cast ends and the coping on the same clipped plan.
   const bays = Math.max(1, Math.round((count - 8) / 3));
   const cuts = [0, 2, 4];
   for (let j = 1; j <= bays; j++) cuts.push(4 + Math.round(j * (count - 8) / bays));
   cuts.push(count - 2, count);
   for (let i = 0; i < cuts.length - 1; i++) {
-    const left = cuts[i], right = cuts[i + 1];
+    const left = cuts[i], right = cuts[i + 1], panels = right - left;
     const tier = Math.min(3, i, cuts.length - 2 - i);
-    const rim = [0.12, 0.34, 0.49, 0.53][tier], reach = [0.65, 0.88, 1.06, 1.2][tier];
-    const width = (right - left) * pitch - 0.065, centre = (left + right) * pitch / 2;
+    const rim = [0.14, 0.39, 0.61, 0.69][tier], reach = [0.65, 0.89, 1.09, 1.2][tier];
+    const width = panels * pitch - 0.09, centre = (left + right) * pitch / 2;
     const [bx, bz] = point(first + centre, reach / 2);
-    // Run the deep fluted fascia almost level along the block. Drop
-    // its ends at the landings, with the underside still high enough
-    // to expose the piers. Recess the backing behind their shoulders.
-    const belt = -0.62 + 0.22 * rim, seat = belt - 0.21;
-    const slab = (y, w, depth) => [y, w, depth, 0, -depth / 2];
-    const unit = width / (right - left);
-    box(trim, centre, width - 0.5, reach / 2, reach - 0.13, belt, rim - 0.17);
-    for (let j = left; j < right; j++) {
-      const w = pitch - 0.055, t = (j + 0.5) * pitch;
-      panel(walls, t, [
-        [street + 0.31, w, 0.18, 0, -0.112],
-        [street + 0.39, w, 0.18, 0, -0.112],
-        [seat - 0.12, w - 0.09, 0.14, 0, -0.085],
-        [seat - 0.055, w - 0.09, 0.14, 0, -0.085],
-      ], 0.033);
-      const u = centre + (j + 0.5 - (left + right) / 2) * unit;
-      panel(walls, u, [
-        slab(belt, unit - 0.09, reach - 0.066),
-        slab(belt + 0.046, unit - 0.024, reach),
-        slab(rim - 0.19, unit - 0.024, reach),
-        slab(rim - 0.17, unit - 0.064, reach - 0.04),
-      ], 0.046);
-    }
-    // Align a flared bearing with each guard post. Share the posts
-    // inside a run and pull the end piers in behind the mitres.
-    for (let j = left; j <= right; j++) {
-      const offset = j === left ? 0.55 : j === right ? -0.55 : 0;
-      const pier = (y, w, out) => [y, w, out - 0.08, 0, -(out + 0.08) / 2];
-      panel(stone, j * pitch + offset, [
-        pier(street + 0.19, 0.44, 0.23),
-        pier(street + 0.31, 0.44, 0.23),
-        pier(street + 0.48, 0.33, 0.28),
-        pier(seat - 0.1, 0.62, reach * 0.64),
-        pier(seat, 0.88, reach * 0.81),
-      ], 0.045, 1);
-    }
-    // A smooth splayed soffit turns into the vertical board ribs.
-    // Keep the dark drip between the fascia and its stone coping.
     const cut = reach * 0.32;
+    // Cast the shadow line behind the flutes. The outer face rakes
+    // out from the bearing, then stands plumb beneath the capstone.
+    const seat = street + 0.58, belt = seat + 0.23;
+    const slab = (h, w, out, back = 0) => [h, w, out - back, 0, -(out + back) / 2];
+    const step = cut + 0.04, field = width - step * 2;
+    const unit = field / panels;
+    panel(trim, centre, [slab(seat, width - 0.36, reach * 0.59),
+      slab(belt, width - 0.16, reach - 0.16), slab(rim - 0.105, width - 0.14, reach - 0.075)], cut);
     panel(stone, centre, [
-      slab(seat, width - 0.26, reach * 0.83),
-      slab(belt - 0.05, width - 0.08, reach - 0.066),
-      slab(belt, width - 0.08, reach - 0.066),
-    ], cut, width);
-    trim.add(casting([rim - 0.17, rim - 0.1].map(y =>
-      [y, width - 0.14, reach - 0.14, 0, 0]), cut - 0.05), bx, 0, bz, turn);
-    const stones = (right - left) * 2;
+      slab(seat, width - 0.32, reach * 0.64), slab(belt - 0.055, width - 0.12, reach - 0.105),
+      slab(belt, width - 0.12, reach - 0.105),
+    ], cut);
+    for (let j = 0; j < panels; j++) {
+      const u = centre + (j + 0.5 - panels / 2) * unit;
+      // Line both the recessed base and the upper walk. Keep the
+      // dark granite visible only in the joints and drip channels.
+      panel(walls, u, [
+        slab(street + 0.325, unit - 0.04, 0.19, 0.06),
+        slab(seat, unit - 0.04, 0.16, 0.06),
+      ], 0.018);
+      panel(walls, u, [
+        slab(belt, unit - 0.085, reach - 0.116, reach - 0.31),
+        slab(belt + 0.28, unit - 0.034, reach - 0.027, reach - 0.23),
+        slab(rim - 0.196, unit - 0.034, reach - 0.027, reach - 0.23),
+        slab(rim - 0.166, unit - 0.068, reach - 0.057, reach - 0.23),
+      ], 0.018);
+    }
+    for (let j = left; j < right; j++) {
+      panel(walls, (j + 0.5) * pitch, [
+        slab(0, pitch - 0.032, -0.1, -0.204), slab(0.445, pitch - 0.032, -0.1, -0.217),
+      ], 0.016);
+    }
+    // Full-height end returns carry the weight down to the plinth.
+    // The centre piers splay under the overhang.
+    for (const side of [-1, 1]) {
+      const end = (h, w, out) => [h, w, out, side * (width - w) / 2, -out / 2];
+      panel(stone, centre, [
+        end(street + 0.18, step + 0.13, 0.32), end(seat, step + 0.13, reach * 0.68),
+        end(belt + 0.28, step, reach - 0.055), end(rim - 0.164, step, reach - 0.055),
+      ], cut);
+    }
+    for (let j = 1; j < panels; j++) {
+      panel(stone, centre - field / 2 + j * unit, [
+        slab(street + 0.19, 0.39, 0.27), slab(street + 0.33, 0.39, 0.27),
+        slab(seat, 0.76, reach * 0.62),
+      ], 0.045);
+    }
+    const stones = panels * 2;
     const joints = Array.from({ length: stones - 1 }, (_, j) => width * ((j + 1) / stones - 0.5));
     gardenCourse(cap, bx, bz, width, reach, cut, [
       [0.1, rim - 0.13], [0, rim - 0.105], [0, rim - 0.02], [0.02, rim],
@@ -524,13 +526,14 @@ export function charlotteWall(parts, point, first, length, turn, street, shadows
     // Low spreading groups leave the upper edges of the flutes
     // visible. Stagger the lobes across the bed instead of lining
     // up a row of identical crowns on the lip.
-    const plants = (right - left) * 4, stride = (width - 0.54) / plants;
+    const plants = panels * 4, stride = (width - 0.54) / plants;
     for (let j = 0; j < plants; j++) {
       const t = centre + (j + 0.5 - plants / 2) * stride;
       const seed = 2.4 * t + first;
       const depth = reach * (0.51 + 0.083 * Math.sin(seed));
       const [px, pz] = point(first + t, depth);
-      const h = 0.19 + tier * 0.043 + 0.049 * Math.cos(t * 1.37);
+      const h = 0.15 + tier * 0.042 + 0.082 * Math.cos(t * 1.37);
+      if (tier && j % 4 === 1) tuft(border, px, rim - 0.056, pz, 0.32 + tier * 0.066, seed, null);
       const crown = new THREE.IcosahedronGeometry(1, 1).rotateY(seed)
         .scale(stride * (1 + 0.14 * Math.sin(seed)), h, reach * 0.38);
       border.add(tinted(crown, leafTints[j % 3 ? 4 : 2]), px, rim + h * 0.4, pz, turn);

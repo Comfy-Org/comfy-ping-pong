@@ -916,21 +916,37 @@ export class Terrace {
     if (grove) {
       inner = groveWall(x, z, w, d, !benchSides.includes(1), joints, this, materials);
     } else {
-      const wrap = (batch, section) => {
-        if (batch === dark) course(batch, x, z, w, d, 0.87, section);
-        else gardenCourse(batch, x, z, w, d, 0.87, section, joints);
-      };
+      // Carry the fluted wall out to the ends of the planter. Recess
+      // only the long faces behind the seat boards. The western bed
+      // turns the same section through a right angle.
+      const upperW = vertical ? w : w + 1.12, upperD = vertical ? d + 1.12 : d;
+      const lip = vertical ? 0.94 : 1.03;
       shadows.pad(x, 0, z, w - 0.35, d - 0.35, 0, 1.38, 0.63);
-      // Return the pool's exposed aggregate around the seat walls,
-      // with shadow gaps under the seat and behind the boards.
-      wrap(dark, [[0.24, 0], [0.24, 0.12], [0.09, 0.12], [0.09, 0.38]]);
-      wrap(this.fascia, [[0.09, 0.132], [0.067, 0.147], [0.067, 0.306], [0.09, 0.321]]);
-      wrap(this.stone, [[0.1, 0.33], [0, 0.35], [0, 0.44], [0.02, 0.46], [0.82, 0.46]]);
-      wrap(dark, [[0.77, 0.46], [0.77, 0.53], [0.71, 0.53], [0.71, 0.85]]);
-      wrap(this.fascia, [[0.71, 0.546], [0.688, 0.56], [0.688, 0.746], [0.71, 0.76]]);
-      wrap(this.stone, [[0.74, 0.78], [0.65, 0.8], [0.65, 0.89], [0.67, 0.91],
-        [0.95, 0.91], [0.97, 0.89], [0.97, 0.77]]);
-      inner = corners(w, d, .87, .94);
+      course(dark, x, z, w, d, 0.87, [[0.24, 0], [0.24, 0.12], [0.09, 0.12], [0.09, 0.38]]);
+      gardenCourse(this.fascia, x, z, w, d, 0.87, [
+        [0.09, 0.132], [0.067, 0.147], [0.067, 0.306], [0.09, 0.321],
+      ], joints);
+      gardenCourse(this.stone, x, z, w, d, 0.87, [
+        [0.1, 0.33], [0, 0.35], [0, 0.44], [0.02, 0.46], [0.82, 0.46],
+      ], joints);
+      course(dark, x, z, upperW, upperD, 0.87, [
+        [0.79, 0.455], [0.79, 0.52], [0.74, 0.52], [0.74, lip - 0.09],
+      ]);
+      const wall = gardenCourse(materials.planters, x, z, upperW, upperD, 0.87, [
+        [0.755, 0.52], [0.695, 0.61], [0.695, lip - 0.165], [0.735, lip - 0.14],
+      ], joints);
+      fluteCourse(wall);
+      gardenCourse(this.stone, x, z, upperW, upperD, 0.87, [
+        [0.75, lip - 0.12], [0.65, lip - 0.1], [0.65, lip - 0.02],
+        [0.67, lip], [0.95, lip], [0.97, lip - 0.02], [0.97, 0.77],
+      ], joints);
+      inner = corners(upperW, upperD, 0.87, 0.94);
+      for (const end of [-1, 1]) {
+        for (let j = -1; j <= 1; j++) {
+          const [px, pz] = at(end * (length / 2 - 0.82 - 0.17 * Math.abs(j)), j * 0.35);
+          tuft(this.flowers, px, 0.78, pz, j ? 0.48 : 0.65, px + pz, null);
+        }
+      }
     }
     const soil = new THREE.Shape(inner.map(([u, v]) => new THREE.Vector2(u, -v)));
     green.add(new THREE.ShapeGeometry(soil).rotateX(-Math.PI / 2), x, 0.78, z);

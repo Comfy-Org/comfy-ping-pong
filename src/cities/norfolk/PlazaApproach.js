@@ -764,7 +764,24 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
     road.shape([...pan, ...bank.map(([x]) => asphalt(x)).reverse()]);
   }
 
-  terraceVerge(avenues, mass, frontage, level, walk.width / 2);
+  const beds = terraceVerge(avenues, mass, frontage, level, walk.width / 2);
+  // Between the two stair fans the carriageway eases back along
+  // the garden front. Keep the breaks in the granite opposite the
+  // bed returns, with a common edge for asphalt and channel.
+  const gardenBank = (end, setback = 0) => {
+    const start = bank.at(-1)[0];
+    const cuts = north.map(([x]) => x);
+    for (const [left, right] of beds) cuts.push(left, right);
+    if (setback) {
+      for (const d of [1.5, 3, 4.5, 6]) cuts.push(start + d, end - d);
+    }
+    for (const x of cuts.sort((a, b) => a - b)) {
+      if (x < bank.at(-1)[0] + 0.45 || x > end - 0.45) continue;
+      const t = Math.min(1, (x - start) / 6, (end - x) / 6);
+      const recess = setback * t * t * (3 - 2 * t);
+      bank.push([x, curbLine(x) - recess]);
+    }
+  };
 
   // Fit the three aisles to the stair cheeks and bronze dividers.
   // Keep the central approach broad and take most of the splay in
@@ -791,8 +808,8 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
       });
     };
     const west = shoulder(-1).reverse();
-    bank.push(...north.filter(([x]) => x > bank.at(-1)[0] && x < west[0][0])
-      .map(([x]) => [x, curbLine(x)]), ...west);
+    gardenBank(west[0][0], index === 24 ? 0.28 : 0);
+    bank.push(...west);
     finish(index !== 25);
     bank = shoulder(1);
     // Join the ends of the two channels with a flush spillway. The
@@ -822,6 +839,7 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
       avenues.landings.push({ at, width, length, files: i === 2 ? 8 : 2 });
     }
   }
+  gardenBank(69.5);
   for (const x of [69.5, 70.25, 71]) bank.push([x, curbLine(x)]);
   finish(true);
 }
@@ -830,31 +848,52 @@ function terraceLandings(avenues, kerbs, road, mass, north, level) {
 // lawns to the available brick bays, leaving passages between them
 // and keeping the full sidewalk width past both stair landings.
 function terraceVerge({ grass, trees }, mass, frontage, level, halfWalk) {
-  const rim = PLAZA.ring.slice(23, 26).reverse();
-  const edge = x => level(frontage, x) - halfWalk;
+  const rim = PLAZA.ring.slice(23, 26).reverse(), beds = [];
+  const edge = x => level(frontage, x) - halfWalk - 0.04;
   const stair = PLAZA.ring[24][0], setback = 7.94 + 1.8;
   for (const tree of trees) {
     const [x, z] = tree.at;
     if (x < -40 || x > 51 || z < 97 || z > 100) continue;
-    // Leave a brick aisle outside the stair cheek and at the
-    // junction with the first Hall lawn just east of the last tree.
     const left = x > stair ? Math.max(stair + setback, x - 5.65) : x - 5.65;
-    const right = Math.min(x + 5.65, 52.4 - 1.8);
-    const radius = 0.89, stations = [];
-    for (const [i, u] of [left + radius, right - radius, right - radius, left + radius].entries()) {
-      for (let j = 0; j <= 5; j++) {
-        const angle = (i - 2 + j / 5) * Math.PI / 2;
-        stations.push(d => {
-          const a = u + (radius - d) * Math.cos(angle);
-          const b = i < 2 ? level(rim, a) + 1.31 + radius : edge(a) - radius;
-          return [a, b + (radius - d) * Math.sin(angle)];
-        });
+    const right = Math.min(x + 5.65, 50.6);
+    beds.push([left, right]);
+    // Broad diagonal cuts beside the exposed concrete ends, short
+    // returns at the walk. Measure the two long edges independently
+    // so the lawn takes up the skew between terrace and sidewalk.
+    const corner = (side, front, along) => d => {
+      const cut = (front ? 0.53 : 1.08) - (2 - Math.SQRT2) * d;
+      const u = (side > 0 ? left : right) + side * (d + (along ? cut : 0));
+      const v = d + (along ? 0 : cut);
+      return [u, front ? edge(u) - v : level(rim, u) + 1.31 + v];
+    };
+    const stations = [corner(1, false, true), corner(-1, false, true),
+      corner(-1, false, false), corner(-1, true, false),
+      corner(-1, true, true), corner(1, true, true),
+      corner(1, true, false), corner(1, false, false)];
+    grass.shape(stations.map(at => at(0)));
+    sidewalkCurb(mass, stations.slice(2), 0.22, false, false);
+    // A taller, battered stone course faces the podium. Return it
+    // over the two splays, leaving the low street side open to view.
+    const rear = [stations[7], stations[0], stations[1], stations[2]];
+    for (let i = 1; i < rear.length; i++) {
+      const start = rear[i - 1], end = rear[i];
+      const n = i === 2 ? Math.round((right - left - 2.16) / 1.45) : 1;
+      for (let j = 0; j < n; j++) {
+        const stone = (a, b) => {
+          const at = (t, d) => {
+            const [x, z] = start(d), [u, v] = end(d);
+            return [x + (u - x) * t, z + (v - z) * t];
+          };
+          const l = (j + 0.006) / n, r = (j + 0.994) / n;
+          return [at(l, a), at(r, a), at(r, b), at(l, b)];
+        };
+        mass.loft(stone(0, 0.36), stone(0.045, 0.31), 0, 0.255, FRONTAGE.cornice);
+        mass.loft(stone(0, 0.35), stone(0.015, 0.335), 0.255, 0.325, FRONTAGE.precast, { cap: true, soffit: true });
       }
     }
-    grass.shape(stations.map(at => at(0)));
-    sidewalkCurb(mass, [...stations, stations[0]], 0.18, false, false);
     tree.boulevard = { verge: true, radius: 0.58, turn: 0 };
   }
+  return beds;
 }
 
 // Sweep the gutter around the islands on the same radial cuts as
