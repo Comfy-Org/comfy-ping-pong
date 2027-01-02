@@ -1,7 +1,8 @@
 import { BoxGeometry, Color, CylinderGeometry, Group, InstancedMesh, Matrix4, PlaneGeometry, Quaternion, Vector3 } from 'three';
 import { FRONTAGE, aluminium, galleryMetal, stationPaving, walkMetal } from '../materials.js';
 import { stationBay, tideAlignment, trackBedWidth } from '../Median.js';
-import { casting } from '../props/Casting.js';
+import { indexStaticTriangles } from '../../shared/StaticTriangles.js';
+import { casting, indexedCasting } from '../props/Casting.js';
 import { Parts } from './parts.js';
 import { STREET } from './Podium.js';
 
@@ -122,7 +123,7 @@ function railPanel(edgeKeys) {
     strip(edge, 0.004, 0.178, 1, recess);
     strip(edge, 0.007, 0.148, 0.987, roofs[3]);
   }
-  return casting(pieces);
+  return indexedCasting(pieces);
 }
 
 // Flush channel between the rails with twin slotted iron covers.
@@ -139,7 +140,7 @@ function channel() {
       plate(side * 0.265 + j * 0.048, 0, 0.024, 0.188, 0.012, paint[2]);
     }
   }
-  return casting(pieces);
+  return indexedCasting(pieces);
 }
 
 // Rose concrete between the ramp toes. The two shoulders and centre
@@ -164,7 +165,7 @@ function trackSlab() {
     top.computeVertexNormals();
     pieces.push([top, rose]);
   }
-  return casting(pieces);
+  return indexStaticTriangles(casting(pieces), { wide: true });
 }
 
 export function stationTrack(joints, crossingEnd) {

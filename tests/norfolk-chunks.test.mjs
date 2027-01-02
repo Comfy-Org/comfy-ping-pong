@@ -29,7 +29,7 @@ import { stationSeats } from '../src/cities/norfolk/props/MonticelloSeats.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
 import { monticelloPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
-import { asphalt, bark, FRONTAGE, goLens, kerb, land, lawn, leaf, lot, paint, park, PAVER, PROMENADE_TILE, stopLens, TONES, WALK_LENS, water as waterMaterial, yellow } from '../src/cities/norfolk/materials.js';
+import { asphalt, bark, flagColors, FRONTAGE, goLens, kerb, land, lawn, leaf, lot, paint, park, PAVER, PROMENADE_TILE, stopLens, TONES, WALK_LENS, water as waterMaterial, yellow } from '../src/cities/norfolk/materials.js';
 import { streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
 test('the street and entrance list leave each interior plan with its own lazy room', async t => {
@@ -85,15 +85,6 @@ function isolateChunk(chunks, id) {
     if (key !== id) chunks.chunks.delete(key);
   }
   return chunks.chunks.get(id);
-}
-
-// Cross both outward cuts, then reverse just inside each hold band.
-// Leave room for the distance from a site's centre to its visible edge.
-function fittingSteps(near, far, distant = far) {
-  return [
-    [0, near], [11, near], [14, far], [19, far], [22, distant],
-    [14, distant], [11, far], [6, far], [3, near],
-  ];
 }
 
 // Sidewalk fittings now use the same index as the most compact tier
@@ -2785,6 +2776,7 @@ test('Monticello culls the track, overhead, platform and two stations’ windbre
   assert.equal(await chunks.preloadId(id), result);
   assert.equal(chunks.get(glass), undefined);
   const originals = new Map(result.group.children.map(mesh => [mesh, mesh.geometry]));
+  const trackBuffers = result.track.children.map(mesh => mesh.geometry);
   const { group: track } = await chunks.preloadId('monticello-track', result.track);
   const { group: overhead } = await chunks.preloadId('monticello-overhead', result.overhead);
   const { group: panes } = await chunks.preloadId(glass, result.windbreaks);
@@ -2834,28 +2826,40 @@ test('Monticello culls the track, overhead, platform and two stations’ windbre
     assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count);
   }
   assert.equal(track.children.length, 4);
-  for (const mesh of track.children) {
+  for (const [i, mesh] of track.children.entries()) {
+    assert.equal(mesh.geometry, trackBuffers[i]);
     assert.ok(mesh.isInstancedMesh && !mesh.castShadow);
     assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count);
     assert.ok(levelsThrough(mesh.geometry, 3).every(g => g === mesh.geometry));
   }
-  const { perPass, instanceLOD } = isolateChunk(chunks, id);
+  const { perPass, separate, instanceLOD } = isolateChunk(chunks, id);
   assert.equal(perPass, true);
+  assert.equal(separate, true);
+  assert.equal(instanceLOD, undefined);
+  checkSidewalkIndices(result.group);
   for (const [mesh, geometry] of originals) {
-    const [near, , far, distant] = levelsThrough(geometry, 3);
-    assert.equal(instanceLOD.filter(mesh), !mesh.instanceColor);
-    if (!mesh.userData.lodLimit) assert.ok(near.index.count > near.attributes.position.count);
-    if (mesh.instanceColor) assert.equal(near, far, mesh.name);
-    else assert.notEqual(near, far, mesh.name);
-    assert.equal(far, distant, mesh.name);
+    assert.ok(geometry.index.count > geometry.attributes.position.count, mesh.name);
   }
+
+  // Each warning stud keeps a four-triangle cap and a six-sided rubber skirt.
   const edges = result.group.getObjectByName('Monticello tactile edges');
-  const [near, , far] = levelsThrough(originals.get(edges), 2);
+  const { index: corners, attributes: { position: points, color } } = edges.geometry;
+  const topCorners = [FRONTAGE.studioPaint[3], flagColors[3]].map(tone => {
+    const tint = new Color(tone).toArray().map(Math.fround);
+    let count = 0;
+    for (const i of corners.array) {
+      if (points.getY(i) === Math.fround(.013) && tint.every((v, j) => color.array[i * 3 + j] === v)) count++;
+    }
+    return count;
+  });
+  assert.deepEqual(topCorners, [112 * 4 * 3, 112 * 6 * 3]);
+
+  // Reverse through the former walking tiers without rebuilding or swapping indices.
   const view = new Box3().setFromObject(edges);
-  for (const [offset, expected] of fittingSteps(near, far)) {
+  for (const offset of [0, 11, 14, 19, 22, 14, 11, 6, 3]) {
     chunks.update({ x: view.max.x + offset, z: 235 }, view);
     assert.equal(edges.visible, true);
-    assert.equal(edges.geometry, expected);
+    for (const [mesh, geometry] of originals) assert.equal(mesh.geometry, geometry, mesh.name);
   }
 });
 

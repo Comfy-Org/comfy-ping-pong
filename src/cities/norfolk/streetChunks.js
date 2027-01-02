@@ -1,6 +1,7 @@
 import { BufferAttribute, CircleGeometry, Group, Mesh } from 'three';
 import { quality } from '../../render/Quality.js';
 import { indexedCameraLayer, indexMaterialRanges } from '../shared/IndexedRanges.js';
+import { levelsThrough } from '../shared/DistanceLOD.js';
 import { indexStaticTriangles } from '../shared/StaticTriangles.js';
 import { chunkBounds, StagedCityChunks } from '../shared/CityChunks.js';
 import { connectedTriangleRanges, meshTriangleRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
@@ -54,8 +55,6 @@ const loadDowntown = () => import('./DowntownLandmarks.js');
 // Prefetch the rows with the sidewalks. Install them after the podium,
 // still culling the shadow list independently of the camera.
 const streetRows = { load: loadRoads, cullInstances: 'separate' };
-// Walks and low hardware go straight to wide corner reuse at 12 m, back at 4 m.
-const walkLOD = { ...rimLOD, farAt: rimLOD.midAt };
 
 // All ground layers share one paint order. CityChunks
 // tests their world bounds instead of the often city-wide mesh sphere.
@@ -436,18 +435,17 @@ export function streetChunks(street, shadows, benches, mass) {
     roadLayer('track-paving', 'Tide track paving', granbyPavers, 1.92, trackBounds, courseRanges),
     roadLayer('rail-grooves', 'Tide rail grooves', asphalt, 1, trackBounds),
     // Install the station while the shared paving and rail beds are open.
-    // Pack the repeated deck panels and guards before selecting tiers.
-    // Only the untinted edge and guard rows still gain from remapping.
+    // The paving already shares all matching corners. Give the untinted
+    // edge and guard rows their final seam index before camera and sun culling.
     {
-      id: 'monticello-platform', load: loadRoads,
+      id: 'monticello-platform', ...streetRows,
       bounds: chunkBounds(-87, -81, 201, 266, -2, 1.3),
-      cullInstances: 'separate',
-      instanceLOD: { ...walkLOD, filter: mesh => !mesh.instanceColor },
       build: ({ monticelloMedian, stationAprons }, { avenues, tracks, kerbs, roadway, shrubs }) => {
         const { boarding, screens, ...sites } =
           monticelloMedian(plan.roads, avenues, tracks, kerbs, roadway, mass, shadows, shrubs);
         for (const mesh of boarding.children) {
-          if (!mesh.userData.lodLimit) mesh.geometry = indexStaticTriangles(mesh.geometry, { wide: true });
+          const packed = indexStaticTriangles(mesh.geometry, { wide: true });
+          mesh.geometry = mesh.instanceColor ? packed : levelsThrough(packed, 3)[3];
         }
         return { group: boarding, windbreaks: indexStaticTriangles(screens.geometry()), ...sites, stationAprons };
       },
@@ -457,10 +455,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'monticello-track', load: loadRoads,
       bounds: chunkBounds(-91, -78, 142, 282, STREET - 0.1, STREET + 0.1),
       cameraOnly: true, cullInstances: true,
-      build: (_, group) => {
-        for (const mesh of group.children) mesh.geometry = indexStaticTriangles(mesh.geometry, { wide: true });
-        return { group };
-      },
+      build: (_, group) => ({ group }),
     },
     // Span wires cast even when the platform and rail beds are out of view.
     {
