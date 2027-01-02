@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { indexStaticTriangles } from '../../shared/StaticTriangles.js';
 import { indexedCasting, sidewalkFittings } from './Casting.js';
 import { sill } from './BrambletonWalk.js';
 import { walkMetal, FRONTAGE } from '../materials.js';
@@ -78,17 +79,14 @@ function inlet() {
 // Both avenues use the three-panel casting with rolled edges,
 // inset fasteners and truncated domes.
 function tactilePlate() {
-  const studs = new THREE.CylinderGeometry(0.011, 0.021, 0.008, 6, 1, true);
-  const profile = [[studs, FRONTAGE.masonry[1]]];
-  // Each four-triangle top uses just the six rim corners. Leave out the
-  // centre and duplicate seam before copying the cap to every stud.
-  const circle = new THREE.CircleGeometry(0.011, 6, Math.PI / 2).rotateX(-Math.PI / 2);
-  const cap = new THREE.BufferGeometry();
-  for (const [name, { array, itemSize }] of Object.entries(circle.attributes)) {
-    cap.setAttribute(name, new THREE.BufferAttribute(array.subarray(itemSize, 7 * itemSize), itemSize));
-  }
-  cap.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5]);
-  profile.push([cap.translate(0, 0.004, 0), FRONTAGE.masonry[3]]);
+  // Tint and index one stud before copying it to each panel. The cap
+  // uses only the six rim corners, without the centre or duplicate seam.
+  const cap = new THREE.CircleGeometry(0.011, 6, Math.PI / 2).rotateX(-Math.PI / 2)
+    .translate(0, 0.004, 0).setIndex([1, 2, 3, 1, 3, 4, 1, 4, 5, 1, 5, 6]);
+  const stud = indexedCasting([
+    [new THREE.CylinderGeometry(0.011, 0.021, 0.008, 6, 1, true), FRONTAGE.masonry[1]],
+    [indexStaticTriangles(cap.toNonIndexed(), { wide: true }), FRONTAGE.masonry[3]],
+  ]);
   const parts = [[box(2.04, 0.009, 0.62, 0, 0.0045, 0), FRONTAGE.bronze]];
   for (let i = -1; i <= 1; i++) {
     const centre = i * 0.677;
@@ -104,9 +102,7 @@ function tactilePlate() {
     }
     for (let j = -4; j <= 4; j++) for (let k = 0; k < 8; k++) {
       if (Math.abs(j) === 4 && (k === 0 || k === 7)) continue;
-      for (const [piece, tint] of profile) {
-        parts.push([piece.clone().translate(centre + j * 0.071, 0.015, (k - 3.5) * 0.071), tint]);
-      }
+      parts.push([stud.clone().translate(centre + j * 0.071, 0.015, (k - 3.5) * 0.071)]);
     }
   }
   return indexedCasting(parts);
@@ -120,7 +116,9 @@ function accessCover() {
   const cast = (shape, x, height, tone) => {
     const piece = new THREE.ExtrudeGeometry(shape, { depth: height - 0.003,
       bevelThickness: 0.0015, bevelSize: 0.004, bevelSegments: 1 });
-    parts.push([piece.rotateX(-Math.PI / 2).translate(x, 0.0015, 0), tone]);
+    piece.rotateX(-Math.PI / 2).translate(x, 0.0015, 0);
+    piece.clearGroups();
+    parts.push([indexStaticTriangles(piece, { wide: true }), tone]);
   };
   parts.push([new THREE.ShapeGeometry(outline(0.43, 0.255, 0.046)).rotateX(-Math.PI / 2).translate(0, 0.002, 0), tires]);
   const frame = outline(0.416, 0.241, 0.039);
@@ -147,7 +145,7 @@ export function downtownFittings({ valves, covers, drains, panels }) {
   // CityChunks culls each plate separately, so both avenues can use
   // one draw. The indexed valve covers already share every reusable corner.
   const group = sidewalkFittings('Downtown sidewalk fittings', STREET, [
-    [valves, valveCover(), walkMetal(), 'Avenue valve covers', false],
+    [valves, valveCover(), walkMetal(), 'Avenue valve covers', 0],
     [covers, accessCover(), walkMetal(), 'Downtown access covers'],
     [drains, inlet(), walkMetal(), 'Gutter grates'],
     [panels, tactilePlate(), walkMetal(), 'Tactile crossing plates'],

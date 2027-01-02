@@ -96,6 +96,21 @@ function fittingSteps(near, far, distant = far) {
   ];
 }
 
+// Sidewalk fittings now use the same index as the most compact tier
+// through both reversals. No later tier should trim faces or reuse more corners.
+function checkSidewalkIndices(group) {
+  for (const mesh of group.children) {
+    const g = mesh.geometry;
+    assert.ok(levelsThrough(g, 3).every(level => level === g), mesh.name);
+    if (!g.index) continue;
+    const expanded = g.toNonIndexed();
+    const distant = levelsThrough(expanded, 3)[3];
+    assert.equal(g.index.count, distant.index.count, mesh.name);
+    // A turned profile can already share corners beyond the bounded search.
+    assert.ok(new Set(g.index.array).size <= new Set(distant.index.array).size, mesh.name);
+  }
+}
+
 test('downtown crossing plates share one batch with independently culled camera and shadow sites', async () => {
   const id = 'downtown-sidewalks';
   const sites = sidewalkSites(
@@ -110,26 +125,23 @@ test('downtown crossing plates share one batch with independently culled camera 
   const { instanceLOD, perPass, separate } = isolateChunk(chunks, id);
   assert.equal(separate, true);
   assert.equal(perPass, true);
-  const { filter } = instanceLOD;
-  const valves = group.getObjectByName('Avenue valve covers');
-  assert.ok(valves);
-  for (const mesh of group.children) {
-    assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count, mesh.name);
-    const levels = levelsThrough(mesh.geometry, 3);
-    assert.equal(filter(mesh), mesh !== valves, mesh.name);
-    assert.equal(levels.every(g => g === levels[0]), mesh === valves, mesh.name);
-  }
+  assert.equal(instanceLOD, undefined);
+  assert.ok(group.getObjectByName('Avenue valve covers'));
+  checkSidewalkIndices(group);
   const plates = group.getObjectByName('Tactile crossing plates');
   assert.equal(plates.count, 3);
-  assert.equal(new Set(plates.geometry.index.array).size, plates.geometry.attributes.position.count);
+  const packed = plates.geometry;
+  // Each of the 204 studs uses six rim corners with no unused cap centre.
+  const { position } = packed.attributes;
+  let rim = 0;
+  for (let i = 0; i < position.count; i++) {
+    if (Math.abs(position.getY(i) - 0.019) < 1e-6) rim++;
+  }
+  assert.equal(rim, 204 * (7 + 6));
   const slice = x => new Box3(new Vector3(x - 1, -4, -2), new Vector3(x + 1, 2, 2));
-  const near = plates.geometry, [, , far, distant] = levelsThrough(near, 3);
-  assert.notEqual(far, distant);
-  // Distances are measured from the edge of the visible plate. A small
-  // reversal after either outward cut must keep its new index buffer.
-  for (const [x, expected] of fittingSteps(near, far, distant)) {
+  for (const x of [0, 14, 22, 11, 3]) {
     chunks.update({ x, z: 0 }, slice(0));
-    assert.equal(plates.geometry, expected);
+    assert.equal(plates.geometry, packed);
   }
   const matrix = new Matrix4();
   function checkSite(x) {
@@ -164,7 +176,24 @@ test('mixed castings retain shared corners and the original flat faces in order'
   }
 });
 
-test('Brambleton kerbs and tree fittings cull by site and keep the distant return margin on open grates', async () => {
+test('pre-tinted studs keep both finishes and every rim corner in a mixed casting', () => {
+  const base = () => [new BoxGeometry(), 0x987654];
+  const parts = () => [
+    [new CylinderGeometry(0.011, 0.021, 0.008, 6, 1, true), 0x123456],
+    [new CircleGeometry(0.011, 6).setIndex([1, 2, 3, 1, 3, 4, 1, 4, 5, 1, 5, 6]), 0x345678],
+  ];
+  const prototype = indexedCasting(parts());
+  const positions = [-0.2, 0.2];
+  const expected = casting([base(), ...positions.flatMap(x =>
+    parts().map(([g, color]) => [g.translate(x, 0, 0), color]))]);
+  const actual = indexedCasting([base(), ...positions.map(x => [prototype.clone().translate(x, 0, 0)])]);
+  const expanded = actual.toNonIndexed();
+  for (const [name, attribute] of Object.entries(expected.attributes)) {
+    assert.deepEqual(expanded.attributes[name].array, attribute.array, name);
+  }
+});
+
+test('Brambleton kerbs and tree fittings cull by site with stable grate indices', async () => {
   const id = 'brambleton-fittings';
   const sites = sidewalkSites(
     { runs: [{ length: 9, kerbs: [[0, 9]], at: (t, d) => [t, -200 + d], half: 1, side: 1, turn: 0 }],
@@ -179,13 +208,9 @@ test('Brambleton kerbs and tree fittings cull by site and keep the distant retur
   const { instanceLOD, perPass, separate } = isolateChunk(chunks, id);
   assert.equal(separate, true);
   assert.equal(perPass, true);
-  const [stones, ramps, borders, plants, guards, compact, flutes, open] = group.children;
-  for (const mesh of group.children) {
-    const levels = levelsThrough(mesh.geometry, 3);
-    const skip = [borders, plants, flutes].includes(mesh);
-    assert.equal(instanceLOD.filter(mesh), !skip, mesh.name);
-    assert.equal(levels.every(g => g === levels[0]), skip, mesh.name);
-  }
+  assert.equal(instanceLOD, undefined);
+  checkSidewalkIndices(group);
+  const [stones, ramps, , , guards, compact, flutes, open] = group.children;
   const slice = (x, z) => new Box3(new Vector3(x - 2, -2, z - 2), new Vector3(x + 2, 0, z + 2));
   assert.equal(stones.count, 4);
   assert.equal(ramps.count, 2);
@@ -198,12 +223,11 @@ test('Brambleton kerbs and tree fittings cull by site and keep the distant retur
   ramps.getMatrixAt(0, matrix);
   assert.equal(matrix.elements[12], 8.25);
   assert.ok(Math.abs(matrix.elements[0] + 1.481) < 1e-6);
-  const west = slice(-425, 36), near = open.geometry, distant = levelsThrough(near, 3)[3];
-  assert.notEqual(near, distant);
-  for (const [distance, expected] of fittingSteps(near, near, distant)) {
+  const west = slice(-425, 36), packed = open.geometry;
+  for (const distance of [0, 14, 22, 11, 3]) {
     chunks.update({ x: -425 + distance, z: 36 }, west);
     assert.equal(open.count, 1);
-    assert.equal(open.geometry, expected);
+    assert.equal(open.geometry, packed);
   }
   chunks.update({ x: 10, z: -150 }, slice(10, -150), slice(425, -262));
   assert.equal(guards.visible, true);
@@ -215,7 +239,7 @@ test('Brambleton kerbs and tree fittings cull by site and keep the distant retur
   assert.equal(group.visible, false);
 });
 
-test('Granby fittings cull independently and retain hysteresis through their last distinct tier', async () => {
+test('Granby fittings cull independently and keep the compact indices through camera reversals', async () => {
   const id = 'granby-fittings';
   const granby = {
     wells: [[-162, 84, 0], [-162, 686, 0]], beds: [[-179, 398, 0]], posts: [[-166, 74, 0]],
@@ -228,25 +252,17 @@ test('Granby fittings cull independently and retain hysteresis through their las
   assert.equal(separate, true);
   assert.equal(perPass, true);
   const [grates, beds, posts] = group.children;
-  for (const [mesh, limit, last] of [[grates, 'far', 2], [beds, false, 0], [posts, 'mid', 1]]) {
-    assert.equal(instanceLOD.filter(mesh), limit);
-    assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count);
-    const levels = levelsThrough(mesh.geometry, 3);
-    assert.ok(levels.slice(last).every(g => g === levels[last]));
-    if (last) assert.notEqual(levels[last], levels[last - 1]);
-  }
-  const near = posts.geometry, mid = levelsThrough(near, 1)[1];
+  assert.equal(instanceLOD, undefined);
+  checkSidewalkIndices(group);
+  const post = posts.geometry, grate = grates.geometry;
   const slice = z => new Box3(new Vector3(-183, -2, z - 2), new Vector3(-156, 0, z + 2));
   const at = distance => ({ x: -166 + distance, z: 74 });
-  for (const [distance, expected] of [[0, near], [11, near], [14, mid], [6, mid], [3, near]]) {
+  for (const distance of [0, 14, 22, 11, 3]) {
     chunks.update(at(distance), slice(74));
-    assert.equal(posts.geometry, expected);
-  }
-  const [full, , far] = levelsThrough(grates.geometry, 2);
-  for (const [distance, expected] of fittingSteps(full, far)) {
+    assert.equal(posts.geometry, post);
     chunks.update({ x: -162 + distance, z: 84 }, slice(84));
     assert.equal(grates.count, 1);
-    assert.ok(grates.geometry === expected, `Granby grate tier at ${distance} m`);
+    assert.equal(grates.geometry, grate);
   }
   chunks.update(at(0), slice(398), slice(686));
   assert.equal(posts.visible, false);
@@ -2352,7 +2368,7 @@ test('parking lots lay asphalt once and cull packed islands without distance swi
   }
 });
 
-test('Saint Pauls fittings load as a separate sidewalk chunk and only skip duplicate tiers', async () => {
+test('Saint Pauls fittings load as a separate sidewalk chunk with one index per casting', async () => {
   const id = 'saint-pauls-fittings';
   const saintPauls = {
     racks: [[110, -100, 0]], baskets: [[115, -91, 0]],
@@ -2365,24 +2381,15 @@ test('Saint Pauls fittings load as a separate sidewalk chunk and only skip dupli
   const { instanceLOD, perPass, separate } = isolateChunk(chunks, id);
   assert.equal(separate, true);
   assert.equal(perPass, true);
-  const { filter, ...thresholds } = instanceLOD;
-  assert.deepEqual(thresholds, {
-    includeHeight: true, midAt: 8, farAt: 8, distantAt: 16,
-    hysteresis: 4, returnHysteresis: 4,
-  });
+  assert.equal(instanceLOD, undefined);
   const [racks, baskets, grates, rails] = group.children;
-  for (const mesh of group.children) {
-    assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count);
-    const levels = levelsThrough(mesh.geometry, 3);
-    assert.equal(levels[2] === levels[3], mesh === baskets);
-    assert.equal(filter(mesh), mesh === baskets ? 'far' : true);
-  }
+  checkSidewalkIndices(group);
   const slice = (x, z) => new Box3(new Vector3(x - 2, -2, z - 2), new Vector3(x + 2, 0, z + 2));
   const position = { x: 250, z: 130 };
-  const [near, , far, distant] = levelsThrough(grates.geometry, 3);
-  for (const [height, expected] of fittingSteps(near, far, distant)) {
+  const packed = grates.geometry;
+  for (const height of [0, 14, 22, 11, 3]) {
     chunks.update({ ...position, y: STREET + height }, slice(250, 130));
-    assert.ok(grates.geometry === expected, `drain tier at ${height} m`);
+    assert.equal(grates.geometry, packed);
   }
   chunks.update(position, slice(250, 130), slice(330, 250));
   assert.equal(grates.count, 1);

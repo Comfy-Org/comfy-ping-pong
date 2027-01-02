@@ -162,7 +162,7 @@ export function saintPaulsFittings({ racks, baskets, grates, rails }) {
   const group = sidewalkFittings('Saint Pauls sidewalk fittings', STREET, [
     [racks, cycleStand(), walkMetal(), 'Saint Pauls bicycle stands'],
     // The indexed basket already shares every matching corner by the far tier.
-    [baskets, litterBasket(), walkMetal(), 'Saint Pauls litter baskets', 'far'],
+    [baskets, litterBasket(), walkMetal(), 'Saint Pauls litter baskets', 2],
     [grates, sidewalkGrate(), walkMetal(), 'Saint Pauls sidewalk drains'],
     [rails, refugeRail(), walkMetal(), 'Saint Pauls refuge rails'],
   ]);

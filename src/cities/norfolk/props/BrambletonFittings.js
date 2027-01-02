@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { indexStaticTriangles } from '../../shared/StaticTriangles.js';
 import { indexedCasting, sidewalkFittings } from './Casting.js';
 import { Parts } from '../landmarks/parts.js';
 import { tuft } from './MonticelloPlanters.js';
@@ -92,7 +93,9 @@ function grateRib(side, leaf = false) {
   }
   const faces = rib.toNonIndexed();
   faces.computeVertexNormals();
-  return faces;
+  // Each rib repeats around the grate with the same hard edges.
+  faces.clearGroups();
+  return indexStaticTriangles(faces, { wide: true });
 }
 
 // On the narrow grates the braces rise from the sides of the shoe,
@@ -323,16 +326,14 @@ function guardFlutes() {
 }
 
 export function brambletonFittings({ stones, ramps, wellBorders, wells, narrow, flutes, flush }) {
-  // The borders, leaves and flutes already share every reusable corner.
-  // Keep the distant tier for all three grates, including the open rings.
   const group = sidewalkFittings('Brambleton sidewalk fittings', STREET, [
     [stones, kerb(), avenueKerb(), 'Jointed kerbs'],
     [ramps, kerb(true), avenueKerb(), 'Brambleton dropped kerbs'],
-    [wellBorders, wellBorder(), walkMetal(), 'Brambleton radial brick tree borders', false],
-    [wellBorders, vergePlanting(), avenueLeafTips(), 'Brambleton tree well planting', false],
+    [wellBorders, wellBorder(), walkMetal(), 'Brambleton radial brick tree borders', 0],
+    [wellBorders, vergePlanting(), avenueLeafTips(), 'Brambleton tree well planting', 0],
     [wells, guard(fullRadius), walkMetal(), 'Tree grates and guards'],
     [narrow, guard(narrowRadius), walkMetal(), 'Compact tree guards'],
-    [flutes, guardFlutes(), walkMetal(), 'Central Brambleton guard flutes', false],
+    [flutes, guardFlutes(), walkMetal(), 'Central Brambleton guard flutes', 0],
     [flush, guard(flushRadius, false), walkMetal(), 'Brambleton open tree grates'],
   ]);
   return { group };
