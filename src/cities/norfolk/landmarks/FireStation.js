@@ -166,16 +166,51 @@ function entryDoors(glass, f, l, r, depth, head) {
   }
 }
 
+// Each threshold falls from the door seal to its own apron slab.
+// Break the pour at the channel. The grate sections follow the pitch
+// of the lights above, including the narrower pair on each side wall.
+function engineSill(mass, { band, rect }, l, r, cols) {
+  const lip = d => rect(l, r, d, -0.72);
+  band(l, r, 0, 0.014, 0.05, cornice, -0.72);
+  mass.loft(lip(0.05), lip(-0.056), 0.014, 0.029, cornice);
+  mass.loft(lip(-0.056), lip(-0.229), 0.029, 0.052, FRONTAGE.tires);
+  mass.loft(lip(-0.229), lip(-0.496), 0.052, 0.09, cornice, { cap: true });
+  // Recess the slots between the two continuous edge angles. Keep
+  // the metal just above the fall so the slots read from the walk.
+  for (const [d, y] of [[-0.051, 0.029], [-0.208, 0.05]]) {
+    band(l, r, y - 0.01, y + 0.006, d, slate, d - 0.026);
+  }
+  for (let i = 0; i < 3; i++) {
+    const d = -0.084 - 0.043 * i, y = 0.034 + i * 0.0057;
+    band(l + 0.07, r - 0.07, y - 0.003, y + 0.006, d, FRONTAGE.roofs[1], d - 0.025);
+  }
+  // Span the long bars with a single casting at each division.
+  // Sink both ends into the edge angles, following the same fall.
+  const pitch = (r - l - 0.14) / cols;
+  for (let j = 0; j <= cols; j++) {
+    const x = l + 0.07 + j * pitch;
+    const rib = d => rect(x - 0.03, x + 0.03, d, d - 0.056);
+    mass.loft(rib(-0.055), rib(-0.196), 0.034, 0.055, slate, { cap: true });
+  }
+}
+
 // The doors are full-height glazed sections behind the masonry. Return
 // the running bond down the jambs, with the stone base below it.
-function engineDoor(bricks, glass, f, l, r) {
+function engineDoor(mass, bricks, glass, f, l, r) {
   const { band, point, panel } = f;
-  const head = 4.93, depth = -0.6;
+  const head = 4.93, depth = -0.6, guide = 0.14;
   band(l, r, 0, head, depth - 0.08, recess, -0.96);
   for (const x of [l, r]) {
     const a = point(x), b = point(x, depth);
-    brickFace(bricks, x === l ? a : b, x === l ? b : a, head, brick, base,
+    const jamb = x === l ? face(mass, a, b) : face(mass, b, a);
+    brickFace(bricks, jamb.point(0), jamb.point(jamb.length), head, brick, base,
       { scale: 0.96, offset: f.length - x, rise: 0 });
+    // Turn the four stone courses into the opening. Stop the
+    // joint shadows at the guide rather than behind the glass.
+    const start = x === l ? -0.06 : guide, end = x === l ? -depth - guide : -depth + 0.06;
+    jamb.band(x === l ? -0.036 : start, x === r ? -depth + 0.036 : end, 0, 0.155, 0.017, FRONTAGE.precast);
+    jamb.band(start, end, 0.155, base, 0.024, exchangeStone);
+    for (const y of [0.482, 1.17, 1.851]) jamb.panel(start, end, y, y + 0.018, silver, 0.029);
   }
   // Raised guide channels frame the thin horizontal seals between
   // moving sections. Seat the lower rail on a rubber weather strip.
@@ -185,23 +220,32 @@ function engineDoor(bricks, glass, f, l, r) {
   const cols = r - l > 3 ? 5 : 3;
   glazing(glass, f, l + 0.07, r - 0.07, bottom, top, cols, 8, depth);
   for (const x of [l, r - 0.11]) {
-    band(x, x + 0.11, bottom, head, depth + 0.14, slate, depth - 0.09);
-    panel(x + 0.023, x + 0.087, bottom, head, silver, depth + 0.15);
+    band(x, x + 0.11, bottom, head, depth + guide, slate, depth - 0.09);
+    band(x + 0.021, x + 0.089, bottom, head, depth + 0.158, silver, depth + guide);
+    band(x + 0.036, x + 0.074, bottom, 0.47, depth + 0.17, recess, depth + 0.158);
   }
   // Pale rails stand proud of the glass. Keep a narrow gasket
   // below each section and run the outer tracks into the hood.
   for (let i = 1; i < cols; i++) {
     const x = l + 0.07 + i * (r - l - 0.14) / cols;
-    band(x - 0.034, x + 0.034, 0.32, head, depth + 0.063, silver, depth);
+    band(x - 0.046, x + 0.046, 0.32, head, depth + 0.033, recess, depth);
+    band(x - 0.034, x + 0.034, 0.32, head, depth + 0.063, silver, depth + 0.033);
   }
   for (let j = 1; j < 8; j++) {
     const y = bottom + (top - bottom) * j / 8;
     band(l + 0.11, r - 0.11, y - 0.032, y + 0.032, depth + 0.081, lintel, depth);
-    panel(l + 0.11, r - 0.11, y - 0.041, y - 0.026, slate, depth + 0.083);
+    band(l + 0.11, r - 0.11, y - 0.045, y - 0.029, depth + 0.085, slate, depth + 0.03);
   }
   band(l + 0.11, r - 0.11, bottom, 0.157, depth + 0.085, FRONTAGE.tires, depth);
   band(l + 0.11, r - 0.11, 0.157, 0.32, depth + 0.062, silver, depth);
-  band(l, r, 0, 0.09, 0.05, cornice, depth - 0.12);
+  // Fold the bottom extrusion over the rubber and set a dark
+  // recessed lift pocket in the centre of each leaf.
+  band(l + 0.11, r - 0.11, 0.157, 0.185, depth + 0.092, lintel, depth + 0.062);
+  const mid = (l + r) / 2;
+  band(mid - 0.18, mid + 0.18, 0.202, 0.298, depth + 0.074, recess, depth + 0.062);
+  panel(mid - 0.156, mid + 0.156, 0.211, 0.28, FRONTAGE.tires, depth + 0.078);
+  band(mid - 0.17, mid + 0.17, 0.268, 0.302, depth + 0.103, silver, depth + 0.074);
+  engineSill(mass, f, l, r, cols);
   hood(f, l - 0.14, r + 0.14, head - 0.03, head + 0.29, 0.81, depth, (l + r) / 2);
 }
 
@@ -239,7 +283,7 @@ function bays(mass, bricks, glass, f, count, eave, reach) {
     masonryPanel(bricks, f, last, end, base, 4.93, 0, -1);
     bracket(mass, f, mid, eave, reach(mid));
     if (i === count) break;
-    engineDoor(bricks, glass, f, l, r);
+    engineDoor(mass, bricks, glass, f, l, r);
     last = r;
   }
 }
@@ -290,7 +334,7 @@ function sideWall(mass, bricks, glass, f, end, first, entrance, reach) {
   const { length: w } = f;
   const a = first ? 3.1 : 0, b = first ? w : w - 3.1;
   const start = first ? 0 : b, stop = start + 3.1;
-  engineDoor(bricks, glass, f, start + 0.24, stop - 0.24);
+  engineDoor(mass, bricks, glass, f, start + 0.24, stop - 0.24);
   masonryPanel(bricks, f, start, stop, 4.93, end);
   for (const l of [start, stop - 0.24]) {
     plinth(bricks, f, l, l + 0.24, -0.86);
