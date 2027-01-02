@@ -72,17 +72,21 @@ function boardingPanel(half, pitch, ramp, inlay) {
     paving.push([stone, new Color(light, light, light)]);
   };
   const tactile = FRONTAGE.studioPaint[3], rubber = flagColors[3];
-  const boss = new CylinderGeometry(0.016, 0.026, 0.007, 6, 1, true);
-  const cap = new CircleGeometry(0.016, 6, Math.PI / 2).rotateX(-Math.PI / 2);
-  cap.setIndex([1, 2, 3, 1, 3, 4, 1, 4, 5, 1, 5, 6]);
+  // The level deck repeats one two-tone stud 112 times. Bake the cap
+  // and skirt together at their final heights before placing the rows.
+  const stud = !ramp && casting([
+    [new CylinderGeometry(0.016, 0.026, 0.007, 6, 1, true).translate(0, 0.0095, 0), rubber],
+    [new CircleGeometry(0.016, 6, Math.PI / 2).rotateX(-Math.PI / 2).translate(0, 0.013, 0)
+      .setIndex([1, 2, 3, 1, 3, 4, 1, 4, 5, 1, 5, 6]), tactile],
+  ]);
   // Square-ended plates with clipped corners sit in a continuous
   // rebate. Leave the black bedding visible between replacements.
-  const plate = profile([
+  const plate = !ramp && profile([
     [.0024, .366, pitch / 2 - .006, 0, 0],
     [.004, .366, pitch / 2 - .006, 0, 0],
     [.006, .354, pitch / 2 - .018, 0, 0],
   ], .023);
-  const fixing = new CylinderGeometry(.009, .012, .003, 8, 1);
+  const fixing = !ramp && casting([[new CylinderGeometry(.009, .012, .003, 8, 1), silver]]);
   strip(-half, half, 0, pitch, 0.002, recess);
   if (inlay) rampInlay(pieces, pitch);
   for (const sign of [-1, 1]) {
@@ -142,14 +146,13 @@ function boardingPanel(half, pitch, ramp, inlay) {
       pieces.push([plate.clone().translate(edge, 0, (a + b) / 2), tactile]);
       for (const dx of [-0.157, 0.157]) {
         for (const z of [a + 0.029, b - 0.029]) {
-          pieces.push([fixing.clone().translate(edge + dx, 0.008, z), silver]);
+          pieces.push([fixing.clone().translate(edge + dx, 0.008, z)]);
         }
       }
       for (let k = 0; k < 7; k++) {
         const z = a + (k + 0.5) * (b - a) / 7;
         for (const dx of [-0.135, -0.045, 0.045, 0.135]) {
-          pieces.push([boss.clone().translate(edge + dx, 0.0095, z), rubber],
-            [cap.clone().translate(edge + dx, 0.013, z), tactile]);
+          pieces.push([stud.clone().translate(edge + dx, 0, z)]);
         }
       }
     }
@@ -276,9 +279,6 @@ export function boardingSurface(at, first, last, run, rise, half, colliders, sta
     flags.name = ramp ? 'Monticello ramp paving and stone margins' : 'Monticello boarding flags';
     trim.name = ramp ? 'Monticello ramp nosings' : 'Monticello tactile edges';
     if (inlay) trim.name = 'Monticello ramp mosaic and nosings';
-    // Both ramp nosings share every matching corner at far. The tactile
-    // deck edges still benefit from the wider distant search.
-    if (ramp) trim.userData.lodLimit = 'far';
     flags.receiveShadow = trim.receiveShadow = true;
     const tint = new Color();
     for (let i = 0; i < count; i++) flags.setColorAt(i, tint.setScalar(.97 + .03 * Math.sin(i * 2.4)));
@@ -335,7 +335,6 @@ export function boardingSurface(at, first, last, run, rise, half, colliders, sta
   });
   guards.name = 'Monticello cross-braced ramp guards';
   cheeks.name = 'Monticello ramp cheek stones';
-  cheeks.userData.lodLimit = 'far';
   guards.castShadow = cheeks.castShadow = true;
   guards.receiveShadow = cheeks.receiveShadow = true;
   joints.push(last);
