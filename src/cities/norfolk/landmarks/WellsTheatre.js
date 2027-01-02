@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { FRONTAGE as t } from '../materials.js';
 import { loggiaLamp, theatreEntrance } from './WellsEntrance.js';
 import { brickFace, face, lights } from './StreetFront.js';
-import { hallRoof, loggiaRoof } from './WellsRoof.js';
+import { flyRoof, hallRoof, loggiaRoof } from './WellsRoof.js';
 import { roofSheets } from './parts.js';
 import { bar, doors, roundel } from './NorthTrim.js';
 
@@ -79,12 +79,12 @@ const balcony = 8.13, setback = 1.35, spring = 10.09, radius = 1.3;
 
 // Build a continuous running bond around the openings. Local +X runs
 // from the right jamb to the left, with the arch headers laid radially.
-function archedWall(bricks, f, { base, top, count, spring, radius, depth, tone, trim }) {
+function archedWall(bricks, f, { base, top, count, spring, radius, depth, tone, trim, oculus = false }) {
   const width = f.length, pitch = width / count;
   const [x, z] = f.point(width), [u, v] = f.point(0);
   const turn = Math.atan2(z - v, u - x);
   const solid = (shape, thickness, color, centre) => {
-    const wall = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 10 });
+    const wall = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: oculus ? 20 : 10 });
     const { position, uv, normal } = wall.attributes;
     const tint = new THREE.Color(color), colors = [];
     for (let i = 0; i < position.count; i++) {
@@ -92,9 +92,15 @@ function archedWall(bricks, f, { base, top, count, spring, radius, depth, tone, 
       const side = Math.abs(normal.getZ(i)) < 0.9;
       let along = a, rise = b;
       if (centre !== undefined) {
-        // Lay the header course radially, from one spring to the other.
-        along = radius * Math.atan2(Math.max(0, b - spring), a - centre);
-        rise = Math.hypot(a - centre, b - spring) - radius;
+        const dy = b - spring, radial = Math.hypot(a - centre, dy) - radius;
+        if (oculus) {
+          // Turn the bricks on end and mirror the joints at the spring.
+          along = radial + 0.057;
+          rise = 20 * (0.88 / 12) * Math.atan2(Math.abs(dy), a - centre) / Math.PI;
+        } else {
+          along = radius * Math.atan2(Math.max(0, dy), a - centre);
+          rise = radial;
+        }
       }
       if (side) {
         along = position.getZ(i);
@@ -111,6 +117,21 @@ function archedWall(bricks, f, { base, top, count, spring, radius, depth, tone, 
   profile.moveTo(0, base);
   for (let i = 0; i < count; i++) {
     const mid = (i + 0.5) * pitch;
+    if (oculus) {
+      const opening = new THREE.Path();
+      opening.absarc(mid, spring, radius, 0, Math.PI * 2, true);
+      profile.holes.push(opening);
+      // Join matching inner and outer chords so every bed joint
+      // points at the centre, even across the crown of the ring.
+      const courses = Array.from({ length: 40 }, (_, j) => {
+        const at = (i, r) => new THREE.Vector2(mid + r * Math.cos(i * Math.PI / 20),
+          spring + r * Math.sin(i * Math.PI / 20));
+        return new THREE.Shape([at(j, radius + 0.19), at(j + 1, radius + 0.19),
+          at(j + 1, radius - 0.025), at(j, radius - 0.025)]);
+      });
+      solid(courses, 0.11, trim, mid);
+      continue;
+    }
     profile.lineTo(mid - radius, base);
     profile.absarc(mid, spring, radius, Math.PI, 0, true);
     profile.lineTo(mid + radius, base);
@@ -290,6 +311,29 @@ export function wellsFront(mass, f, left, top) {
   marquee(mass, f, centre);
 }
 
+// The circular stage vents are set back inside the brick reveals.
+// Pitch each blade down towards the street and clip both edges to
+// the chord at their respective heights. The centre stile sits behind.
+function flyVent(mass, bricks, f, base, top, y) {
+  const { rect, panel, band, length: w } = f;
+  const x = w / 2, depth = 0.38, radius = 0.88;
+  archedWall(bricks, f, { base, top, count: 1, spring: y, radius, depth,
+    tone: t.masonry[2], trim: t.masonry[0], oculus: true });
+  panel(x - radius, x + radius, y - radius, y + radius, t.tires, -depth);
+  band(x - 0.038, x + 0.038, y - radius, y + radius, -0.26, t.bronze, -depth);
+  const chord = (dy, d) => {
+    const half = Math.sqrt(radius ** 2 - dy ** 2);
+    return rect(x - half, x + half, d, d - 0.035);
+  };
+  for (let i = -5; i <= 5; i++) {
+    const low = i * 0.15 - 0.046, high = low + 0.092;
+    mass.loft(chord(low, -0.065), chord(high, -0.24), y + low, y + high, t.bronze,
+      { cap: true, soffit: true });
+    const lip = chord(low, -0.059);
+    mass.loft(lip, lip, y + low - 0.021, y + low + 0.002, t.roofs[1], { soffit: true });
+  }
+}
+
 // The DHR survey describes a separate red brick auditorium behind
 // the buff arcade. The eastern three of nine bays carry the fly loft.
 // Follow the skew between the two streets and the kink in the rear wall.
@@ -302,8 +346,8 @@ export function wellsBlock(mass, bricks, decks, glass, ring) {
   const line = x => blend(front.point(x), rear(x), 0.2);
   const cut = width / 3;
   const corner = line(0), step = line(cut), end = line(width);
-  const block = (outline, height, tone) => {
-    mass.block(outline, { top: height, tone, roof: t.roofs[1], edges: false });
+  const block = (outline, height, tone, base = 0) => {
+    mass.block(outline, { base, top: height, tone, roof: t.roofs[1], edges: false });
     roofSheets(decks, outline, height + 0.027, 0);
   };
   // The upper arches and parapet keep the original street line.
@@ -331,10 +375,14 @@ export function wellsBlock(mass, bricks, decks, glass, ring) {
   archedWall(bricks, face(mass, base[0], ring[4]), { base: balcony, top, count: 3, spring, radius,
     depth: 0.49, tone: t.brick[0], trim: t.masonry[1] });
   brickFace(bricks, line(tower), base[0], top, t.brick[0], arcade, { rise: arcade });
-  // Keep the common wall under the higher volume. Only the exposed
-  // step receives brickwork above the auditorium roof.
+  // The common wall is exposed above the auditorium roof. Stop
+  // the solid backing at the vent storey on all four elevations.
   const split = blend(ring[2], ring[1], cut / (ring[2][0] - ring[1][0]));
-  block([corner, step, split, ring[2]], loft, t.masonry[0]);
+  const stage = [corner, step, split, ring[2]];
+  const ventBase = hall + 0.51, ventHead = loft - 0.93;
+  mass.block(stage, { top: ventBase, tone: t.masonry[0], edges: false });
+  block(stage, loft, t.masonry[0], ventHead);
+  flyRoof(mass, stage, loft);
   block([step, end, ring[0], ring[1], split], hall, t.masonry[0]);
   brickFace(bricks, ring[4], end, top, t.masonry[3]);
   brickFace(bricks, front.point(tower), ring[4], balcony, t.brick[0], 3.31, { rise: 3.31 });
@@ -348,7 +396,7 @@ export function wellsBlock(mass, bricks, decks, glass, ring) {
       band(l, r, y, high, out, t.masonry[0]);
       brickFace(bricks, point(l, out), point(r, out), high, tone, y, { offset: l, rise: y });
     };
-    brickFace(bricks, a, b, height, t.masonry[2], base, { rise: base });
+    brickFace(bricks, a, b, height === loft ? ventBase : height, t.masonry[2], base, { rise: base });
     if (!base) {
       band(0, w, 0, 0.62, 0.18, t.stone);
       brick(0, w, 0.62, 1.17, 0.15, t.masonry[1]);
@@ -386,17 +434,11 @@ export function wellsBlock(mass, bricks, decks, glass, ring) {
       const bottom = base === hall ? hall : hall + 0.51;
       const piers = count === 3 ? [0, 3] : [0, 2, count - 2, count];
       for (const i of piers) {
-        brick(Math.max(0, i * pitch - 0.48), Math.min(w, i * pitch + 0.48), bottom, loft - 0.93, 0.205);
+        brick(Math.max(0, i * pitch - 0.48), Math.min(w, i * pitch + 0.48), bottom, ventHead, 0.205);
       }
-      const y = loft - 3.13;
-      roundel(mass, f, w / 2, y, 1.02, 0.066, t.masonry[2], 20);
-      roundel(mass, f, w / 2, y, 0.84, 0.088, t.tires, 20);
-      for (let k = -4; k <= 4; k++) {
-        const dy = k * 0.17, dx = Math.sqrt(0.82 ** 2 - dy ** 2);
-        band(w / 2 - dx, w / 2 + dx, y + dy - 0.04, y + dy + 0.04, 0.14, t.bronze, 0.07);
-      }
-      band(0, w, loft - 1.1, loft - 0.93, 0.144, t.masonry[2]);
-      brick(0, w, loft - 0.93, loft + 0.36, 0.195);
+      flyVent(mass, bricks, f, ventBase, ventHead, loft - 3.13);
+      band(0, w, loft - 1.1, ventHead, 0.144, t.masonry[2]);
+      brick(0, w, ventHead, loft + 0.36, 0.195);
     }
 
     // The low coping steps up over each pier. Only the broad corner
