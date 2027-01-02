@@ -826,10 +826,78 @@ function shopWalks(roads, avenues, kerbs, roadway, mass, shrubs, shadows, drains
   return verge;
 }
 
+// Carry the north gutter from the last Granby flag to the return on
+// Monticello. The court walk diverges slightly from the carriageway.
+function marketBank({ brick, downtown, borders, crossingBed }, kerbs, roadway, mass) {
+  const path = plan.paths.find(p => p.id === 613609611);
+  const walk = edgeFrame(path.pts[1], [-127, 436.59]);
+  const bank = edgeFrame([-127, 440.24], [-92.71, 435.05]);
+  const run = Array.from({ length: 13 }, (_, i) => bank.point((bank.length - 1.73) * i / 12));
+  const end = run.at(-1);
+  kerbs.ribbon(run, 0.58, false);
+  banks(mass, borders, run, 0, [1]);
+  stationGutter(borders.at(-1).stations.slice().reverse(), mass);
+  roadway.shape([run[0], end, bank.point(bank.length - 1.73, -1.3), bank.point(0, -1.3)]);
+  brick.shape([run[0], end, walk.point(1.4, -1.34), walk.point(walk.length, -1.34)]);
+  panels(downtown, [walk.point(1.4), walk.point(walk.length)], path.width);
+  downtown.at(-1).promenade = true;
+  // Trim the concrete at the toe of the opposite crossing ramp.
+  const corner = bank.point(bank.length);
+  crossingBed.shape([end, corner, bank.point(bank.length, -1), bank.point(bank.length - 1.73, -1)]);
+  return corner;
+}
+
+// Two crossing heads share one dropped corner at the theatre walk.
+// Take the first cuts parallel to Market, then turn onto the skew of
+// the rail crossing. Both ends meet the existing kerbs at grade.
+function placeTurn(avenues, kerbs, roadway, mass, at, ramp, crossing, walk) {
+  const { walks, bars, crossingBed, landings } = avenues;
+  const north = marketBank(avenues, kerbs, roadway, mass);
+  const lip = at(ramp), start = at(1.51), tangent = at(0.06);
+  // Stay a channel width behind the first rung across the tracks.
+  const path = plan.paths.find(p => p.id === 407973510);
+  const across = edgeFrame(path.pts[0], path.pts[1]);
+  const sill = d => across.point(0.26, d);
+  const head = sill(path.width / 2), end = [-91.02, 446.8];
+  const turn = [lip, start];
+  for (let i = 1; i <= 8; i++) {
+    const t = i / 8, u = 1 - t;
+    turn.push(start.map((v, j) => v * u * u + 2 * tangent[j] * u * t + head[j] * t * t));
+  }
+  turn.push(sill(0), sill(-path.width / 2), end);
+  banks(mass, avenues.borders, turn, 0, [-1], false);
+  const inner = avenues.borders.at(-1).stations.map(p => p(0.23));
+  stationReturn(mass, turn, inner, -1);
+  kerbs.ribbon(turn, 0.54, false);
+  const road = [...turn, [-88.1, end[1]], [-88.24, 438], at(ramp, -2.5)];
+  roadway.shape(road);
+  crossingBed.shape(road);
+  walks.shape([...turn, [-93.74, end[1]], [-94.3, 443.54]]);
+
+  // The survey path has a node in the carriageway. Paint one ladder
+  // between the actual gutters, then fan the flags round to the walk.
+  const axis = edgeFrame(crossing.pts[0], crossing.pts.at(-1));
+  const [x, z] = axis.point(0), [u, v] = axis.point(1);
+  const along = ([a, b]) => (a - x) * (u - x) + (b - z) * (v - z);
+  const near = along(north), far = along(at(0));
+  paintLadder(crossingBed, bars, axis.point, crossing.width, near, far);
+  landings.push({ length: near, width: crossing.width, at: axis.point });
+  // Extend the Market flags to the back of the flush stones. Use
+  // the survey bearings at both ends so the last seam follows the lip.
+  const heel = d => walk.point(ramp, -d), toe = d => across.point(-0.2, d);
+  const length = edgeFrame(heel(0), toe(0)).length;
+  landings.push({ length, width: 2.4, at(t, d) {
+    const [a, b] = heel(d), [c, e] = toe(d);
+    return [a + (c - a) * t / length, b + (e - b) * t / length];
+  } });
+  walks.shape([heel(-1.2), toe(-1.2), end, [-93.74, end[1]]]);
+}
+
 // Bring the curb back to the Monticello crossing alongside the long
 // display windows. The walk and the carriageway have different skews.
 // Leave room for both the scored flags and the brick behind the stones.
-function placeApproach(roads, { brick, borders, downtown, white, trees }, kerbs, roadway, mass) {
+function placeApproach(roads, avenues, kerbs, roadway, mass) {
+  const { brick, borders, downtown, white, trees } = avenues;
   const { pts, width } = roads.find(r => r.id === 20612267);
   const path = plan.paths.find(p => p.id === 613609610);
   const corner = path.pts.at(-1);
@@ -840,15 +908,24 @@ function placeApproach(roads, { brick, borders, downtown, white, trees }, kerbs,
   const at = (t, d = 0) => road.point(t, lane + d);
   // Two tangent-ended tapers frame a short loading recess. Drop the
   // last stones before the crossing and keep the corner flush.
-  const first = 9.6, last = 28.2, depth = 1.46;
+  const first = 9.6, last = 28.2;
+  // The sidewalk and carriageway converge towards Granby. Keep the
+  // loading stones parallel to the flags, leaving a full brick border.
+  const depth = t => 1.6 - 0.26 * (t - first) / (last - first);
   const shoulder = (t, sign) => Array.from({ length: 9 }, (_, j) => {
     const k = j / 8;
-    return at(t + sign * 5 * k, depth * k * k * (3 - 2 * k));
+    const x = t + sign * 5 * k;
+    return at(x, depth(x) * k * k * (3 - 2 * k));
   });
   // Meet the existing curb and last full flag of the Granby approach.
   const end = [-127, 445.28], join = [-127, 448.3], ramp = crossing.width / 2 + 0.66;
+  const walk = edgeFrame(corner, join);
+  placeTurn(avenues, kerbs, roadway, mass, at, ramp, crossing, walk);
   const curb = [at(ramp), ...shoulder(first - 5, 1)];
-  for (let j = 1; j < 12; j++) curb.push(at(first + (last - first) * j / 12, depth));
+  for (let j = 1; j < 12; j++) {
+    const t = first + (last - first) * j / 12;
+    curb.push(at(t, depth(t)));
+  }
   curb.push(...shoulder(last + 5, -1).reverse(), end);
   roadway.shape([at(ramp, -0.6), ...curb, [end[0], end[1] - 0.6]]);
   kerbs.ribbon(curb, 0.58, false);
@@ -856,11 +933,10 @@ function placeApproach(roads, { brick, borders, downtown, white, trees }, kerbs,
   stationGutter(borders.at(-1).stations.slice().reverse(), mass);
   for (let i = 0; i <= 3; i++) {
     const t = first + (last - first) * i / 3;
-    white.ribbon([at(t, -0.22), at(t, depth - 0.25)], 0.1, false);
+    white.ribbon([at(t, -0.22), at(t, depth(t) - 0.25)], 0.1, false);
     white.ribbon([at(Math.max(first, t - 0.66), -0.22), at(Math.min(last, t + 0.66), -0.22)], 0.1, false);
   }
   const { ring } = building(408721994);
-  const walk = edgeFrame(corner, join);
   brick.shape([...curb, [end[0], join[1] + 4.4], ring[2], corner]);
   panels(downtown, [walk.point(ramp), join], path.width);
   downtown.at(-1).promenade = true;

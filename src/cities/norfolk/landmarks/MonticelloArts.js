@@ -3,6 +3,69 @@ import { doors } from './NorthTrim.js';
 import { brickFace, face, lights } from './StreetFront.js';
 import { roofSheets } from './parts.js';
 
+// The school fills the narrow gap between the theatre and the long
+// ribbon windows on Market. Return the buff brick into the six openings
+// and carry the centre bay up past the two lower coping runs.
+const artsInset = 0.54;
+function artsBays(mass, bricks, glass, wall, floor, top, tone) {
+  const { band, point, length: w, rect } = wall;
+  const pitch = w / 3, inset = artsInset, trim = t.lintel;
+  const brick = (a, b, low, high, depth) => {
+    band(a, b, low, high, depth, tone, -inset);
+    brickFace(bricks, point(a, depth), point(b, depth), high, tone, low, { offset: a, rise: low });
+  };
+  const piers = [[0, 0.57], [pitch - 0.38, pitch + 0.38],
+    [2 * pitch - 0.38, 2 * pitch + 0.38], [w - 0.57, w]];
+  for (const [i, [l, r]] of piers.entries()) {
+    const cap = top + (i === 1 || i === 2 ? 0.96 : 0.48);
+    brick(l, r, floor, cap, 0.16);
+    for (const [a, b, offset] of [[point(l, -inset), point(l, 0.16), l - inset - 0.16],
+      [point(r, 0.16), point(r, -inset), r]]) {
+      brickFace(bricks, a, b, cap, tone, floor, { offset, rise: floor });
+    }
+    band(l - 0.06, r + 0.06, cap, cap + 0.16, 0.26, trim, -0.59);
+    if (!i) continue;
+    const a = piers[i - 1][1], b = l, centre = i === 2;
+    const bay = face(mass, point(a, -inset), point(b, -inset));
+    const step = (top - floor - 0.9) / 2;
+    let bottom = floor;
+    for (let j = 0; j < 2; j++) {
+      const sill = floor + step * j + 0.58, head = sill + step - 0.93;
+      brick(a, b, bottom, sill, -0.09);
+      band(a, b, sill - 0.17, sill, 0.12, trim, -inset);
+      // Taller centre lights with narrow flanking sashes. The transom
+      // runs behind the projecting uprights, in shade below the lintel.
+      const span = b - a, rail = head - 0.59;
+      const cuts = [0, span * 0.275, span * 0.725, span];
+      for (let k = 1; k < cuts.length; k++) {
+        const x = cuts[k - 1], y = cuts[k];
+        lights(glass, bay, x, y, sill, rail, 1, t.bronze, i + j + k);
+        lights(glass, bay, x, y, rail, head, k === 2 ? 2 : 1, t.bronze, j + k);
+        if (k > 1) bay.band(x - 0.053, x + 0.053, sill, head, 0.23, t.bronze);
+      }
+      bay.band(0, span, rail - 0.055, rail + 0.055, 0.18, t.bronze);
+      band(a, b, head, head + 0.14, 0.04, t.cornice, -inset);
+      bottom = head + 0.14;
+    }
+    const crest = top + (centre ? 0.8 : 0.32);
+    brick(a, b, bottom, crest, centre ? 0.04 : -0.09);
+    band(a, b, top - 0.48, top - 0.31, 0.13, t.cornice, -0.12);
+    mass.loft(rect(a, b, 0.13, -0.12), rect(a, b, 0.32, -0.12),
+      top - 0.31, top - 0.12, trim, { cap: true });
+    band(a, b, crest, crest + 0.15, 0.18, trim, -0.58);
+  }
+  // A short raised return behind the centre parapet. Keep the lower
+  // membrane visible on both sides and stop before the light court.
+  const l = piers[1][0], r = piers[2][1];
+  band(l, r, top, top + 0.77, -inset, t.roofs[1], -4.86);
+  for (const x of [l, r - 0.28]) {
+    band(x, x + 0.28, top, top + 0.93, -inset, tone, -4.86);
+    band(x - 0.05, x + 0.33, top + 0.93, top + 1.06, -0.59, trim, -4.92);
+  }
+  band(l, r, top + 0.77, top + 0.93, -4.58, tone, -4.86);
+  band(l + 0.33, r - 0.33, top + 0.93, top + 1.06, -4.52, trim, -4.92);
+}
+
 // The narrow school wing faces the tracks beside Monticello Place.
 export function artsFront(mass, bricks, glass, ring, edge, top, tone) {
   const f = face(mass, ring[edge], ring[edge + 1]);
@@ -15,8 +78,10 @@ export function artsFront(mass, bricks, glass, ring, edge, top, tone) {
     point(start, -0.3), point(start + 0.64, -1.36), point(end - 0.64, -1.36),
     point(end, -0.3), point(w - 0.27, -0.3), point(w - 0.27));
   mass.block(core, { top: floor, tone: t.bronze, edges: false });
-  mass.block(ring, { base: floor, top, tone, roof: t.roofs[1], soffit: true });
-  brickFace(bricks, point(0), point(w), top, tone, floor, { rise: floor });
+  const backing = ring.slice();
+  backing.splice(edge + 1, 0, point(0.24), point(0.24, -artsInset), point(w - 0.24, -artsInset), point(w - 0.24));
+  mass.block(backing, { base: floor, top, tone: t.recess, roof: t.roofs[1], edges: false });
+  artsBays(mass, bricks, glass, f, floor, top, tone);
   const trim = t.lintel, frame = t.bronze;
   const bay = (l, r, depth) => face(mass, point(l, depth), point(r, depth));
   const door = bay(start + 0.64, end - 0.64, -1.36);
@@ -29,37 +94,18 @@ export function artsFront(mass, bricks, glass, ring, edge, top, tone) {
   }
   band(start - 0.26, end + 0.26, 3.18, 3.42, 1.26, frame, -1.37);
   band(start - 0.31, end + 0.31, 3.42, 3.49, 1.31, trim, -1.37);
-  const rows = 2, rise = (top - floor - 0.91) / rows;
-  for (let j = 0; j < bays; j++) {
-    const l = j * pitch, r = l + pitch, x = l + pitch / 2;
-    if (j !== (bays - 1) / 2) {
-      const shop = bay(l, r, -0.3);
-      lights(glass, shop, 0.26, pitch - 0.26, 0.42, 2.86, 3, frame, j);
-      lights(glass, shop, 0.26, pitch - 0.26, 2.86, 3.67, 6, frame, j);
-      band(l, r, 0, 0.45, 0.06, t.stone, -0.31);
-      band(l, r, 2.78, 2.94, -0.09, frame, -0.3);
-    }
-    for (let k = 0; k < rows; k++) {
-      const y = floor + k * rise;
-      const width = pitch - 1.24;
-      lights(glass, f, x - width / 2, x + width / 2, y + 0.64, y + rise - 0.34, 3, frame, j);
-      band(x - width / 2, x + width / 2, y + rise - 1, y + rise - 0.93, 0.13, frame);
-      band(x - width / 2 - 0.14, x + width / 2 + 0.14, y + 0.46, y + 0.64, 0.26, trim);
-    }
+  for (const l of [0, end]) {
+    const shop = bay(l, l + pitch, -0.3);
+    lights(glass, shop, 0.26, pitch - 0.26, 0.42, 2.86, 3, frame);
+    lights(glass, shop, 0.26, pitch - 0.26, 2.86, 3.67, 6, frame);
+    band(l, l + pitch, 0, 0.45, 0.06, t.stone, -0.31);
+    band(l, l + pitch, 2.78, 2.94, -0.09, frame, -0.3);
   }
   for (let i = 0; i <= bays; i++) {
     const l = Math.max(0, i * pitch - 0.3), r = Math.min(w, i * pitch + 0.3);
     band(l, r, 0, floor, 0.11, trim, -0.32);
-    const head = top + (!i || i === bays ? 0.73 : 0.22);
-    band(l, r, floor, head, 0.19, tone, -0.36);
-    brickFace(bricks, point(l, 0.19), point(r, 0.19), head, tone, floor, { offset: l, rise: floor });
-    band(l - 0.06, r + 0.06, head, head + 0.14, 0.27, trim, -0.43);
   }
-  band(0, w, 3.67, floor + 0.19, 0.29, trim, -0.34);
-  band(0, w, top - 0.78, top - 0.52, 0.37, trim);
-  band(0, w, top - 0.52, top - 0.42, 0.44, frame);
-  band(0, w, top, top + 0.31, 0.09, tone, -0.41);
-  band(0, w, top + 0.31, top + 0.45, 0.16, trim, -0.49);
+  band(0, w, 3.67, floor + 0.19, 0.29, trim, -artsInset);
 }
 
 // Distances along the trackside wall, starting at the open corner.
@@ -187,11 +233,18 @@ function ribbonWall(mass, brick, glass, f, corner) {
       const a = point(l, -depth), b = point(r, -depth);
       brickFace(brick, point(l, out), a, head, tone, sill, { rise: sill });
       brickFace(brick, b, point(r, out), head, tone, sill, { rise: sill });
-      const bay = face(mass, a, b), n = Math.round(bay.length / 1.58);
-      lights(glass, bay, 0, bay.length, sill, head, n, t.slate, n);
-      for (let j = 1; j < n; j++) {
-        const x = j * bay.length / n;
-        bay.band(x - 0.035, x + 0.035, sill, head, 0.145, j % 3 ? t.slate : t.cornice);
+      // The pale dividers break the dark ribbons into banks of glass.
+      // Recess each set together, carrying the sill through the piers.
+      const groups = Math.max(1, Math.round((r - l) / 4.82)), pitch = (r - l) / groups;
+      const bay = face(mass, a, b);
+      for (let j = 0; j < groups; j++) {
+        const x = j * pitch, end = x + pitch;
+        const left = j ? x + 0.105 : x, right = j + 1 < groups ? end - 0.105 : end;
+        lights(glass, bay, left, right, sill, head, 3, t.slate, j);
+        if (j) {
+          bay.band(x - 0.15, x + 0.15, sill, head, 0.21, t.slate);
+          bay.band(x - 0.105, x + 0.105, sill, head, 0.48, t.cornice, 0.21);
+        }
       }
       band(l, r, sill - 0.084, sill, 0.3, t.cornice, -depth);
       band(l, r, head - 0.08, head, 0.03, t.recess, -depth);
@@ -256,8 +309,11 @@ export function monticelloPlace({ mass, brick }, glass, decks, ring) {
 
   // Pull both exposed faces of the core behind the window frames.
   // Close the underside over the porch along the top step outline.
+  // The avenue is skew to the shared wall. A square offset at the
+  // south end breaks through the exposed brick above the school roof.
+  const party = face(mass, ring[3], ring[0]);
   const core = [ring[0], side.point(0, -ribbonDepth), at(ribbonDepth, ribbonDepth),
-    wall.point(wall.length, -ribbonDepth)];
+    party.point(ribbonDepth, -0.08)];
   mass.block(core, { base: 5.34, top: 15.5, tone: t.recess, roof: t.roofs[1], soffit: true });
   mass.block([ring[2], at(porch, 0), at(porch, 2.34), at(3.25, 2.34), at(1.61, 4.12),
     at(1.61, 5.7), at(0, 5.7)], { base: 5.26, top: 5.34, tone: t.precast, soffit: true, edges: false });
@@ -267,7 +323,6 @@ export function monticelloPlace({ mass, brick }, glass, decks, ring) {
   };
   ribbonWall(mass, brick, glass, wall, mitre);
   ribbonWall(mass, brick, glass, side);
-  const party = face(mass, ring[3], ring[0]);
   brickFace(brick, ring[3], ring[0], 15.5, t.paint[0], 11.7);
   party.band(0, party.length, 15.5, 15.88, 0, t.lintel, -0.33);
   party.band(0, party.length, 15.88, 15.98, 0.06, t.cornice, -0.41);
