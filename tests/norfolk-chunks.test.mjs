@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import * as modules from 'node:module';
 import test from 'node:test';
 import { Box3, BoxGeometry, Color, DirectionalLight, DynamicDrawUsage, Group, IcosahedronGeometry, Matrix4, PerspectiveCamera, PlaneGeometry, Scene, StaticDrawUsage, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
@@ -28,6 +29,26 @@ import { monticelloPlanters } from '../src/cities/norfolk/props/MonticelloPlante
 import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
 import { asphalt, goLens, kerb, land, lawn, lot, paint, park, PAVER, PROMENADE_TILE, stopLens, TONES, WALK_LENS, water as waterMaterial, yellow } from '../src/cities/norfolk/materials.js';
 import { streetChunks } from '../src/cities/norfolk/streetChunks.js';
+
+test('listing the arena entrances leaves the full plan with the lazy concourse', async t => {
+  if (!modules.registerHooks) return t.skip('module.registerHooks unavailable');
+  const loaded = new Set();
+  const hook = modules.registerHooks({
+    load(url, context, next) {
+      if (url.endsWith('/arenaConcoursePlan.js') || url.endsWith('/ArenaConcourse.js')) loaded.add(url);
+      return next(url, context);
+    },
+  });
+  t.after(() => hook.deregister());
+
+  const { interiors } = await import('../src/cities/norfolk/interiors/index.js');
+  const arena = interiors.find(room => room.kind === 'concourse');
+  assert.equal(arena.portals.length, 5);
+  assert.equal(loaded.size, 0);
+  const room = await arena.load();
+  assert.equal(loaded.size, 2);
+  assert.equal(await arena.load(), room);
+});
 
 // These camera tests supply layout data for one chunk. After testing the
 // preload, keep update() from auto-loading the rest of the city without it.
