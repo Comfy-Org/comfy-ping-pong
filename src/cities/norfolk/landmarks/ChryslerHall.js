@@ -749,46 +749,64 @@ function eastPlinth({ trim, panels, caps }, edge, z, limit, bay) {
   }
 }
 
-// Close the two open sides of the lawn edging at the brick walk.
-// The fan in hallApproach starts at the x=125 paving joint and its
-// planting beds start one metre further out. Keep all the upstand
-// inside the grass and roll both ends down to the transverse walks.
+// Follow the two short sides of the lawns at the east entrance.
+// The straight run stays on the brick joint of the forecourt fan.
+// Curl the gutter around each outer corner, with the raised granite
+// entirely inside the lawn. Drop to grade before the through walks.
 function courtEdges({ caps, trim, concrete }) {
-  const inner = 126, width = 0.26;
-  for (const [start, end] of [[34, 48.15], [75.85, 91.4]]) {
-    const count = Math.round((end - start) / 1.55), pitch = (end - start) / count;
-    for (let i = 0; i < count; i++) {
-      const z = start + pitch * (i + 0.5);
-      // A shallow dished channel separates the brick apron from the
-      // raised lawn. Run the joints through the kerb and blend the
-      // lip down to the walk at both ends of each return.
-      const blend = v => THREE.MathUtils.smoothstep(Math.min(z + v - start, end - z - v), 0, 0.74);
-      const pan = new THREE.PlaneGeometry(0.38, pitch - 0.014, 4, 4).rotateX(-Math.PI / 2);
+  const inner = 126, width = 0.26, radius = 0.82;
+  for (const [start, end] of [[48.15, 34], [75.85, 91.4]]) {
+    const side = Math.sign(end - start);
+    const straight = Math.abs(end - start) - radius;
+    const bend = straight + radius * Math.PI / 2, length = bend + 2.84;
+    const at = (s, u) => {
+      const turn = THREE.MathUtils.clamp((s - straight) / radius, 0, Math.PI / 2);
+      // Fan the channel over the square paving corner. Narrow both
+      // sides to meet the existing flush 0.24 m border at the walk.
+      const pan = 0.38 + 0.2 * Math.sin(2 * turn) ** 2;
+      const span = THREE.MathUtils.lerp(u < 0 ? pan : width, 0.12,
+        THREE.MathUtils.smoothstep(s, bend, length));
+      const r = radius - u * span / (u < 0 ? 0.38 : width);
+      const x = inner + radius - r * Math.cos(turn) + Math.max(0, s - bend);
+      const z = start + side * (Math.min(s, straight) + r * Math.sin(turn));
+      return [x, z];
+    };
+    // End each run at a tangent point. Share the radial cuts between
+    // the two layers of curb stone and the dished concrete channel.
+    const cuts = [0];
+    for (const [stop, count] of [[straight, Math.round(straight / 1.55)], [bend, 4], [length, 2]]) {
+      const from = cuts.at(-1);
+      for (let i = 1; i <= count; i++) cuts.push(THREE.MathUtils.lerp(from, stop, i / count));
+    }
+    for (let i = 1; i < cuts.length; i++) {
+      const mid = (cuts[i] + cuts[i - 1]) / 2, pitch = cuts[i] - cuts[i - 1] - .014;
+      const blend = s => THREE.MathUtils.smoothstep(Math.min(s, length - s), 0, 1.18);
+      const pan = new THREE.PlaneGeometry(0.38, pitch, 4, 4).rotateX(-Math.PI / 2);
       const { position, uv } = pan.attributes, colors = [];
       for (let k = 0; k < position.count; k++) {
-        const u = position.getX(k), v = position.getZ(k);
-        const t = u / 0.19, roll = blend(v);
-        position.setY(k, 0.005 + roll * (0.014 + 0.008 * t) * t * t);
-        uv.setXY(k, u / 4, (z + v) / 8);
+        const u = position.getX(k), s = mid + side * position.getZ(k);
+        const t = u / 0.19, roll = blend(s);
+        const [x, z] = at(s, u - 0.19);
+        position.setXYZ(k, x, 0.005 + roll * (0.014 + 0.008 * t) * t * t, z);
+        uv.setXY(k, u / 4, s / 8);
         const tone = (0.71 + 0.2 * t * t) * (1 - 0.48 * roll * Math.max(0, t));
         colors.push(tone, tone, tone);
       }
       pan.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
       pan.computeVertexNormals();
-      concrete.add(pan, inner - 0.19, STREET, z);
+      concrete.add(pan, 0, STREET, 0);
       const stone = (batch, bottom, top, bevel) => {
-        const g = new THREE.BoxGeometry(width, 1, pitch - 0.014, 1, 1, 4);
+        const g = new THREE.BoxGeometry(width, 1, pitch, 1, 1, 4);
         const p = g.attributes.position;
         for (let k = 0; k < p.count; k++) {
-          const v = p.getZ(k);
-          const drop = blend(v);
-          const upper = p.getY(k) > 0;
-          if (upper) p.setX(k, p.getX(k) * (1 - 2 * bevel / width));
+          const s = mid + side * p.getZ(k), upper = p.getY(k) > 0;
+          const u = p.getX(k) * (upper ? 1 - 2 * bevel / width : 1);
+          const [x, z] = at(s, width / 2 + u);
           const y = upper ? top : bottom;
-          p.setY(k, y < 0 ? y : 0.006 + y * drop);
+          p.setXYZ(k, x, y < 0 ? y : 0.006 + y * blend(s), z);
         }
         g.computeVertexNormals();
-        batch.add(g, inner + width / 2, STREET, z);
+        batch.add(g, 0, STREET, 0);
       };
       stone(trim, -0.025, 0.036, 0);
       stone(caps, 0.036, 0.102, 0.026);
@@ -1466,9 +1484,10 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const projection = 0.62, shoulder = setback - projection;
   const endWidth = (d - 2 * shoulder - span) / 2;
   const stageInset = 4.14;
-  // The upper corner blocks stand just inside the colonnade. Hold
-  // the five glazed bays deep in the opening above the entry doors.
-  const poolFace = 3.14, sideFace = 3.36, stageFace = 3.12;
+  // Keep daylight between the outer pair of piers and the returns
+  // of the stone wings. The mitre sits behind both rows, still well
+  // in front of the recessed glass and the doors below the balcony.
+  const poolFace = 3.98, sideFace = 4.02, stageFace = 3.12;
   const poolGlass = setback + 0.14, sideGlass = setback + 0.16;
   // The stage screen ends on the same line as the projecting side leaves.
   const stageProjection = stageInset - stageFace;

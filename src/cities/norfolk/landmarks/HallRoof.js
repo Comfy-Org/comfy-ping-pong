@@ -408,12 +408,12 @@ export function hallRoof(structure, { x, z, w, d, stageInset }, shadows) {
   // let the wider auditorium wrap behind it at the pool end.
   const sw = w * 0.211, sd = d * 0.49;
   const face = x + w / 2 - stageInset + RECESS - sw;
-  // From the pool the ends stand above the beam, with only a
-  // shallow rise to the centre. The plan bow also lifts the apparent
-  // crown in perspective. Set the spring line independently of it.
-  const front = x - w * 0.265, joint = face + LAP;
-  const width = joint - front, depth = d * 0.695;
-  const crown = ROOF + 5.14, rise = 0.56, bow = w * 0.042;
+  // The ends of the raised wall align just inside the second pair
+  // of fins in the long pool view. Bring its shoulders forward and
+  // reduce both sweeps to keep the crown shallow at arcade height.
+  const front = x - w * 0.282, joint = face + LAP;
+  const width = joint - front, depth = d * 0.68;
+  const crown = ROOF + 5.41, rise = 0.34, bow = w * 0.027;
   const sx = face + sw / 2, top = STAGE_TOP - 0.18;
   const sweep = barrelSection(depth / 2, bow);
 

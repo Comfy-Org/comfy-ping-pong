@@ -11,7 +11,7 @@ export const ROOF = PIER_H + 2.76;
 
 // The two tapers meet a straight-sided bearing through the entire
 // depth of the gallery. Keep the base narrow at the arcade floor.
-const FOOT = [0.76, 0.82, 0.2];
+const FOOT = [0.67, 0.77, 0.18];
 function shaft(floor, level, gallery, shoulder, head) {
   const rows = [];
   const add = (y, section, tint, reveal = 0) => rows.push({ y, section, tint, reveal });
@@ -85,9 +85,12 @@ function shaft(floor, level, gallery, shoulder, head) {
       const k = colors.length / 3;
       position.setXYZ(k, x, y, z);
       uv.setXY(k, u / (4 * run[8]), y / 8);
-      const face = index >= 3 && index <= 5 ? 0.88 : 1;
-      const tone = tint * THREE.MathUtils.lerp(face, 1, round);
-      colors.push(tone, tone * 0.98, tone * 1.025);
+      // The outer arris catches skylight down the whole shaft. Keep
+      // the two returns in the shade of the balcony and roof beam.
+      const exposure = (z / b + 1) / 2;
+      const face = index >= 3 && index <= 5 ? 0.91 : 1;
+      const tone = tint * THREE.MathUtils.lerp(face, 1, round) * (0.83 + 0.42 * exposure);
+      colors.push(tone, tone * 1.015, tone * (1.14 - .1 * exposure));
     }
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
@@ -121,7 +124,9 @@ export function pierLines({ rail, x, w, inset }) {
 // short of the corner so both bearings show against the stone return.
 export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, d, floor, gallery, inset, rail }, facade) {
   const level = gallery - 1.26;
-  const shoulder = [1.42, 1.54, 0.46], head = [0.75, 0.75, 0.19];
+  // Narrow blades seen from the pool, deeper in the direction of
+  // the beams. The rail sockets and reflected piers share this taper.
+  const shoulder = [1.21, 1.46, 0.39], head = [0.67, 0.71, 0.17];
   const column = shaft(floor, level, gallery, shoulder, head);
   const { frames, mullions: aluminium, light } = facade;
   // A shallow spun housing under the gallery. Run the section
@@ -156,8 +161,9 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
   // The blades stand in front of the balcony edge. Keep their
   // spacing on the door axes, independent of the projecting faces.
   const { westInset, flankInset } = pierLines({ rail, x, w, inset });
-  // The pool row keeps the door spacing. Only its two outer
-  // columns step toward the matching bearings on the flanks.
+  // The pool photograph shows seven equal openings including
+  // the two stone bays. Set the outer fins on that grid too.
+  // https://www.visitnorfolk.com/wp-content/uploads/2022/09/Chrysler-Hall-1200x900.jpeg
   const plazaPitch = (d - 2 * (inset + CORNER_SET)) / 7;
   const sidePitch = (w - 2 * inset) / 9;
   // Fade the shade of the projecting gallery over the landing.
@@ -244,10 +250,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
     // Bring the plaza row forward to meet the gaps in the balcony guard.
     const line = west ? westInset : flankInset;
     const pitch = west ? plazaPitch : (length - 2 * inset) / bays;
-    const bearing = i => {
-      if (!west) return pierOffset(i, bays, pitch);
-      return (i - bays / 2) * pitch + (i === 0 ? -END_SPREAD : i === bays ? END_SPREAD : 0);
-    };
+    const bearing = i => west ? (i - bays / 2) * pitch : pierOffset(i, bays, pitch);
 
     const half = length / 2;
     // Run the ceiling past the clerestory and into the recessed stage
@@ -284,24 +287,31 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       const leaf = width / leaves;
       for (let j = 0; j < leaves; j++) {
         const [px, pz] = at(lo + leaf * (j + 0.5), 0);
-        // A straight board-formed parapet overhangs the lintel.
-        // Form a drip at its foot and a short wash under the coping.
+        // The tall upper panels stand proud of a paler continuous
+        // belt. Turn their sloping drip back over the recessed joint
+        // so the beam below stays legible against the open sky.
         const section = (y, front) => [y, leaf - faceGap, front + 0.375, 0, (front - 0.375) / 2];
         const face = casting([
-          section(FASCIA_Y - 0.045, 0.015),
-          section(FASCIA_Y + 0.012, 0.015),
-          section(FASCIA_Y + 0.045, 0.31),
-          section(FASCIA_Y + 0.079, 0.345),
-          section(FASCIA_Y + 0.23, 0.345),
-          section(ROOF - 0.15, 0.345),
+          section(FASCIA_Y - 0.045, 0.08),
+          section(FASCIA_Y + 0.018, 0.08),
+          section(FASCIA_Y + 0.064, 0.29),
+          section(FASCIA_Y + 0.12, 0.345),
+          section(FASCIA_Y + 0.48, 0.345),
+          section(ROOF - 0.38, 0.345),
+          section(ROOF - 0.16, 0.345),
           section(ROOF - 0.055, 0.28),
-        ], 0.012, [0.17, 0.13, 0.23, 0.48, 0.67, 0.71, 0.36]);
+        ], 0.012, [0.24, 0.17, 0.32, 0.62, 0.84, 0.77, 0.68, 0.32]);
         mitre(face, faceGap);
         // Carry the vertical boards across the full height. Project
         // the grain along the return again after cutting the mitre.
-        const { position, uv } = face.attributes;
+        const { position, uv, color } = face.attributes;
         for (let k = 0; k < uv.count; k++) {
-          uv.setXY(k, (lo + leaf * (j + 0.5) + position.getX(k)) / 4, position.getY(k) / 8);
+          const along = lo + leaf * (j + 0.5) + position.getX(k);
+          const y = position.getY(k);
+          uv.setXY(k, along / 3.2, y / 8);
+          const shade = 1 - THREE.MathUtils.smoothstep(Math.min(along - lo, hi - along), 0, 1.1);
+          const tone = color.getX(k) * (1 - .18 * shade + .035 * Math.sin(1.7 * along + y));
+          color.setXYZ(k, tone, tone * .985, tone * .96);
         }
         concrete.add(face, px, 0, pz, turn);
       }
@@ -309,9 +319,10 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
       // outer row of lights and lands directly on the round heads.
       const course = (y, front) => [y, width - beamGap, BEAM_DEPTH + front, 0, (front - BEAM_DEPTH) / 2];
       const lintel = casting([
-        course(BEAM_Y, 0.142), course(BEAM_Y + 0.044, 0.196),
-        course(FASCIA_Y - 0.085, 0.196), course(FASCIA_Y - 0.046, 0.015),
-      ], 0.014, [0.39, 0.65, 0.58, 0.24]);
+        course(BEAM_Y, 0.12), course(BEAM_Y + 0.074, 0.255),
+        course(FASCIA_Y - 0.13, 0.255), course(FASCIA_Y - 0.09, 0.223),
+        course(FASCIA_Y - 0.046, 0.08),
+      ], 0.014, [0.48, 0.91, 0.94, 0.67, 0.25]);
       mitre(lintel, beamGap);
       const { position, normal, uv, color } = lintel.attributes;
       for (let k = 0; k < position.count; k++) {
@@ -319,7 +330,7 @@ export function colonnade({ concrete, shade, trim, stone }, shadows, { x, z, w, 
         uv.setXY(k, across / 2.45, (mid + position.getX(k)) / 8);
         if (normal.getY(k) < -0.7) {
           const t = THREE.MathUtils.clamp(-position.getZ(k) / BEAM_DEPTH, 0, 1);
-          const tone = 0.63 - 0.34 * t;
+          const tone = 0.86 - 0.49 * t;
           color.setXYZ(k, tone, tone, tone * 1.09);
         }
       }
