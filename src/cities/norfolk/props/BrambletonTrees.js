@@ -1,4 +1,3 @@
-import { indexStaticTriangles } from '../../shared/StaticTriangles.js';
 import { treeRow } from './TreeRow.js';
 
 // Short, arching branches below the main crown on the guarded row.
@@ -228,10 +227,6 @@ function avenueTree(limb, cluster, underBranch, shoot, central = false) {
 }
 
 export function brambletonTrees(sites, groundAt, shadows, central = false) {
-  const meshes = treeRow(sites, groundAt, shadows, central ? 'Central Brambleton' : 'Brambleton',
+  return treeRow(sites, groundAt, shadows, central ? 'Central Brambleton' : 'Brambleton',
     (limb, cluster, shade, shoot) => avenueTree(limb, cluster, shade, shoot, central));
-  // All leaf clusters can use the same exact corners at every distance.
-  // The indexed branches and shoots pass through unchanged.
-  for (const mesh of meshes) mesh.geometry = indexStaticTriangles(mesh.geometry, { wide: true });
-  return meshes;
 }

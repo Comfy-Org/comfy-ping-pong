@@ -67,11 +67,6 @@ const walkLOD = { ...rimLOD, farAt: rimLOD.midAt };
 const fittingTiers = { ...walkLOD, distantAt: 16 };
 const lowFittings = { ...streetRows, instanceLOD: { ...fittingTiers, filter: castingLimit } };
 
-// Measure to the closest visible crown or island, including its height.
-// Indexed trunks and shoots keep their builder's limit, if any.
-const plantingLOD = { ...fittingTiers, filter: mesh => mesh.userData.lodLimit ?? !mesh.geometry.index };
-const avenueTrees = { ...streetRows, instanceLOD: plantingLOD };
-
 // All ground layers share one paint order. CityChunks
 // tests their world bounds instead of the often city-wide mesh sphere.
 function groundMesh(street, flat, material, name, tile = 1, y = STREET) {
@@ -521,7 +516,7 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'parking-fittings', load: loadRoads,
       bounds: chunkBounds(-620, 620, -620, 620, STREET - 0.1, STREET + 7.5),
       cameraOnly: true, cullRanges: 'compact', rangeSize: 2,
-      instanceLOD: plantingLOD,
+      cullInstances: true,
       build: ({ surfaceLots, paintBays }, { avenues, ...surfaces }) => {
         const { paving, fittings } = surfaceLots(plan, avenues, { ...surfaces, mass, shadows, colliders: street.colliders });
         if (!paving.empty) fittings.add(packSurface(groundMesh(street, paving, bayAsphalt(paintBays), 'Parking asphalt')));
@@ -857,12 +852,12 @@ export function streetChunks(street, shadows, benches, mass) {
       ...streetRows,
       build: (_, trees) => trees,
     },
-    // Only the larger grove crowns still need distance tiers. Both rows
-    // keep separate camera and shadow instance lists.
+    // Grove and avenue crowns now share exact corners at every distance.
+    // Keep independent camera and shadow lists for each district.
     {
       id: 'trees-plaza',
       bounds: chunkBounds(19, 46, 40, 93, 0, 9),
-      ...avenueTrees,
+      ...streetRows,
       build: (_, group) => ({ group }),
     },
     {
@@ -880,13 +875,15 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'trees-saint-pauls',
       bounds: chunkBounds(-100, 440, -440, 440, -4, 16),
-      ...avenueTrees,
+      ...streetRows,
       build: ({ boulevardTrees }, sites) => treeRow('Saint Pauls trees', sites, boulevardTrees),
     },
     // Keep the taller verge trees and court planting together, outside
-    // the long paved rows. Only the crowns still need all three tiers.
+    // the long paved rows. Measure to the nearest submitted court well
+    // or grate, including height. Grates stop at far, courts at distant.
     {
-      id: 'verge-saint-pauls', ...avenueTrees,
+      id: 'verge-saint-pauls', ...streetRows,
+      instanceLOD: { ...fittingTiers, filter: mesh => mesh.userData.lodLimit ?? false },
       bounds: chunkBounds(-90, 360, -105, 375, -2, 12),
       build: ({ vergeTrees }, sites) => treeRow('Saint Pauls verges', sites, vergeTrees),
     },
