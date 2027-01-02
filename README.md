@@ -298,6 +298,13 @@ supplies ISS orbital elements. Haze uses preliminary data from the U.S. EPA,
 A point without an extent dims local lighting within an estimated 48 metres.
 See the [environment notes](src/cities/shared/SKY-AIR.md) for expiration and rendering limits.
 
+Norfolk’s generic cars use aggregate [vector flow tiles](https://docs.tomtom.com/traffic-api/documentation/tomtom-maps/v1/traffic-flow/vector-flow-tiles)
+(©TomTom). Four fixed tiles are checked every ten minutes by the local data watcher.
+The scene uses only the latest clipped, directional street segments, which expire
+after fifteen minutes. Car positions are simulated. A closure requires an explicit
+report. Low speed alone never closes a lane. If readings expire the original fleet
+returns. The shared offline quota ledger reserves each attempt before the request.
+
 Norfolk’s optional live aircraft layer uses [adsb.fi](https://adsb.fi) for personal,
 non-commercial use under its [open data terms](https://github.com/adsbfi/opendata).
 Fallback aircraft data is from [adsb.lol](https://adsb.lol) under the

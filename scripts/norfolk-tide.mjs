@@ -3,6 +3,7 @@
 // Without flags, publish just one snapshot. No server or build needs a network
 // connection to start. Norfolk can start with the bundled timetables.
 import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
+import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fields, message, seconds, table, text } from './hrt-gtfs.mjs';
@@ -173,6 +174,15 @@ async function main() {
       setInterval(flow.tick, 1000).unref();
     } catch { console.warn('Data flow startup unavailable'); }
     const dist = new URL('dist/', root);
+    try {
+      const traffic = new Worker(new URL('./norfolk-traffic.mjs', import.meta.url), { argv:['--watch'] });
+      traffic.on('message', ({ sample,until }) => {
+        if (sample) received(flow,'roads',sample);
+        else flow?.creditUntil('roads','traffic',until);
+      });
+      traffic.on('error', () => console.warn('Road flow worker unavailable'));
+      traffic.unref();
+    } catch { console.warn('Road flow startup unavailable'); }
     ferry = ferryWatcher({ dist, cache, publish, serviceDays, flow, download: archive,
       worker: new URL('./norfolk-ferry.mjs', import.meta.url) });
     void import('./norfolk-streets.mjs').then(({ streetFeeds }) => {

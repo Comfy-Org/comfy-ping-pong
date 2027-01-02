@@ -17,29 +17,35 @@ const SIGNAL_FOR = 0.6, SIGNAL_OVER = 14, FLASH = 0.72;
 // dips as it brakes, it sits back as it pulls away and it leans out of a bend (Ride.js).
 // `suspension: false` keeps every body level.
 export class Traffic {
-  constructor(parent, routes, { enabled = true, makeVehicle = makeCar, indicators = true, suspension = true } = {}) {
+  constructor(parent, routes, { enabled = true, makeVehicle = makeCar, indicators = true, suspension = true, flow } = {}) {
     this.vehicles = [];
     this.front = {};
     this.rear = {};
     this.indicators = indicators;
+    this.flow = flow;
+    let serial = 0;
     this.routes = routes.map(config => {
       const lane = new Lane(config);
-      const queue = config.fleet.map(({ at, max = 9, ...model }) => {
-        const vehicle = makeVehicle(this.vehicles.length, config.kerb ? { kerb: config.kerb, ...model } : model);
+      const build = ({ at, max = 9, ...model }) => {
+        const vehicle = makeVehicle(serial++, config.kerb ? { kerb: config.kerb, ...model } : model);
         const car = { ...vehicle, s: lane.wrap(at), speed: Math.min(6, max), max, honkDelay: 0, signal: 0, flash: 0, along: 0 };
         car.springs = suspension && vehicle.lean && vehicle.ride ? new Ride(vehicle.ride) : null;
-        this.vehicles.push(car);
         parent.add(car.obj);
         this.pose(lane, car, 0);
         return car;
-      });
-      return { lane, queue, crossings: [] };
+      };
+      const queue = config.fleet.map(build);
+      this.vehicles.push(...queue);
+      const route = { lane, queue, crossings: [] };
+      if (flow && queue.length) flow.register(route, i => build(config.fleet[i % config.fleet.length]));
+      return route;
     });
     this.setEnabled(enabled);
   }
 
   setEnabled(enabled) {
     this.enabled = !!enabled;
+    this.flow?.enable(this.enabled);
     for (const car of this.vehicles) car.obj.visible = this.enabled;
   }
 
@@ -82,7 +88,8 @@ export class Traffic {
     if (!this.enabled || !(dt > 0)) return;
     // Don't fast-forward through an intersection after a suspended tab.
     dt = Math.min(dt, .25);
-    for (const { lane, queue, crossings } of this.routes) {
+    this.flow?.update(dt, this, pedestrians);
+    for (const { lane, queue, crossings, flow } of this.routes) {
       crossings.length = 0;
       for (const p of pedestrians) {
         if (!p || Math.abs(p.y - lane.heightAt(p.x, p.z)) > 2) continue;
@@ -91,7 +98,7 @@ export class Traffic {
       }
       // Decide from one snapshot, so queue behaviour is independent of draw order.
       for (const car of queue) {
-        let free = Infinity, person = Infinity;
+        let free = flow ? flow.clearance(car) : Infinity, person = Infinity;
         for (const other of queue) {
           if (other === car) continue;
           const gap = lane.wrap(other.s - car.s) - (car.len + other.len) / 2;
@@ -120,7 +127,7 @@ export class Traffic {
         const bend = !lane.closed && car.s + 10 > lane.length ? 0 : Math.hypot(b.x - a.x * 2 + car.obj.position.x, b.z - a.z * 2 + car.obj.position.z);
         const limit = Math.sqrt(2.4 * 25 / Math.max(.01, bend));
         const room = Math.max(0, free);
-        const target = Math.min(car.max, limit, Math.sqrt(6 * room), room * 1.6);
+        const target = Math.min(flow ? car.max * car.pace : car.max, limit, Math.sqrt(6 * room), room * 1.6);
         const previousSpeed = car.speed;
         car.speed += Math.max(-5 * dt, Math.min(2 * dt, target - car.speed));
         car.travel = Math.min(room, car.speed * dt);
@@ -174,6 +181,7 @@ export class Traffic {
   }
 
   dispose() {
+    this.flow?.dispose();
     for (const car of this.vehicles) car.obj.removeFromParent();
     this.vehicles.length = this.routes.length = 0;
   }

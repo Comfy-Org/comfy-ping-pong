@@ -20,7 +20,9 @@ export const norfolkFlow = {
     air: { label: 'air traffic', freshMs: 120000, credit: 'aircraft', alternatives: {
       fallback: { credit: 'fallback', freshMs: 300000 },
     } },
-    roads: { label: 'roads', freshMs: 10 * 60000 },
+    roads: { label: 'roads', freshMs: 10 * 60000, alternatives: {
+      traffic: { credit: 'traffic', freshMs: 15 * 60000 },
+    } },
     permits: { label: 'permits', freshMs: 6 * 3600000 },
     radar: { label: 'radar', freshMs: 12 * 60000 },
     currents: { label: 'currents', freshMs: 18 * 60000 },

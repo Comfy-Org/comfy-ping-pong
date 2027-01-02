@@ -14,6 +14,7 @@ function parts(parent, finish) {
     sets.get(kind).push([pose.matrix.clone(),color]);
   }
   function build() {
+    let last;
     for (const [kind, rows] of sets) {
       const shape = kind === 'post' ? new CylinderGeometry(.5,.5,1,10) :
         kind === 'cone' ? new CylinderGeometry(.08,.5,1,12) :
@@ -25,7 +26,9 @@ function parts(parent, finish) {
         mesh.setColorAt(i,tint.set(color));
       });
       parent.add(mesh);
+      last = mesh;
     }
+    return last;
   }
   return { part, build };
 }
@@ -161,6 +164,18 @@ export function workSites(parent, sites, grade, paint) {
       batch.part(color,x+t*u+d*v,grade+y,z+t*v-d*u,w,h,l,tilt,angle,0,shape);
     }
     const black = 0x283339, orange = 0xff6714, white = 0xfff6de, steel = 0x83949c;
+    if (kind === 'gate') {
+      // The same stripe and rubber feet, turned across one lane. Reserve
+      // only 2.6 m laterally so neither foot reaches the pedestrian path.
+      for (const side of [-.96,.96]) {
+        part(black,0,.07,side,.78,.14,.32);
+        part(orange,0,.63,side,.14,1.14,.14);
+        part(0xffbd35,0,1.23,side,.18,.18,.18);
+      }
+      for (const h of [.47,.94]) for (let j=-4;j<=4;j++)
+        part(j%2 ? orange : white,0,h,j*.285,.18,.245,.285);
+      continue;
+    }
     function cone(t) {
       part(black,t,.044,0,.54,.088,.54);
       part(orange,t,.47,0,.45,.85,.45,'cone');
@@ -197,5 +212,15 @@ export function workSites(parent, sites, grade, paint) {
       for (let j=-3;j<=3;j++) part(orange,j*.495,h,0,.22,.255,.113,'box',-.23);
     }
   }
-  batch.build();
+  return batch.build();
+}
+
+// Gates use one box batch with instance colours. The flow controller
+// releases the geometry when a new observation replaces the boards.
+export function trafficGates(parent,sites,grade,paint) {
+  const mesh = workSites(parent,sites.map(({x,z,angle}) => ({ x,z,heading:angle,kind:'gate' })),grade,paint);
+  mesh.name = 'Road barriers';
+  mesh.castShadow = true;
+  mesh.geometry.addEventListener('dispose',() => mesh.dispose());
+  return mesh;
 }

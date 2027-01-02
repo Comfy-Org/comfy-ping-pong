@@ -38,7 +38,7 @@ export function flowWriter(config, { file, journal, publish, clock = Date.now })
       busy = false;
     }
   }
-  return { tick, record(id, sample) { counter.record(id, sample); dirty = true; } };
+  return { tick, creditUntil:counter.creditUntil, record(id, sample) { counter.record(id, sample); dirty = true; } };
 }
 
 // Read exactly once. The fetch body is already decompressed. For tests a

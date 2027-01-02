@@ -62,12 +62,23 @@ export function dataFlow({ city, timeZone, feeds, sources = {} }, clock = Date.n
     }
   }
 
+  // Concurrent sources can share a lane. Retain a required credit while
+  // the associated snapshot is in use, including after a watcher restart.
+  // Restoring its expiry never adds a request, byte or record.
+  const credits = new Map();
+  function creditUntil(id,source,until) {
+    const credit = feeds[id]?.alternatives?.[source]?.credit;
+    if (credit && valid(until)) credits.set(id,{ credit,until });
+  }
   function snapshot() {
     const updatedAt = clock();
     rollover(updatedAt);
     const totals = { sinceStart: empty(), today: empty(), active: 0 };
     const result = { version: flowVersion, city, day, startedAt, updatedAt, feeds: {}, totals, attribution: [] };
-    for (const [id, row] of rows) {
+    for (const [id, base] of rows) {
+      const extra = credits.get(id);
+      const row = current(extra?.until, updatedAt) ?
+        { ...base, credit:extra.credit, freshUntil:Math.max(base.freshUntil ?? 0,extra.until) } : base;
       const stale = !current(row.freshUntil, updatedAt);
       const active = feeds[id].live !== false && !stale;
       if (active) {
@@ -81,7 +92,7 @@ export function dataFlow({ city, timeZone, feeds, sources = {} }, clock = Date.n
     }
     return result;
   }
-  return { record, snapshot, restore };
+  return { record, snapshot, restore, creditUntil };
 }
 
 // Never let a counter error affect a feed or expose a request or exception.
