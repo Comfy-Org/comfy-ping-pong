@@ -2,7 +2,8 @@ import { edgeFrame } from '../frame.js';
 import { FRONTAGE as t } from '../materials.js';
 import { courtGable, courtTrim, rowDoors } from './LincolnRows.js';
 import { boulevardSash } from './SouthRows.js';
-import { setback, stairEntry } from './SouthStairs.js';
+import { stairFront } from './SouthFronts.js';
+import { setback } from './SouthStairs.js';
 import { brickFace, face, sash } from './StreetFront.js';
 
 // Follow each shared porch walk in order. The Nicholson rows on
@@ -71,25 +72,6 @@ function courtPorch(mass, glass, bricks, f, tone, outline, top) {
   courtGable(mass, f, depth, half);
 }
 
-function streetEnd(mass, glass, bricks, f, tone, direction, top) {
-  const { length: w, point, band, panel } = f;
-  brickFace(bricks, point(0), point(w), top, tone);
-  stairEntry(mass, glass, f, direction);
-  for (const s of [-1, 1]) {
-    // Leave the lower stair wall solid behind the rising treads.
-    const x = w * (0.5 + s * 0.307);
-    for (const y of s === direction ? [1.16, 4.13] : [4.13]) {
-      sash(glass, f, x, 1.91, y, y + 1.21, 2);
-      boulevardSash(f, x, y, 1.91, 1.21);
-      band(x - 1.04, x + 1.04, y - 0.13, y - 0.052, 0.17, t.cornice);
-    }
-  }
-  const x = w / 2;
-  band(x - 0.46, x + 0.46, 6.16, 6.57, 0.097, t.lintel);
-  panel(x - 0.38, x + 0.38, 6.23, 6.5, t.recess, 0.11);
-  for (const y of [6.25, 6.37]) band(x - 0.37, x + 0.37, y, y + 0.055, 0.16, t.precast);
-}
-
 // The short end in the Aspire street photograph has squat paired
 // sashes, two vertical brick chases and pale service cabinets. Set the
 // glass behind the brick and return the sill into the opening.
@@ -146,7 +128,7 @@ export function nicholsonWalls(mass, glass, bricks, { walls, direction }, tone, 
     if ((i === 2 && !direction) || (i === 0 && salterRows.has(id) && !salterPorches.has(id))) {
       gardenEnd(mass, glass, bricks, f, tone, outline, top, i === 2);
     } else if (i === 0) courtPorch(mass, glass, bricks, f, tone, outline, top);
-    else if (i === 2) streetEnd(mass, glass, bricks, f, tone, direction, top);
+    else if (i === 2) stairFront(mass, glass, f, direction, { bricks, tone, outline }, top, true);
     else {
       const pairs = rowDoors(f.length);
       courtTrim(mass, f, pairs, id + i, { bricks, tone, outline, eaves: top, corner: 0.22 });
