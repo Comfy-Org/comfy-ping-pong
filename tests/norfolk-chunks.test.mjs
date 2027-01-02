@@ -51,6 +51,12 @@ test('the street and entrance list leave each interior plan with its own lazy ro
   const arena = interiors.find(room => room.kind === 'concourse');
   assert.equal(hall.portals.length, 3);
   assert.equal(arena.portals.length, 5);
+  const { arenaDrum } = await import('../src/cities/norfolk/ScopeLayout.js');
+  const { arenaEntrances } = await import('../src/cities/norfolk/interiors/arenaEntrances.js');
+  const street = arenaEntrances(arenaDrum);
+  assert.deepEqual(street.portals.map(p => p.id), arena.portals.map(p => p.id));
+  assert.equal(Object.hasOwn(street, 'bays'), false);
+  assert.equal(Object.hasOwn(street, 'doorBays'), false);
   assert.equal(loaded.size, 0);
   const lobby = await hall.load();
   assert.deepEqual(loaded, new Set(['hallLobbyPlan.js', 'HallLobby.js']));
@@ -58,6 +64,16 @@ test('the street and entrance list leave each interior plan with its own lazy ro
   const room = await arena.load();
   assert.equal(loaded.size, 4);
   assert.equal(await arena.load(), room);
+  const { arenaConcoursePlan, BAYS } = await import('../src/cities/norfolk/interiors/arenaConcoursePlan.js');
+  const concourse = arenaConcoursePlan(arenaDrum);
+  assert.equal(concourse.bays.length, BAYS);
+  assert.deepEqual(concourse.portals, street.portals);
+  for (const [i, p] of street.portals.entries()) {
+    const bay = concourse.bays[p.bay];
+    assert.equal(concourse.doorBays[i], bay);
+    assert.equal(bay.kind, 'door');
+    assert.equal(bay.inset, street.doorInset(p.bay));
+  }
 });
 
 // These camera tests supply layout data for one chunk. After testing the

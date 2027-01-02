@@ -1,6 +1,6 @@
 import { rows, band, turned, fence } from '../../shared/interiors/shapes.js';
 import { flight } from '../../shared/interiors/storeys.js';
-import { arenaEntrances, FLOOR } from './arenaEntrances.js';
+import { arenaEntrances, BAYS, DOORS, FLOOR } from './arenaEntrances.js';
 
 export { BAYS, FLOOR, DOORS, circle } from './arenaEntrances.js';
 
@@ -90,7 +90,20 @@ const TURN = Math.PI * 2;
 
 /** The full plan loads with the concourse when a walker nears an entrance. */
 export function arenaConcoursePlan(footprint) {
-  const { cx, cz, R, step, at, bays, doorBays, pool, doorLine, facingIn, facingAlong, portals } = arenaEntrances(footprint);
+  const { cx, cz, R, step, at, pool, doorInset, facingIn, facingAlong, portals } = arenaEntrances(footprint);
+  // Only the concourse needs the stair and window bays. Derive the door
+  // positions from the street's portal list so both plans agree on the gaps.
+  const bays = Array.from({ length: BAYS }, (_, i) => {
+    const door = portals.some(p => p.bay === i);
+    // Flights climb toward lower angles (+1) or higher angles (-1).
+    const dir = door ? 0 : i % 6 === 3 ? -1 : i % 6 === 5 ? 1 : 0;
+    return {
+      i, a: i * step, kind: door ? 'door' : dir ? 'stair' : 'window',
+      pool: i === pool, inset: door ? doorInset(i) : 0, dir,
+    };
+  });
+  const doorBays = portals.map(p => bays[p.bay]);
+  const doorLine = b => b.inset + DOORS.inner;
   /** How far in from the glass line a place is, and the angle it's at. */
   const depthOf = (x, z) => R - Math.hypot(x - cx, z - cz);
   const angleOf = (x, z) => (Math.atan2(z - cz, x - cx) + TURN) % TURN;
