@@ -12,75 +12,130 @@ import { bark, FRONTAGE } from '../materials.js';
 import { STREET } from './PodiumLevels.js';
 import { around, brickFace, face } from './StreetFront.js';
 import { roofSheets } from './parts.js';
+import { tube } from './NauticusSteel.js';
 
 const { masonry, lintel, precast, cornice, slate } = FRONTAGE;
 
+// The hall entrance lines up with the brick path between the two beds.
+// Tuck the hardware inside the opening and the soffit behind the drip.
+function hallDoors(mass, { band, point, rect }, x, y, head) {
+  const { bronze, silver, tires } = FRONTAGE;
+  for (const side of [-1, 1]) {
+    const c = x + side * 0.47, pull = x + side * 0.146;
+    band(c - 0.426, c + 0.426, y, 2.22, -0.162, slate, -0.22);
+    for (const u of [c - 0.39, c + 0.39]) band(u - 0.036, u + 0.036, y, 2.2, -0.123, bronze, -0.17);
+    band(c - 0.356, c + 0.356, y, 0.35, -0.124, bronze, -0.17);
+    band(c - 0.356, c + 0.356, 2.06, 2.2, -0.124, bronze, -0.17);
+    band(c - 0.34, c + 0.34, 0.116, 0.31, -0.113, silver, -0.125);
+    for (const h of [0.99, 1.36]) {
+      band(pull - 0.038, pull + 0.038, h - 0.042, h + 0.042, -0.14, bronze, -0.166);
+      tube(mass, point(pull, -0.14), h, point(pull, -0.041), h, 0.017, silver);
+    }
+    tube(mass, point(pull, -0.041), 0.94, point(pull, -0.041), 1.41, 0.021, silver);
+    band(c - 0.18, c + 0.18, head + 0.043, head + 0.09, 0.446, tires, 0.252);
+    band(c - 0.144, c + 0.144, head + 0.036, head + 0.043, 0.407, lintel, 0.291);
+  }
+  band(x - 1.11, x + 1.11, head + 0.09, head + 0.26, 0.68, precast, -0.06);
+  band(x - 1.15, x + 1.15, head + 0.26, head + 0.32, 0.72, silver);
+  band(x - 1.15, x + 1.15, head + 0.214, head + 0.26, 0.72, slate, 0.684);
+  mass.loft(rect(x - 0.94, x + 0.94, 0.23, -0.23), rect(x - 0.94, x + 0.94, 0.026, -0.23),
+    0, y, cornice, { cap: true });
+}
+
+// Keep the five larger openings on the lawn. Around the returns and
+// rear wing the paired lights have higher sills and no transom. Cut
+// their reveals into the same shell, keeping the bond across each bay.
+function hallWalls(mass, bricks, glass, ring, wall) {
+  const { bronze, windows } = FRONTAGE;
+  const shell = [];
+  around(mass, ring, (f, i) => {
+    const { length, point, rect, band } = f;
+    const front = i === 7, count = front ? 5 : length > 10 ? 3 : 1;
+    const half = front ? 0.94 : 0.76;
+    const brick = (l, r, low, high) => {
+      band(l, r, low, high, 0, masonry[0], -0.24);
+      brickFace(bricks, point(l), point(r), high, masonry[0], low, { offset: l, rise: low });
+    };
+    shell.push(ring[i]);
+    let start = 0;
+    for (let j = 0; j < count; j++) {
+      const x = (j + 0.5) * length / count, door = front && j === 2;
+      const l = x - half, r = x + half;
+      const y = door ? 0.058 : front ? 1.09 : 1.37;
+      const head = door ? 2.65 : front ? 2.78 : 2.76;
+      const [a, b, c, d] = rect(l, r, 0, -0.23);
+      shell.push(a, d, c, b);
+      brickFace(bricks, point(start), a, wall, masonry[0], 0, { offset: start });
+      brickFace(bricks, a, d, head, masonry[2], y, { offset: l, rise: y });
+      brickFace(bricks, c, b, head, masonry[2], y, { offset: r - 0.23, rise: y });
+      start = r;
+      brick(l, r, head, wall);
+      band(l - 0.075, r + 0.075, head, head + 0.093, 0.072, bronze, -0.23);
+      for (const u of [l, x, r]) band(u - 0.044, u + 0.044, y, head, -0.076, bronze, -0.226);
+      band(l, r, head - 0.056, head, -0.09, bronze, -0.21);
+      if (front) band(l, r, 2.185, 2.25, -0.068, bronze, -0.215);
+      for (const u of [l, x]) {
+        glass.panel(point(u + 0.044), point(u + half - 0.044), door ? 2.22 : y, head,
+          windows[2], -0.16, windows[1]);
+      }
+      if (door) {
+        hallDoors(mass, f, x, y, head);
+      } else {
+        brick(l, r, 0, y - 0.11);
+        const sill = depth => rect(l - 0.065, r + 0.065, depth, -0.24);
+        band(l - 0.065, r + 0.065, y - 0.11, y - 0.038, 0.129, cornice, -0.24);
+        mass.loft(sill(0.129), sill(-0.05), y - 0.038, y, precast, { cap: true });
+        band(l, r, y, y + 0.063, -0.086, bronze, -0.21);
+      }
+    }
+    brickFace(bricks, point(start), point(length), wall, masonry[0], 0, { offset: start });
+  });
+  mass.block(shell, { top: wall, tone: masonry[2], edges: false });
+}
+
+// The low roof meets the standing seam slope. Mitre the three
+// exposed sides of its coping and turn the flashing up at the join.
+function hallWing(mass, decks, rear, wall) {
+  const { silver, roofs } = FRONTAGE;
+  const roof = wall + 0.23;
+  mass.block(rear, { base: wall, top: roof - 0.02, tone: slate, edges: false });
+  roofSheets(decks, rear, roof, 0, 1, 0, masonry[2]);
+  const north = edgeFrame(rear[0], rear[1]), south = edgeFrame(rear[3], rear[2]);
+  const rim = d => [north.point(0, d), north.point(north.length + d, d),
+    south.point(south.length + d, -d), south.point(0, -d)];
+  const coping = (outer, inner) => [...rim(outer), ...rim(inner).reverse()];
+  mass.block(coping(0, -0.19), { base: roof - 0.02, top: roof + 0.18, tone: masonry[2], edges: false });
+  mass.block(coping(0.04, -0.22), { base: roof + 0.18, top: roof + 0.24, tone: silver, soffit: true, edges: false });
+  mass.block(coping(0.045, 0.017), { base: roof + 0.118, top: roof + 0.18, tone: slate, edges: false });
+  const join = face(mass, rear[0], rear[3]);
+  join.band(0, join.length, roof, roof + 0.17, 0.41, roofs[1], 0.24);
+
+  // Rain heads sit under the cap near the two outside corners.
+  // Keep their shoes within the projection of the front downpipes.
+  const { band, length, rect } = face(mass, rear[1], rear[2]);
+  for (const x of [0.53, length - 0.53]) {
+    const head = half => rect(x - half, x + half, 0.1 + half, 0);
+    band(x - 0.16, x + 0.16, roof - 0.12, roof + 0.085, 0.26, slate);
+    mass.loft(head(0.052), head(0.16), roof - 0.28, roof - 0.12, silver, { soffit: true });
+    band(x - 0.052, x + 0.052, 0.3, roof - 0.28, 0.14, silver, 0.035);
+    band(x - 0.064, x + 0.064, 0, 0.31, 0.145, slate);
+    for (const y of [0.48, 2.78]) band(x - 0.067, x + 0.067, y, y + 0.044, 0.156, slate);
+  }
+}
+
 // The two construction aerials looking across Bank show a low brick
 // hall behind the festival, with a separate roof over the rear wing.
-// Keep the five openings inside the mapped face, behind the downpipes.
 function bankHall(mass, bricks, { ring }, { glass, decks }) {
-  const { band, point, length: w, rect } = face(mass, ring[7], ring[0]);
-  const { bronze, windows, roofs, silver } = FRONTAGE;
+  const { band, length: w, rect } = face(mass, ring[7], ring[0]);
+  const { windows, roofs, silver } = FRONTAGE;
   const wall = 3.84, crown = 5.63;
-  const shell = [...ring];
-  const brick = (l, r, low, high) => {
-    band(l, r, low, high, 0, masonry[0], -0.24);
-    brickFace(bricks, point(l), point(r), high, masonry[0], low, { offset: l, rise: low });
-  };
-  let start = 0;
-  for (let i = 0; i < 5; i++) {
-    const x = (i + 0.5) * w / 5, door = i === 2;
-    const l = x - 0.94, r = x + 0.94, y = door ? 0.058 : 1.09;
-    const head = door ? 2.65 : 2.78;
-    const [a, b, c, d] = rect(l, r, 0, -0.23);
-    shell.push(a, d, c, b);
-    brickFace(bricks, point(start), a, wall, masonry[0], 0, { offset: start });
-    start = r;
-    brick(l, r, head, wall);
-    band(l - 0.075, r + 0.075, head, head + 0.093, 0.072, bronze, -0.23);
-    for (const u of [l, x, r]) band(u - 0.044, u + 0.044, y, head, -0.076, bronze, -0.226);
-    for (const u of [l, x]) {
-      if (door) {
-        band(u + 0.044, u + 0.896, y, 2.22, -0.126, slate, -0.22);
-        band(u + 0.094, u + 0.846, 0.12, 0.31, -0.104, silver, -0.14);
-        const pull = u === l ? x - 0.13 : x + 0.13;
-        band(pull - 0.024, pull + 0.024, 0.94, 1.41, -0.015, silver, -0.14);
-      }
-      glass.panel(point(u + 0.045), point(u + 0.895), door ? 2.22 : y, head,
-        windows[2], -0.16, windows[1]);
-    }
-    band(l, r, 2.185, 2.25, -0.068, bronze, -0.215);
-    if (door) {
-      band(l - 0.17, r + 0.17, head + 0.09, head + 0.26, 0.68, precast, -0.06);
-      band(l - 0.21, r + 0.21, head + 0.26, head + 0.32, 0.72, silver);
-      mass.loft(rect(l, r, 0.23, -0.23), rect(l, r, 0.026, -0.23), 0, y, cornice, { cap: true });
-    } else {
-      brick(l, r, 0, y);
-      band(l - 0.065, r + 0.065, y - 0.11, y, 0.14, cornice, -0.24);
-    }
-  }
-  brickFace(bricks, point(start), ring[0], wall, masonry[0], 0, { offset: start });
-  mass.block(shell, { top: wall, tone: masonry[2], edges: false });
-  around(mass, ring, (f, i) => {
-    if (i === 7) return;
-    const n = f.length > 10 ? 3 : 1;
-    brickFace(bricks, f.point(0), f.point(f.length), wall, masonry[0]);
-    for (let j = 0; j < n; j++) {
-      const x = (j + 0.5) * f.length / n;
-      f.panel(x - 0.76, x + 0.76, 1.35, 2.76, bronze, 0.042);
-      glass.panel(f.point(x - 0.68), f.point(x + 0.68), 1.43, 2.68, windows[2], 0.057, windows[1]);
-      f.band(x - 0.034, x + 0.034, 1.4, 2.72, 0.084, bronze);
-      f.band(x - 0.81, x + 0.81, 1.28, 1.37, 0.129, cornice);
-    }
-  });
+  hallWalls(mass, bricks, glass, ring, wall);
   for (const x of [w * 0.4, w * 0.6]) {
     band(x - 0.052, x + 0.052, 0.07, wall, 0.146, silver);
     for (const h of [0.36, 2.81]) band(x - 0.07, x + 0.07, h, h + 0.043, 0.17, slate);
   }
 
-  const rear = ring.slice(2, 6);
-  mass.block(rear, { base: wall, top: wall + 0.21, tone: slate });
-  roofSheets(decks, rear, wall + 0.23, 0, 1, 0, masonry[2]);
+  hallWing(mass, decks, ring.slice(2, 6), wall);
   // Slope the standing seams back under the silver edge. The lower
   // drip projects over the brick and returns around both short ends.
   const rim = d => rect(-d, w + d, d, -13.06 - d);
