@@ -1126,10 +1126,10 @@ test('dense tower glazing keeps a dozen nearby panes together and clips the next
   const chunks = streetChunks({ group: new Group() }, new Shadows());
   const glass = new Massing();
   for (let i = 0; i < 12; i++) {
-    glass.panel([i / 3, 0], [(i + 1) / 3, 0], 0, 1, TONES.plain[0], 0);
+    glass.panel([i * .375, 0], [(i + 1) * .375, 0], 0, 1, TONES.plain[0], 0);
   }
-  // The upper pane is within the same four-metre cut but past its face cap.
-  glass.panel([0, 0], [1 / 3, 0], 2, 3, TONES.plain[0], 0);
+  // The upper pane is within the same 4.25-metre cut but past its face cap.
+  glass.panel([0, 0], [.375, 0], 2, 3, TONES.plain[0], 0);
   const { group } = await chunks.preloadId('tower-glass', glass);
   isolateChunk(chunks, 'tower-glass');
   const { index, drawRange } = group.geometry, full = index.array.slice();
@@ -1221,28 +1221,43 @@ test('opposite frontages across a narrow street leave the paged draw independent
   assert.equal(group.geometry.index, index);
 });
 
-test('dense facade runs can leave the camera draw while a nearby floor still casts', async () => {
-  const mass = new BlockMassing();
+test('dense facade and masonry runs separate the next floor for both camera and sun', async t => {
+  stubStreetCanvas(t);
+  const mass = new BlockMassing(), bricks = new Parts();
   const chunks = streetChunks({ group: new Group() }, new Shadows(), [], mass);
-  // Both floors fit in a single spatial cut. Fill the lower run with
-  // adjacent panels and leave a short upper run at the end of the index.
-  for (let i = 0; i < 112; i++) {
-    mass.panel([i / 10, 0], [(i + 1) / 10, 0], 0, 2, TONES.plain[0], 0);
+  // Keep both floors inside the proximity limit. Fill the first run
+  // of each material so the next floor starts at a range boundary.
+  for (let i = 0; i < 100; i++) {
+    mass.panel([i / 16, 0], [(i + 1) / 16, 0], 0, 2, TONES.plain[0], 0);
   }
   const split = mass.faces.count;
   mass.panel([0, 0], [1, 0], 5, 7, TONES.plain[0], 0);
-  const { group } = await chunks.preloadId('buildings');
-  isolateChunk(chunks, 'buildings');
-  const { index, drawRange } = group.geometry;
-  const floor = y => new Box3(new Vector3(-1, y, -1), new Vector3(12, y + 2, 1));
-  const position = { x: 0, z: 1 };
-  chunks.update(position, floor(5));
+  for (let i = 0; i < 24; i++) bricks.add(new PlaneGeometry(.2, 2), i / 5, 1, 0);
+  bricks.add(new PlaneGeometry(.2, 2), 0, 6, 0);
+  for (const id of chunks.chunks.keys()) {
+    if (id !== 'buildings' && id !== 'downtown-masonry') chunks.chunks.delete(id);
+  }
+  const [{ group: blocks }, { group: walls }] = await chunks.preloadLayers([
+    ['buildings'], ['downtown-masonry', bricks],
+  ]);
+  const floor = y => new Box3(new Vector3(-1, y, -1), new Vector3(8, y + 2, 1));
+  const eye = { x: 0, z: 1 };
+  const { index, drawRange } = blocks.geometry;
+  const wall = walls.geometry, full = wall.index.array.slice();
+  const drawn = () => wall.index.array.subarray(0, wall.drawRange.count);
+  // A narrow camera cut keeps the complete brick course together.
+  chunks.update(eye, new Box3(new Vector3(-1, -2, -1), new Vector3(.5, 1, 1)));
+  assert.deepEqual(drawn(), full.subarray(0, 24 * 6));
+  chunks.update(eye, floor(5));
   assert.deepEqual(drawRange, { start: split, count: 6 });
-  chunks.update(position, floor(0));
+  assert.deepEqual(drawn(), full.subarray(24 * 6));
+  chunks.update(eye, new Box3(), floor(0));
   assert.deepEqual(drawRange, { start: 0, count: split });
-  chunks.update(position, floor(0), floor(5));
+  assert.deepEqual(drawn(), full.subarray(0, 24 * 6));
+  chunks.update(eye, floor(0), floor(5));
   assert.deepEqual(drawRange, { start: 0, count: index.count });
-  assert.equal(group.geometry.index, index);
+  assert.equal(blocks.geometry.index, index);
+  assert.deepEqual(drawn(), full);
 });
 
 test('downtown block faces retain shadow casters while outlines skip hidden sites in order', async () => {

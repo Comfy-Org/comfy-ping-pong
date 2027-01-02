@@ -107,6 +107,10 @@ function packPanels(group) {
   return group;
 }
 
+// Group brickwork and the paving below it in runs of up to 24 quads.
+// A seven-metre gap between neighbouring bays still splits the run.
+const downtownRanges = meshTriangleRanges(6, 48);
+
 // Roof decks and stonework have gaps inside a single footprint. Split
 // these panels while keeping dense brickwork and canopies in longer runs.
 const panelRanges = (radius, cap = 24) => meshTriangleRanges(radius, cap, { splitDisconnected: true });
@@ -348,8 +352,7 @@ export function streetChunks(street, shadows, benches, mass) {
     // Stop at the next sidewalk bay instead of spanning a whole junction.
     // Keep up to 24 quads together along the same edge.
     scoredLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
-      chunkBounds(-609, 593, -618, 1082, STREET - 0.01),
-      meshTriangleRanges(6, 48)),
+      chunkBounds(-609, 593, -618, 1082, STREET - 0.01), downtownRanges),
     // A rail groove can pass through several junctions. Clip each face
     // independently, including the folded divider and boarding paint.
     {
@@ -699,20 +702,19 @@ export function streetChunks(street, shadows, benches, mass) {
     // the visible bays and shadow casters together in footprint order.
     buildingSurface('roof-decks', 'St Pauls and MacArthur roof decks', roofDeck,
       chunkBounds(-660, 620, -640, 960, -2, 100), panelRanges(8)),
-    // Keep dense brick courses intact while separating neighbouring shop bays.
     buildingSurface('downtown-masonry', 'Downtown street masonry', streetBrick,
-      chunkBounds(-660, 620, -640, 1080, -2, 100), meshTriangleRanges(6, 24)),
+      chunkBounds(-660, 620, -640, 1080, -2, 100), downtownRanges),
     buildingSurface('monticello-limestone', 'Monticello limestone', courtLimestone,
       chunkBounds(-340, 80, -90, 940, -2, 90), panelRanges(24)),
     buildingSurface('warehouse-masonry', 'Monticello warehouse masonry', limewash,
       chunkBounds(-125, -95, 140, 175, -2, 25), panelRanges(12), loadRoads),
-    // Group adjacent panes within a four-metre bay. The compact draw
+    // Group adjacent panes within a 4.25-metre bay. The compact draw
     // visits every visible run, so keep dense banks of up to 12 panes together.
     {
       id: 'tower-glass', load: loadDowntown,
       bounds: chunkBounds(-660, 620, -640, 1080, -2, 100),
       cameraOnly: true, cullRanges: 'compact',
-      rangeSize: meshTriangleRanges(4, 24),
+      rangeSize: meshTriangleRanges(4.25, 24),
       build: ({ buildTowerGlass }, panes) => buildTowerGlass(panes),
     },
     // Both layers draw from the finished district massing. Seal the faces
@@ -722,8 +724,8 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: chunkBounds(-660, 630, -640, 1080, -5, 100),
       cullRanges: 'paged',
       // Split opposing frontages when the lane exceeds nine metres.
-      // Dense floors within that radius still split after 112 quads.
-      rangeSize: meshTriangleRanges(9, 224),
+      // Cap dense floors at 100 quads so upper storeys can leave a page.
+      rangeSize: meshTriangleRanges(9, 200),
       build: ({ buildBlocks }) => buildBlocks(mass),
     },
     {
