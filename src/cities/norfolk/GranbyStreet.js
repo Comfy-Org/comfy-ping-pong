@@ -459,18 +459,42 @@ export const hotelLaneId = 408624599;
 // The lane behind The James bends twice between Granby and Madison
 // Mews. Round the sharp inside turn and ease back onto the mapped
 // aisle before the striped stalls. Keep the through walk flush.
-function hotelLane(roads, { brick, walks, promenade, borders, downtown, landings }, kerbs, asphalt, mass) {
+function hotelLane({ roads, paths, buildings }, { brick, walks, promenade, borders, downtown, landings }, kerbs, asphalt, mass) {
   const lane = roads.find(r => r.id === hotelLaneId);
   const [[x, z], , [u, v], [p, q], [end, last]] = lane.pts;
   const half = lane.width / 2;
   for (const dir of [-1, 1]) {
     const corner = [x - 3.5, z + dir * (half - 0.27)];
-    const arc = r => Array.from({ length: 11 }, (_, j) => {
+    const arc = Array.from({ length: 11 }, (_, j) => {
       const a = Math.PI * j / 20;
-      return [x - 5.12 + r * Math.cos(a), z + dir * (half + 1.37 - r * Math.sin(a))];
+      return d => [x - 5.12 + (1.37 - d) * Math.cos(a), z + dir * (half + 1.37 - (1.37 - d) * Math.sin(a))];
     });
-    kerbs.shape([corner, ...arc(1.02)]);
-    asphalt.shape([corner, ...arc(1.37)]);
+    kerbs.shape([corner, ...arc.map(at => at(0.35))]);
+    asphalt.shape([corner, ...arc.map(at => at(0))]);
+    if (dir === -1) {
+      // Follow the west edge of Granby from the Freemason crossing
+      // into this radius. End the stone before the flush delivery apron.
+      const stations = [d => [-172.18 - d, 284], ...arc];
+      const lip = stations.map(at => at(0));
+      kerbs.ribbon(lip, 0.68, false);
+      asphalt.shape([[x, 284], ...lip, [x, z - half]]);
+      sidewalkCurb(mass, stations, 0.31);
+      borders.push({ stations, width: 0.31 });
+      stoneGutter(walks, lip.slice(0, 2), 1);
+    }
+  }
+  // Join the folded hotel entrances to the two independent sidewalk
+  // grids. Keep the diagonal corner crossing free of raised edges.
+  const { ring } = buildings.find(b => b.id === 407402022);
+  const walk = paths.find(p => p.id === 625191251);
+  const cross = roads.find(r => r.id === 1492978528);
+  const [west, east] = cross.pts.slice(2, 4).reverse().map(([a, b]) => [a, b + cross.width / 2 + 1.61]);
+  const fronts = [edgeFrame(ring[0], ring[1]), edgeFrame(ring[1], ring[2])];
+  for (const [i, front] of fronts.entries()) {
+    const sill = d => front.point(front.length / 2 - d, -0.39);
+    const width = (front.length - 3.6) / 5 - 0.8;
+    if (i === 0) shopLanding(landings, sill, width, 4, west, east, 1.04);
+    else shopLanding(landings, sill, width, 4, walk.pts.at(-1), walk.pts.at(-2), walk.width / 2);
   }
   const bend = [lane.pts[0], lane.pts[1], [u, v], [u - 2, v + 0.47]];
   for (let j = 0; j <= 12; j++) {
@@ -501,7 +525,16 @@ function hotelLane(roads, { brick, walks, promenade, borders, downtown, landings
     [-179.45, 321.36], ...curve([-178.23, 320.91], [-176.62, 320.34], [-176.31, 320.47])];
   walks.shape([...drives[0], ...drives[1], gutter[0], [-205.98, 327.16], [-230.34, 327.16]]);
   brick.shape([[-230.35, 327.12], [-205.98, 327.12], [-205.98, 329.1], [-230.35, 329.1]]);
-  walks.ribbon([[-211.9, 312], [-185.6, 311.67], [-180, 311.73]], 1.37, false);
+  // Wrap the clay shoulder behind the projecting wing. Stop the
+  // granite where the parking apron opens out, leaving the drive flush.
+  const shoulder = bank(-half).slice(3, 10);
+  brick.shape([[-177.4, 310.81], ...shoulder, [-188, 310.78]]);
+  banks(mass, borders, shoulder, 0, [-1]);
+  const westWalk = edgeFrame(walk.pts.at(-1), walk.pts.at(-2));
+  const rearWalk = [[-211.9, 312.56], [-185.6, 312.06], [-180, 312.2],
+    westWalk.point(westWalk.length - 4.3, -walk.width / 2)];
+  walks.ribbon(rearWalk, 1.37, false);
+  panels(downtown, rearWalk, 1.37);
   curb([[-224.06, 324.1], [-212.79, 324.15]], kerbs, mass);
 
   // Carry the promenade around the brick studio wing. Keep the walk
@@ -2758,7 +2791,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   loftCourts({ roads, buildings }, avenues, kerbs, asphalt, mass);
   madisonMews(roads.find(r => r.id === madisonId), avenues, kerbs, asphalt, mass);
   collegeLane(roads, avenues, kerbs, asphalt, mass);
-  hotelLane(roads, avenues, kerbs, asphalt, mass);
+  hotelLane({ roads, paths, buildings }, avenues, kerbs, asphalt, mass);
   studioWalk({ paths, buildings }, avenues);
   charlotteCorners(avenues, kerbs, asphalt, mass);
   charlotteFronts({ paths, buildings, roads }, avenues, kerbs, asphalt, mass);
@@ -2830,7 +2863,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
     buildings.find(b => b.id === 408624606).ring);
   for (const side of [-1, 1]) {
     const runs = side < 0
-      ? [[71.9, 93.1], [98.84, 102.18], [284, 311.9], [412.6, 419.94]]
+      ? [[71.9, 93.1], [98.84, 102.18], [412.6, 419.94]]
       : [[71.9, 93.1], [98.84, 102.18], [206.7, 222.3], [231.7, 262]];
     curbRuns(granby, runs, side, edge);
   }
