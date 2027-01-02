@@ -66,11 +66,15 @@ export function enterStreet(street, haze, span) {
       return aircraftLayer(street.group, street.game.camera, airspace, aircraftFinishes(), limit);
     },
     arrive() {
+      street.riverReady ??= import('./RiverScene.js').then(({ river }) => {
+        street.river = river(street);
+      }).catch(() => { street.riverReady = null; });
       street.tide ??= street.chunks.get?.('monticello-platform')?.makeTide?.(street);
       return street.tide?.enter();
     },
     transit: () => street.tide?.update(),
     animate(street, dt) {
+      street.river?.update(street.environment.state);
       if (street._photo) return;
       const camera = street.game.camera;
       street._time = (street._time ?? 0) + dt;

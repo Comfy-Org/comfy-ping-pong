@@ -1640,3 +1640,12 @@ export function aircraftFinishes() {
     port: '#ff4938', starboard: '#42efae', white: WALK_LENS,
   };
 }
+
+// Tinted instances for river traffic and temporary street furniture.
+export function riverFinishes() {
+  return {
+    paint: standard({ roughness: 0.62 }, 'instanced'),
+    light: basic({ toneMapped: false }, 'instanced'),
+    foam: basic({ transparent: true, opacity: 0.7, depthWrite: false }, 'instanced'),
+  };
+}

@@ -9,6 +9,8 @@ import { fields, message, seconds, table, text } from './hrt-gtfs.mjs';
 import { received } from '../src/cities/shared/DataFlow.js';
 import { norfolkFlow } from '../src/cities/norfolk/DataFlow.js';
 import { flowWriter } from './shared/dataFlow.mjs';
+import { ferryWatcher, streetWatcher, retryTime } from './shared/streetWatcher.mjs';
+import { serviceDays } from '../src/cities/norfolk/BusClock.js';
 import { environmentWatcher } from './norfolk-environment.mjs';
 import { busSnapshot, busTimetable } from './norfolk-buses.mjs';
 
@@ -81,10 +83,11 @@ export async function download(path, flow, request = fetch) {
   const sample = { attemptedAt: Date.now(), bytes: 0 };
   let bytes;
   try {
-    const res = await request('https://gtfs.gohrt.com/' + path, { signal: AbortSignal.timeout(12000) });
+    const res = await request('https://gtfs.gohrt.com/' + path, { signal: AbortSignal.timeout(12000),
+      headers: { 'User-Agent': 'comfy-ping-pong/1.0 Norfolk transit watcher' } });
     bytes = new Uint8Array(await res.arrayBuffer());
     sample.bytes = bytes.byteLength;
-    if (!res.ok) throw new Error('HRT HTTP ' + res.status);
+    if (!res.ok) throw Object.assign(new Error('HRT HTTP ' + res.status), { retryAt: retryTime(res, Date.now(), 3600000) });
   } catch (error) {
     received(flow, archive ? 'schedules' : 'transit', { ...sample, ok: false });
     throw error;
@@ -113,15 +116,17 @@ export async function publish(file, data) {
 
 // One archive, two independent parsers. Schedules contribute bytes only.
 // A readable table suffices even if one mode has no service in the archive.
-export async function refreshSchedules(tables, { start, generate, flow, request }) {
+export async function refreshSchedules(tables, { start, generate, flow, request, shared }) {
   let parsed = false;
-  const archive = await download('gtfs/google_transit.zip', flow, request).catch(err => {
+  let retry = 0;
+  const archive = await (shared ?? download('gtfs/google_transit.zip', flow, request)).catch(err => {
     if (generate) throw err;
+    retry = err.retryAt || 0;
     console.warn('HRT static data:', err.message);
   });
   for (const [state, file, parse] of tables) {
     if (!generate && state.next > start) continue;
-    state.next = start + (state.data ? 3600000 : 60000);
+    state.next = Math.max(retry, start + (state.data ? 3600000 : 60000));
     if (!archive) continue;
     try {
       const data = parse(archive);
@@ -158,7 +163,8 @@ async function main() {
     if (watch) await publish(pidFile, process.pid);
   }
   // No environment request is on the transit polling path.
-  let flow;
+  const archive = () => download('gtfs/google_transit.zip', flow);
+  let flow, ferry;
   if (watch) {
     try {
       flow = flowWriter(norfolkFlow, { file: new URL('dist/__dataflow.json', root),
@@ -166,6 +172,15 @@ async function main() {
       void flow.tick();
       setInterval(flow.tick, 1000).unref();
     } catch { console.warn('Data flow startup unavailable'); }
+    const dist = new URL('dist/', root);
+    ferry = ferryWatcher({ dist, cache, publish, serviceDays, flow, download: archive,
+      worker: new URL('./norfolk-ferry.mjs', import.meta.url) });
+    void import('./norfolk-streets.mjs').then(({ streetFeeds }) => {
+      const streets = streetWatcher(streetFeeds, { dist, cache, publish, flow });
+      const poll = () => void streets().catch(() => console.warn('Street snapshot unavailable'));
+      poll();
+      setInterval(poll, 20000).unref();
+    }).catch(() => console.warn('Street feed startup unavailable'));
     const tick = environmentWatcher(new URL('dist/', root), publish, { cache, flow });
     void tick();
     setInterval(tick, 20000).unref();
@@ -192,8 +207,10 @@ async function main() {
     const start = Date.now();
     // A single GTFS download supplies both modes. Retain each last good
     // cache independently if a table changes or one parser rejects it.
-    if (generate || Math.min(rail.next, buses.next) <= start) {
-      await refreshSchedules([[rail, railFile, timetable], [buses, busFile, busTimetable]], { start, generate, flow });
+    const shared = generate || Math.min(rail.next, buses.next) <= start ? archive() : null;
+    void ferry?.(shared);
+    if (shared) {
+      await refreshSchedules([[rail, railFile, timetable], [buses, busFile, busTimetable]], { start, generate, flow, shared });
     }
     if (generate) {
       await publish(new URL('src/cities/norfolk/tide-schedule.json', root), rail.data.schedule);
