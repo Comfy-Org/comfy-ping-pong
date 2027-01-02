@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FRONTAGE, granbyBrick, terraceShingles } from '../materials.js';
 import { brickFace } from './StreetFront.js';
+import { terraceStairs, terraceHeight } from './BrambletonTerrace.js';
 import { edge, edgeFrame } from './Frontage.js';
 import { STREET } from './Podium.js';
 import { panels } from '../props/WalkRuns.js';
@@ -63,7 +64,7 @@ function hotel(mass, { ring, top }, formwork, brick, panes, decks) {
   const lobby = 10.8, shoulder = 17.84, eaves = top - 7.48;
   // Keep the surveyed plinth at grade. The curtain wall curves back
   // between the two end pavilions, leaving a stone terrace at its foot.
-  const plinth = 3.14, crown = lobby + 2.24;
+  const plinth = terraceHeight, crown = lobby + 2.24;
   // Start the glazing behind the heads of the stairs. The two short
   // stone returns close the ends of the terrace at the original corners.
   const east = edgeFrame(ring[9], ring[10]), west = edgeFrame(ring[10], ring[11]);
@@ -153,50 +154,7 @@ function hotel(mass, { ring, top }, formwork, brick, panes, decks) {
   }
   pavilion(7);
   gardenEnd(8);
-  for (const i of [9, 10]) {
-    const { point, band, w } = wall(mass, ring[i], ring[i + 1]);
-    const steps = 18, run = 7.2, offset = 4.86;
-    const start = i === 9 ? offset : w - offset - run;
-    const end = start + run;
-    terrace.push(ring[i], point(start), point(start, -1.25), point(end, -1.25), point(end));
-    for (const [a, b] of [[0, start], [end, w]]) {
-      brickFace(formwork, point(a), point(b), plinth, pale, 0, { scale: 1.32 });
-      band(a, b, plinth - 0.24, plinth, 0.19, lintel);
-    }
-    // The flights climb outwards on sloping concrete slabs. Continue
-    // each slab into the landing and leave the wall in shadow behind it.
-    const rail = (x, d) => [point(x - 0.095, d), point(x + 0.095, d),
-      point(x + 0.095, d - 0.075), point(x - 0.095, d - 0.075)];
-    const dir = i === 10 ? 1 : -1;
-    const at = t => (i === 10 ? start : end) + dir * t * run;
-    const section = t => {
-      const x = at(t), y = at(t + 0.32 / plinth);
-      const l = Math.min(x, y), r = Math.max(x, y);
-      return [point(l, 0.08), point(r, 0.08), point(r, -1.25), point(l, -1.25)];
-    };
-    mass.loft(section(0), section(1), 0, plinth, lintel);
-    brickFace(formwork, point(start, -1.25), point(end, -1.25), plinth, cornice, 0, { scale: 1.32 });
-    const landing = at(1) + dir * 1.86;
-    const span = [Math.min(landing, at(1)), Math.max(landing, at(1))];
-    band(...span, plinth - 0.32, plinth, 0.34, lintel, 0);
-    for (const d of [0.05, -1.12]) {
-      band(landing - 0.04, landing + 0.04, plinth, plinth + 1.075, d, bronze, d - 0.075);
-      for (const y of [0.2, 1.02]) {
-        band(...span, plinth + y, plinth + y + 0.055, d, bronze, d - 0.075);
-        mass.loft(rail(at(0), d), rail(at(1), d), y, y + plinth, bronze, { cap: true, soffit: true });
-      }
-      for (let j = 0; j <= 6; j++) {
-        const t = at(j / 6), y = j * plinth / 6;
-        band(t - 0.036, t + 0.036, y, y + 1.05, d, bronze, d - 0.075);
-      }
-    }
-    for (let j = 0; j < steps; j++) {
-      const x = start + run * j / steps;
-      const y = plinth * (i === 10 ? j + 1 : steps - j) / steps;
-      band(x, x + run / steps, y - plinth / steps, y, 0.06, precast, -1.25);
-      band(x, x + run / steps, y - 0.046, y, 0.1, lintel, 0.06);
-    }
-  }
+  terraceStairs(mass, formwork, ring, terrace, pale);
   gardenEnd(11);
   pavilion(12);
   terrace.push(ring[13], ring[14], ...doors, ring[15]);
