@@ -462,8 +462,8 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
     workshop.ring, plan.buildings.find(b => b.id === 407401947).ring);
 
   const york = road(116528464), parkDrive = road(400602389);
-  yorkWalk({ mass, borders, paving, grass, clay, tables, crossingBed, landings },
-    york, parkDrive, road(400602399), paths.get(400602402), paths.get(400602392));
+  yorkWalk({ mass, borders, paving, grass, clay, tables, crossingBed, landings, gardens },
+    york, parkDrive, road(400602399), paths, footprint(407401923), footprint(407403056));
   const shop = footprint(407401934);
   const belmontCorner = { mass, landings, paving, gardens, crossingBed };
   belmontLandings({ ...belmontCorner, walks, bars }, road(1493522560), paths.get(1304304266), shop, belmontWalk);

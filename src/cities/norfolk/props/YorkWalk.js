@@ -1,5 +1,7 @@
+import { crossingFrame } from '../../shared/StreetFrame.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
+import { hallLantern, seat } from './DukeWalk.js';
 import { banks, panels } from './WalkRuns.js';
 
 // Yarmouth turns into York at the end of Belmont. The two zebras
@@ -111,14 +113,18 @@ function parkApproach({ mass, clay, paving, crossingBed, landings }, { point }, 
 
 // West York at Belmont. The drives both come in from the tree side.
 // The opposite bank runs unbroken up to the Yarmouth zebra.
-export function yorkWalk(surfaces, york, park, garage, walk, link) {
-  const { mass, borders, paving, grass, clay, tables, crossingBed, landings } = surfaces;
+export function yorkWalk(surfaces, york, park, garage, paths, workshop, wing) {
+  const { mass, borders, paving, grass, clay, tables, crossingBed, landings, gardens } = surfaces;
+  const walk = paths.get(400602402), link = paths.get(400602392);
   const [, , a, b, c, end] = york.pts;
   const { point, length: block } = edgeFrame(a, b);
   const half = york.width / 2;
-  function bank(line, side) {
-    banks(mass, borders, line, york.width, [side]);
-    const curb = borders.at(-1);
+  // On the two lawns, keep the gutter continuous but wait for the
+  // entrance paths before placing the raised granite and its header.
+  function bank(line, side, split = false) {
+    const runs = split ? [] : borders;
+    banks(mass, runs, line, york.width, [side], !split);
+    const curb = runs.at(-1);
     paving.gutter(curb, { frameInlets: true });
     return curb.stations;
   }
@@ -126,8 +132,8 @@ export function yorkWalk(surfaces, york, park, garage, walk, link) {
   const wall = bank([start, a, b, c, end], -1);
   const parkBank = bank([start, [-495.99, 110.96]], 1);
   parkApproach(surfaces, edgeFrame(york.pts[1], a), half, link, wall[0], parkBank[0]);
-  const middle = bank([[-503.39, 114.64], [-528.57, 127.17]], 1);
-  const west = bank([[-536.01, 130.84], c, end], 1);
+  const middle = bank([[-503.39, 114.64], [-528.57, 127.17]], 1, true);
+  const west = bank([[-536.01, 130.84], c, end], 1, true);
 
   // Carry herringbone between the standing granite and the mapped
   // flags. The clay runs under the flags where the walk changes angle.
@@ -175,22 +181,68 @@ export function yorkWalk(surfaces, york, park, garage, walk, link) {
     point(-8.42, 4.65), parkBank[0](2.15)]);
   clay.shape([point(-7.72, 10.56), point(-2.23, 10.56), point(-2.09, 14.61), point(-7.72, 14.61)]);
 
-  // The broad verge is interrupted by two short paths to the curb.
-  // Splay the Belmont path away from the tree beside the front door.
-  for (const [l, r, gate, toe, foot] of [
-    [4.05, 32.18, 15.54, 15.54, 3.03],
-    [40.47, 78.9, 50.76, 48.92, 2.94],
-  ]) {
-    grass.shape([point(l, 2.24), point(r, 2.24), point(r, 10.96), point(l, 10.96)]);
-    clay.shape([point(l, 8.32), point(r, 8.32), point(r, 14.6), point(l, 14.6)]);
-    const length = 10.98 - foot;
-    const at = (t, d) => point(gate + (toe - gate) * t / length + d, 10.98 - t);
+  // Opposite Belmont the workshop door is set to one side of its
+  // display. Splay both paths past the tree wells and fit the
+  // landings between the mapped sidewalk and the channel.
+  function verge(stations, path, gate, toe, limit, seats) {
+    const [first, next] = stations;
+    const { pts, width } = paths.get(path);
+    const walk = edgeFrame(...pts.slice(-2));
+    const top = d => cut(walk.point(0, width / 2), walk.point(walk.length, width / 2), gate + d);
+    const foot = d => cut(first(0), next(0), toe + d);
+    const length = edgeFrame(top(0), foot(0)).length;
+    const at = (t, d) => {
+      const from = top(d), to = foot(d);
+      return from.map((v, i) => v + (to[i] - v) * t / length);
+    };
     paving.trim.landing({ at, length, width: 2.48 });
-    const joint = gate + (toe - gate) * (10.98 - 8.32) / length;
-    for (const [from, to] of [[l, joint - 1.24], [joint + 1.24, r]]) {
-      paving.trim.curbBorder({ width: 0, stations: [from, to].map(t => d => point(t, 8.32 + d)) });
+
+    // The two cuts continue the sloping edges of the flags across
+    // both the granite and the brick course behind it.
+    const side = d => [foot(d), top(d)];
+    const lip = d => h => h === 0 ? foot(d) : crossingFrame(side(d), [first(h), next(h)])(0);
+    for (const run of [[first, lip(-1.24)], [lip(1.24), ...stations.slice(1)]]) {
+      sidewalkCurb(mass, run, 0.31);
+      borders.push({ stations: run, width: 0.31 });
+    }
+
+    const start = along(first(0));
+    const lawn = stations.map(at => at(0));
+    lawn[lawn.length - 1] = cut(lawn.at(-2), lawn.at(-1), limit);
+    grass.shape([...lawn, point(limit, 8.32), point(start, 8.32)]);
+    clay.shape([point(start, 8.32), point(limit, 8.32), point(limit, 14.6), point(start, 14.6)]);
+    const join = d => h => crossingFrame(side(d), [point(start, 8.32 + h), point(limit, 8.32 + h)])(0);
+
+    // Turn the brick header around the recessed bench pads. Leave
+    // the full width of the promenade clear in front of each seat.
+    for (const [l, r, x] of [
+      [h => point(start, 8.32 + h), join(-1.24), seats[0]],
+      [join(1.24), h => point(limit, 8.32 + h), seats[1]],
+    ]) {
+      const pad = x == null ? [] : [
+        point(x - 2.42, 8.32), point(x - 2.42, 6.74), point(x - 1.98, 6.3),
+        point(x + 1.98, 6.3), point(x + 2.42, 6.74), point(x + 2.42, 8.32),
+      ];
+      if (pad.length) {
+        clay.shape(pad);
+        seat(mass, (t, d) => point(x - 0.38 - t, 7.17 - d), 0, 0);
+        const base = (t, d) => point(x + 1.21 + t, 7.17 + d);
+        paving.trim.landing({ at: base, length: 0.68, width: 0.68, files: 1 });
+        hallLantern(mass, base(0.34, 0));
+      }
+      const border = [];
+      banks(mass, border, [l(0), ...pad, r(0)], 0, [1], false);
+      const rim = border[0].stations;
+      rim[0] = l;
+      rim[rim.length - 1] = r;
+      paving.trim.curbBorder(border[0]);
     }
   }
+  const shopDoor = edgeFrame(workshop[0], workshop[1]).point(1.52, 1.89);
+  const front = edgeFrame(wing[0], wing[1]);
+  verge(middle, 400602398, along(shopDoor), 14.12, along(middle[1](0)), [10.65, 23.44]);
+  verge(west, 400602397, along(front.point(front.length / 2)), 48.92, 78.9, [null, 58.24]);
+  for (const [l, r] of [[42.26, 46.74], [65.07, 72.85]]) gardens.bed(point(l, 7.42), point(r, 7.42));
 
   // Turn into the Yarmouth crossing on the outer radius. Take the
   // ends from the ramp itself so the concrete and zebra stay clear.
