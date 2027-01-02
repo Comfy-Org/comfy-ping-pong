@@ -136,7 +136,7 @@ export function stairRail(mass, { point, rect }, x, landing) {
 
 // The joinery sits inside the existing doorway, behind the outer
 // stone jambs. The garden doors have a lower sill and shorter leaves.
-export function doorTrim({ panel, band }, x, garden) {
+export function doorTrim({ band }, x, garden) {
   const d = garden ? 0.126 : -0.28;
   const half = garden ? 0.88 : 1.08, head = garden ? 3.11 : 4.76;
   const bottom = garden ? 0.09 : 1.34, transom = garden ? 3.87 : 5.91;
@@ -146,14 +146,8 @@ export function doorTrim({ panel, band }, x, garden) {
   for (const s of [-1, 1]) {
     const u = x + s * half;
     rail(u - 0.043, u + 0.043, bottom, head - bottom, t.bronze);
-    const a = x + s * half / 2;
     if (garden) {
-      for (const z of [1.62, head - 0.17]) rail(a - 0.31, a + 0.31, z - 0.034, 0.048, t.bronze);
-      for (const v of [a - 0.31, a + 0.31]) panel(v - 0.022, v + 0.022, 1.62, head - 0.17, t.bronze, d);
-      const pull = x + s * 0.102;
-      rail(a - 0.41, a + 0.41, 0.09, 0.126, t.shop);
-      for (const h of [1.03, 1.49]) rail(pull - 0.039, pull + 0.039, h, 0.059, t.bronze);
-      band(pull - 0.022, pull + 0.022, 1.04, 1.54, 0.165, t.shop, 0.118);
+      band(u - 0.043, u + 0.043, head, transom, 0.149, t.stationBrick, 0.044);
     } else {
       // Inner red casing and returns in the deep stone reveal.
       band(u - 0.045, u + 0.045, head, transom, -0.24, t.stationBrick, -0.44);
