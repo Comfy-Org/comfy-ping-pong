@@ -1,4 +1,4 @@
-import { Color, IcosahedronGeometry, Vector3 } from 'three';
+import { IcosahedronGeometry } from 'three';
 import { bark, FRONTAGE, TONES } from '../materials.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
 import { circle } from '../landmarks/MemorialDome.js';
@@ -7,49 +7,8 @@ import { STREET } from '../landmarks/Podium.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
 import { forkPans } from './ChurchVerges.js';
 import { banks, panels } from './WalkRuns.js';
+import { azaleas } from './MemorialAzaleas.js';
 import { shopWalk } from './NorthCorners.js';
-
-const petal = new Color(FRONTAGE.studioPaint[3]);
-const blush = petal.clone().lerp(new Color(FRONTAGE.lintel), 0.18);
-const throat = new Color(FRONTAGE.stationBrick);
-const bud = petal.clone().lerp(new Color(FRONTAGE.paint[3]), 0.48);
-
-// Two fans share a five-lobed rim. Tip the cup out towards the
-// edge of the shrub so the flowers also read from the brick walk.
-function bloom(mass, x, y, z, angle, tilt, size) {
-  const c = Math.cos(angle), s = Math.sin(angle);
-  const axis = new Vector3(c * Math.sin(tilt), Math.cos(tilt), s * Math.sin(tilt));
-  const origin = new Vector3(x, y, z);
-  const base = origin.clone().addScaledVector(axis, -size);
-  const rim = Array.from({ length: 15 }, (_, i) => {
-    const a = angle + i * 2 * Math.PI / 15, r = size * (i % 3 ? 1 : 0.71);
-    const u = r * Math.cos(a), v = r * Math.sin(a);
-    return new Vector3(x + c * u * axis.y - s * v, y - u * Math.sin(tilt), z + s * u * axis.y + c * v)
-      .addScaledVector(axis, r * 0.42);
-  });
-  const normal = new Vector3(), edge = new Vector3();
-  const fan = (a, b, d, centre, lip) => {
-    normal.subVectors(b, a).cross(edge.subVectors(d, a)).normalize();
-    for (const p of [a, b, d]) mass._corner(p.x, p.y, p.z, normal.x, normal.y, normal.z, p === a ? centre : lip);
-  };
-  for (let i = 0; i < rim.length; i++) {
-    const a = rim[i], b = rim[(i + 1) % rim.length];
-    fan(base, a, b, throat, bud);
-    fan(origin, b, a, throat, i % 3 === 1 ? blush : petal);
-  }
-}
-
-function azaleas(mass, x, z, centre, h, seed) {
-  for (let i = 0; i < 6; i++) {
-    const a = seed + i * 2.4, r = 0.13 + 0.056 * i;
-    const y = centre + h * Math.sqrt(1 - (r / 0.56) ** 2);
-    for (const side of [-1, 1]) {
-      const b = a + side * 0.059 / r;
-      bloom(mass, x + r * Math.cos(b), y + 0.012, z + r * Math.sin(b),
-        b, r * 2.25, side > 0 ? 0.077 : 0.057);
-    }
-  }
-}
 
 // Taper the root shoulders into the existing trunks. The smaller
 // lawn has just over a metre of turf between the tree and the walk.
