@@ -1,9 +1,9 @@
-import { crossingFrame } from '../../shared/StreetFrame.js';
+import { crossingFrame, nearestOnPath } from '../../shared/StreetFrame.js';
 import { FRONTAGE } from '../materials.js';
 import { boulevardRamps, boulevardRefuge, salterWalk, slipDrive, slipIsland, splitDrive, westBoulevard } from './VirginiaBeachWalk.js';
 import { rowDoors } from '../landmarks/YoungTerrace.js';
 import { boulevardFrontage } from './BoulevardFrontage.js';
-import { addisonWalk, bank as gutterBank, hallLane, moseleyLane, nicholsonWalk, saintPaulWalk, smithLane, terraceLane } from './NicholsonWalk.js';
+import { addisonWalk, bank as gutterBank, hallLane, moseleyLane, nicholsonWalk, saintPaulReturn, saintPaulWalk, smithLane, terraceLane } from './NicholsonWalk.js';
 import { salterPans, turfWell } from './SalterCorners.js';
 import { southCourts } from './SouthCourts.js';
 import { sillStones } from './EastCorners.js';
@@ -59,7 +59,7 @@ function longCourt(walks, mass, ring, id, street) {
       // section past the stair walk fans out to the street line.
       const approach = (t, d) => at(t, -streetward * d);
       const lips = streetward > 0 ? [right, left] : [left, right];
-      nicholsonApproach(mass, approach, turn, ...lips);
+      approachFlags(mass, approach, turn + 0.675, ...lips);
     }
     court.push(at(back, 0));
     ends.push(at(turn, 0));
@@ -90,16 +90,14 @@ function longCourt(walks, mass, ring, id, street) {
     const join = d => courtEdge(at, d, turn, street);
     const left = join(-0.675), right = join(0.675);
     walks.shape([at(1.32, -0.675), at(1.32, 0.675), right, left]);
-    nicholsonApproach(mass, at, turn, left, right);
+    approachFlags(mass, at, turn + 0.675, left, right);
   } else walks.ribbon([at(1.32, 0), at(turn, 0)], 1.35, false);
   return { court, ends, porch };
 }
 
-// Splay the last few joints to meet the back of the Nicholson
-// sidewalk. Both the paired walks and the single stair paths start
-// at the far edge of the transverse flags.
-function nicholsonApproach(mass, at, turn, left, right) {
-  const start = turn + 0.675;
+// Splay the joints from a square court flag to the skew edge of
+// the sidewalk. The offsets here run from left to right.
+function approachFlags(mass, at, start, left, right) {
   const l = edgeFrame(at(start, -0.675), left).length;
   const r = edgeFrame(at(start, 0.675), right).length;
   const span = (l + r) / 2;
@@ -127,10 +125,10 @@ function scoredFlags(mass, point, width, start, span) {
   }
 }
 
-// The four Nicholson courts share one walk behind the gable
-// porches. Mitre the short links as the rows turn, and stop the last
-// pour at the Whitaker sidewalk just before the ramp.
-function nicholsonPorches(mass, courts, stairs, street) {
+// The Nicholson and Saint Paul courts each share one walk behind
+// the gable porches. Mitre the links as the rows turn and stop the
+// last pour at the inside edge of the street flags.
+function porchWalk(mass, courts, branches, street) {
   const runs = [];
   panels(runs, [...courts, street.at(-1)], 1.54);
   const [bend, landing] = street.slice(-2);
@@ -138,33 +136,44 @@ function nicholsonPorches(mass, courts, stairs, street) {
   for (const [i, { length, at, turn }] of runs.entries()) {
     const first = i === 0, last = i === runs.length - 1;
     const previous = first ? turn : runs[i - 1].turn;
-    const start = first ? -0.675 : 0;
+    const { target, join } = branches.get(courts[i]);
+    const overhang = join ? 0.77 : 0.675;
+    const start = first ? -overhang : 0;
     const a = Math.tan((turn - previous) / 2);
-    // Finish the diagonal on the inner edge of the Whitaker flags.
     const end = last ? length - 1.2 / Math.sin(turn - lane) : length;
     const b = last ? -1 / Math.tan(turn - lane) : Math.tan((turn - runs[i + 1].turn) / 2);
+    // At Saint Paul the whole last flag lies between two skew cuts.
+    const pitch = Math.min(1.5, end - start);
     const point = (t, d) => {
-      const cut = a * Math.max(0, 1 - (t - start) / 1.5) + b * Math.max(0, 1 - (end - t) / 1.5);
+      const cut = a * Math.max(0, 1 - (t - start) / pitch) + b * Math.max(0, 1 - (end - t) / pitch);
       return at(t + d * cut, d);
     };
     scoredFlags(mass, point, 1.54, start, end - start);
 
     // Split the first slab at the mitre so each half meets its own
     // edge of the porch walk. Resume square joints past the tee.
-    const porch = courts[i], stair = stairs[i];
-    const side = edgeFrame(porch, stair);
-    const heading = Math.atan2(porch[1] - stair[1], stair[0] - porch[0]);
+    const porch = courts[i], side = edgeFrame(porch, target);
+    const heading = Math.atan2(porch[1] - target[1], target[0] - porch[0]);
     const joint = 0.77 + 1.5;
+    const span = join ? 3 : 1.5;
     const split = 0.77 * (Math.cos(heading - turn) - a * Math.sin(heading - turn));
-    for (const [l, r, angle] of [[-0.675, split, heading - turn], [split, 0.675, heading - previous]]) {
+    // At the last garden the street cuts the outside corner off
+    // the tee. Project that corner onto the branch's width.
+    const corner = 0.77 * Math.cos(heading - turn) - (end + 0.77 * b) * Math.sin(heading - turn);
+    const outer = last && join ? Math.max(-0.675, corner) : -0.675;
+    for (const [l, r, angle] of [[outer, split, heading - turn], [split, 0.675, heading - previous]]) {
       const tee = (t, offset) => {
         const d = (l + r) / 2 + offset;
         const cut = (0.77 - d * Math.cos(angle)) / Math.sin(angle);
-        return side.point(cut + t * (joint - cut) / 1.5, d);
+        if (!join) return side.point(cut + t * (joint - cut) / span, d);
+        // The Saint Paul paths turn again at the gable. Fan two
+        // pours from the mitre to a square joint along the wall.
+        const lip = side.point(cut, d), square = join((d - outer) / (0.675 - outer));
+        return lip.map((v, k) => v + (square[k] - v) * t / span);
       };
-      scoredFlags(mass, tee, r - l, 0, 1.5);
+      scoredFlags(mass, tee, r - l, 0, span);
     }
-    scoredFlags(mass, side.point, 1.35, joint, side.length - joint - 0.675);
+    if (!join) scoredFlags(mass, side.point, 1.35, joint, side.length - joint - 0.675);
   }
 }
 
@@ -230,8 +239,11 @@ function doorBranches(walks, point, pairs, split) {
 // Retain the original tees on the skew walk from Nicholson. Bring
 // each side path out to the centre of the separate porch branches,
 // stopping at the outside edge of the last one near the survey rim.
-function saintPaulCourt(walks, mass, walls, ring, boulevard) {
+function saintPaulCourt(walks, mass, walls, ring, boulevard, branches, row) {
   const ends = [];
+  // Measure back from the gable beside the existing shade trees.
+  // The last row faces the narrow street verge.
+  const seat = [9.8, 8.1, 11.35][row];
   for (const i of [1, 3]) {
     const mapped = edgeFrame(ring[i], ring[(i + 1) % 4]);
     const tee = mapped.point(i === 1 ? -3 : mapped.length + 3, 4.3);
@@ -240,22 +252,31 @@ function saintPaulCourt(walks, mass, walls, ring, boulevard) {
     const pairs = rowDoors(length), split = length / pairs.length * 0.18;
     const inset = pairs[0] - split - 0.675;
     const start = point(i === 1 ? 0 : length, 4.6);
-    let end = point(i === 1 ? length - inset : inset, 4.6);
-    if (boulevard && i === 1) {
-      // This is the only row with a complete route out to the
-      // boulevard flags behind it. Meet their near edge on the skew.
-      end = courtEdge((t, d) => point(t, 4.6 + d), 0, length - inset, boulevard);
-    }
+    // Only the western path of the first row reaches the boulevard.
+    // Cut both corners of its last flag against the mapped walk.
+    const through = boulevard && i === 1;
+    const lip = d => courtEdge((t, u) => point(t, 4.6 + u), d, length - inset, boulevard);
+    const end = through ? lip(0) : point(i === 1 ? length - inset : inset, 4.6);
     walks.ribbon([tee, start, end], 1.35, false);
-    courtFlags(mass, tee, start, 1.35, 0.77, 0);
-    courtFlags(mass, start, end, 1.35, 0, 0);
+    const side = edgeFrame(start, end);
+    const joint = 1.25;
+    // The final side path runs almost parallel to Saint Paul. Keep
+    // its porch edge fixed and taper the pours to the brick margin.
+    const flags = i === 3 && row === saintPaulRows.length - 1 ? (t, d) => {
+      const width = nearestOnPath(saintPaulReturn, ...side.point(t, 0.675)).distance - 1.2;
+      return side.point(t, 0.675 - (0.675 - d) * width / 1.35);
+    } : side.point;
+    branches.set(tee, { target: start, join: fraction => flags(joint, fraction * 1.35 - 0.675) });
+    if (i === 3 && seat) courtSeat(mass, end, start, side.length - seat);
+    if (through) {
+      approachFlags(mass, (t, d) => side.point(t, -d), joint, lip(0.675), lip(-0.675));
+    } else scoredFlags(mass, flags, 1.35, joint, side.length - joint);
     doorBranches(walks, point, pairs, split);
   }
   const front = edgeFrame(walls[0], walls[1]);
   const porch = d => front.point(front.length / 2, d);
   walks.ribbon([porch(0), porch(3)], 1.64, false);
   courtFlags(mass, porch(0), porch(3), 1.64, 0.16, 0.77);
-  courtFlags(mass, ...ends, 1.54, 0, 0);
   return ends;
 }
 
@@ -481,15 +502,16 @@ function avenueLinks(courts, { walks, grass, path, lane, mass }) {
 // extract stop the lawn and the footpath together, inside the map.
 function courts(buildings, grass, walks, mass, nicholson, eastWalk, path) {
   const ends = new Map(), diagonal = new Map(), opposite = {};
-  const salterEnds = { branches: [] }, nicholsonStairs = [];
+  const salterEnds = { branches: [] }, porchBranches = new Map();
   let whitaker, eastGarden, smithWest;
   for (const b of buildings) {
     if (!southRows.has(b.id)) continue;
     const garden = gardenWalls(b.id, b.ring);
     if (garden) {
-      if (saintPaulRows.includes(b.id)) {
-        const boulevard = b.id === saintPaulRows[0] ? path(1304464028).slice(1, 3) : null;
-        ends.set(b.id, saintPaulCourt(walks, mass, garden, b.ring, boulevard));
+      const row = saintPaulRows.indexOf(b.id);
+      if (row >= 0) {
+        const boulevard = row === 0 ? path(1304464028).slice(1, 3) : null;
+        ends.set(b.id, saintPaulCourt(walks, mass, garden, b.ring, boulevard, porchBranches, row));
       } else if (b.id === 407247167) smithWest = garden;
       else smithCourt(walks, mass, garden, path);
       continue;
@@ -555,7 +577,7 @@ function courts(buildings, grass, walks, mass, nicholson, eastWalk, path) {
         if (rank !== whitakerRows) courtFlags(mass, ...stairs, 1.35, 0, 0);
       } else {
         const row = rank.indexOf(b.id);
-        nicholsonStairs[row] = layout.ends;
+        layout.court.forEach((p, i) => porchBranches.set(p, { target: layout.ends[i] }));
         // Recess one bench in each shared lawn beside an existing
         // shade tree. Measure from the stair end toward the porches.
         const station = [15.6, 23.1, 36.7][row];
@@ -578,9 +600,10 @@ function courts(buildings, grass, walks, mass, nicholson, eastWalk, path) {
   link([407247203]);
   link([407247186]);
   const porches = link(nicholsonRows, [121.43, -470.92]);
-  nicholsonPorches(mass, porches, nicholsonStairs.flat(), nicholson);
+  porchWalk(mass, porches, porchBranches, nicholson);
   const boulevard = boulevardGardens(walks, mass, ends, buildings, path(1304464032));
-  const south = link(saintPaulRows, [223.26, -558.25]);
+  const south = link(saintPaulRows, saintPaulReturn.at(-1));
+  porchWalk(mass, south, porchBranches, saintPaulReturn);
   const crossWalk = link(whitakerRows);
   smithCourt(walks, mass, smithWest, path, crossWalk.at(-1));
   const gardens = { boulevard, west: south, east: eastGarden, hall: crossWalk.slice(3, 5) };
