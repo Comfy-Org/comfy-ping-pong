@@ -122,3 +122,41 @@ export function hallRoof(mass, decks, eaves, ridge, low, high) {
   }
   mass.block(ridge, { base: high, top: high + 0.11, tone: t.slate, edges: false });
 }
+
+// Keep the inferred pair of metal smoke vents low behind the fly
+// parapet. Run their hinges along the stage, parallel to Monticello.
+export function flyRoof(mass, stage, top) {
+  const wall = face(mass, stage[3], stage[0]);
+  const { rect, band, length } = wall;
+  const depth = face(mass, stage[0], stage[1]).length / 2;
+  for (const fraction of [0.31, 0.69]) {
+    const x = length * fraction;
+    band(x - 2.56, x + 2.56, top, top + 0.13, 1.92 - depth, t.slate, -depth - 1.92);
+    band(x - 2.39, x + 2.39, top + 0.13, top + 0.54, 1.75 - depth, t.roofs[1], -depth - 1.75);
+    band(x - 2.46, x + 2.46, top + 0.5, top + 0.58, 1.82 - depth, t.silver, -depth - 1.82);
+    const lid = (a, b, half, rise, tone) => {
+      mass.loft(rect(a, b, half - depth, -depth - half), rect(a, b, 0.06 - depth, -depth - 0.06),
+        top + 0.58, top + rise, tone, { cap: true });
+    };
+    lid(x - 2.4, x + 2.4, 1.77, 1.19, t.slate);
+    for (let i = -2; i <= 2; i++) {
+      const u = x + i * 1.18;
+      lid(u - 0.042, u + 0.042, 1.81, 1.25, t.silver);
+    }
+    band(x - 2.44, x + 2.44, top + 1.17, top + 1.29, 0.11 - depth, t.roofs[1], -depth - 0.11);
+    for (const side of [-1, 1]) {
+      const hinge = side * 1.76 - depth;
+      for (const dx of [-1.77, -0.59, 0.59, 1.77]) {
+        band(x + dx - 0.19, x + dx + 0.19, top + 0.52, top + 0.66, hinge + 0.12, t.bronze, hinge - 0.12);
+      }
+    }
+  }
+
+  // Turn the membrane up the inside of the four parapets. Terminate
+  // the counterflashing under the existing stone coping.
+  for (const [i, a] of stage.entries()) {
+    const f = face(mass, a, stage[(i + 1) % stage.length]);
+    f.band(0, f.length, top, top + 0.34, 0.02, t.slate, -0.18);
+    f.band(0, f.length, top + 0.3, top + 0.37, -0.15, t.roofs[1], -0.22);
+  }
+}
