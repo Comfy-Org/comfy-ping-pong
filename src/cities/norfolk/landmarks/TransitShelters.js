@@ -4,6 +4,7 @@ import { strips } from '../plan.js';
 import { around, face } from './StreetFront.js';
 import { STREET } from './Podium.js';
 import { Parts } from './parts.js';
+import { tube } from './NauticusSteel.js';
 import { hallPost, platformBays, platformFittings, postOffset, shelterOffset } from './TransitPlatform.js';
 import { streetShelterId } from '../TransitLayout.js';
 
@@ -604,25 +605,72 @@ function arrivalBay(mass, glass, shell, f, ceiling, head, bay) {
   mass.loft(rim(.078), rim(.088), y - .107, y - .09, t.lintel, { soffit: true });
 }
 
+// The waiting hall pulls stand clear of the waist rails. Turn the
+// round stock back onto stepped bosses on the narrow meeting stiles.
+function hallPull(mass, point, mid, side) {
+  const mount = mid + side * .05, grip = point(mid + side * .147, .225);
+  const foot = d => point(mount, d);
+  tube(mass, grip, .886, grip, 1.446, .019, t.silver, .019, 10);
+  for (const y of [.921, 1.411]) {
+    tube(mass, foot(.117), y, foot(.131), y, .037, t.slate);
+    tube(mass, foot(.131), y, foot(.148), y, .033, t.silver, .024);
+    tube(mass, foot(.136), y, grip, y, .016, t.windows[3]);
+  }
+}
+
+// Hinge leaves step forward from the door face to the projecting
+// jamb. Keep the barrels behind the outer edge of the sensor hood.
+function hallHinges(mass, { band, point }, jamb, side) {
+  const joint = jamb - side * .096;
+  const pin = point(joint, .211), leaf = joint - side * .033;
+  const lug = joint + side * .027;
+  for (const y of [.337, 1.312, 2.211]) {
+    band(leaf - .034, leaf + .034, y, y + .12, .134, t.windows[3], .117);
+    band(joint - .012, joint + .012, y + .039, y + .081, .214, t.slate, .128);
+    for (const h of [y, y + .084]) {
+      band(lug - .029, lug + .029, h, h + .036, .213, t.windows[3], .164);
+    }
+    tube(mass, pin, y - .005, pin, y + .125, .014, t.silver);
+    tube(mass, pin, y + .039, pin, y + .081, .017, t.slate, .017, 6);
+  }
+}
+
 // The paired doors sit one glazing pocket behind the platform wall.
 // Keep the silver header in line with the transom and tuck the threshold
 // inside the jambs, short of the adjacent canopy posts.
-function hallEntrance(mass, glass, { band, point, rect, panel }, left, pitch) {
+function hallEntrance(mass, glass, f, left, pitch) {
+  const { band, point, rect, panel } = f;
   const mid = left + pitch, right = left + 2 * pitch;
-  const threshold = d => rect(left + .07, right - .07, d, 0);
-  mass.loft(threshold(.187), threshold(.124), 0, .028, t.silver, { cap: true });
+  // Split the saddle on the door seam. Its ribbed nose pitches out
+  // towards the platform, short of the grates on the end elevation.
+  for (const [l, r] of [[left + .091, mid - .003], [mid + .003, right - .091]]) {
+    const threshold = d => rect(l, r, d, 0);
+    mass.loft(threshold(.251), threshold(.209), 0, .025, t.windows[3], { cap: true });
+    for (const d of [.133, .159, .185]) band(l, r, .025, .028, d + .012, t.silver, d);
+  }
+  band(left + .09, right - .09, .025, .038, .113, t.tires);
+  band(mid - .009, mid + .009, .038, 2.413, .093, t.tires, .02);
   for (const x of [left, right]) {
     band(x - .09, x + .09, 0, 2.56, .188, t.slate);
     band(x - .068, x + .068, 0, 2.56, .199, t.silver, .141);
     band(x - .076, x + .076, 0, .206, .205, t.windows[3], .136);
   }
   band(left - .09, right + .09, 2.413, 2.56, .192, t.slate);
-  band(left - .09, right + .09, 2.443, 2.65, .258, t.silver, .17);
-  // A small hood shades the centre sensor under the folded lip.
-  const hood = (r, d) => rect(mid - r, mid + r, d, .252);
-  mass.loft(hood(.118, .266), hood(.157, .29), 2.465, 2.544, t.tires, { soffit: true });
-  band(mid - .071, mid + .071, 2.497, 2.531, .292, t.windows[2], .27);
-  band(mid - .171, mid + .171, 2.544, 2.576, .301, t.slate, .248);
+  // Two removable covers share a recessed rail. A folded drip cap
+  // overlaps their ends and shelters the angled sensor below the joint.
+  band(left - .09, right + .09, 2.443, 2.65, .226, t.slate, .17);
+  for (const [l, r] of [[left - .068, mid - .005], [mid + .005, right + .068]]) {
+    mass.loft(rect(l, r, .229, .202), rect(l, r, .254, .202), 2.443, 2.469, t.windows[3], { soffit: true });
+    band(l, r, 2.469, 2.611, .254, t.silver, .211);
+  }
+  const drip = d => rect(left - .09, right + .09, d, .188);
+  mass.loft(drip(.279), drip(.237), 2.622, 2.65, t.silver, { cap: true, soffit: true });
+  const hood = (r, d) => rect(mid - r, mid + r, d, .25);
+  mass.loft(hood(.118, .267), hood(.157, .293), 2.465, 2.553, t.tires, { soffit: true });
+  for (const u of [mid - .054, mid + .054]) {
+    tube(mass, point(u, .273), 2.519, point(u, .289), 2.514, .028, t.windows[2], .021, 10);
+  }
+  mass.loft(hood(.17, .301), hood(.155, .288), 2.553, 2.584, t.slate, { cap: true, soffit: true });
 
   for (const side of [-1, 1]) {
     const l = side < 0 ? left + .103 : mid + .009;
@@ -634,21 +682,16 @@ function hallEntrance(mass, glass, { band, point, rect, panel }, left, pitch) {
     for (const x of [l, r - .082]) band(x, x + .082, .028, 2.413, .117, t.silver, .018);
     band(l + .082, r - .082, 2.324, 2.413, .117, t.silver, .018);
     band(l + .082, r - .082, .028, .205, .117, t.silver, .018);
-    band(l, r, .046, .084, .124, t.windows[3], .102);
-
-    // The round pulls turn back to mounting plates on the meeting stiles.
-    const x = mid + side * .051, grip = mid + side * .147;
-    const shaft = Array.from({ length: 8 }, (_, j) => {
-      const a = j * Math.PI / 4;
-      return point(grip + .021 * Math.cos(a), .206 - .021 * Math.sin(a));
-    });
-    mass.block(shaft, { base: .897, top: 1.435, tone: t.silver, edges: false, soffit: true });
-    const elbow = [point(grip - .019, .205), point(grip + .019, .205),
-      point(x + .019, .139), point(x - .019, .139)];
-    for (const y of [.902, 1.392]) {
-      band(x - .027, x + .027, y - .01, y + .048, .153, t.slate, .115);
-      mass.block(elbow, { base: y, top: y + .038, tone: t.windows[3], edges: false, soffit: true });
-    }
+    // Keep the glazing continuous behind the two-part waist rail.
+    // Fold the upper edge of the kick plate back under the glass stop.
+    band(l + .082, r - .082, 1.11, 1.18, .108, t.slate, .059);
+    band(l + .082, r - .082, 1.162, 1.188, .123, t.silver, .103);
+    band(l + .01, r - .01, .047, .165, .13, t.windows[3], .117);
+    const lip = d => rect(l + .01, r - .01, d, .112);
+    mass.loft(lip(.13), lip(.117), .165, .18, t.silver);
+    band(l + .015, r - .015, .041, .051, .132, t.slate, .117);
+    hallPull(mass, point, mid, side);
+    hallHinges(mass, f, side < 0 ? left : right, side);
   }
 }
 
