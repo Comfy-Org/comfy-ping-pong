@@ -2,7 +2,7 @@ import { FRONTAGE } from '../materials.js';
 import { courtBays, shopLayout, tazewellLane } from './Tazewell.js';
 import { paintedFront, stoneFront } from './TazewellPair.js';
 import { entranceLights, visitorFront } from './CityHallDetails.js';
-import { civicBay, civicEntry } from './CityHallFronts.js';
+import { civicBay, civicEntry, civicLayout } from './CityHallFronts.js';
 import { hotelPodium } from './HotelArcade.js';
 import { hotelEntrance, hotelUpper } from './CityHallHotel.js';
 import { bronzeScreen } from './WellsEntrance.js';
@@ -95,7 +95,7 @@ function upper(glass, f, base, top, floors) {
 }
 
 function podium(mass, glass, f, id, i, top) {
-  const { length: w, band, panel } = f;
+  const { length: w, band } = f;
   if (id === 407402097) return visitorFront(glass, f, i === 13, top);
   if (id === 407402202) {
     if (i === 3) hotelEntrance(mass, glass, f, top);
@@ -103,26 +103,17 @@ function podium(mass, glass, f, id, i, top) {
     coping(f, top, precast);
     return;
   }
-  const entrance = id === 407402144 && i === 2;
-  const n = Math.max(1, Math.round(w / 5.6)), pitch = w / n;
-  const floors = Math.max(1, Math.round((top - 4.3) / 3.35)), dy = (top - 4.3) / floors;
-  for (let j = 0; j < n; j++) {
-    const x = (j + 0.5) * pitch, door = entrance && j === Math.floor(n / 2);
-    const l = x - pitch * 0.41, r = x + pitch * 0.41;
+  const door = i === 2;
+  for (const bay of civicLayout(w)) {
+    const { x, pitch, index: j } = bay;
     if (door) {
       civicEntry(f, x, pitch, top);
       entranceLights(mass, glass, f, x, pitch);
     } else shop(glass, f, x, pitch - 0.78, false, j + id);
-    for (let k = 0; k < floors; k++) {
-      const y = 4.3 + dy * k;
-      civicBay(f, x, pitch, y + dy, door);
-      panel(l, r, y + 0.21, y + dy - 0.49, bronze, 0.035);
-      lights(glass, f, l + 0.13, r - 0.13, y + 0.36, y + dy - 0.57, 3, slate, j + k);
-    }
+    civicBay(mass, glass, f, bay, top, door);
     if (j) band(j * pitch - 0.24, j * pitch + 0.24, 0.12, top - 0.35, 0.16, precast);
   }
   band(0, w, 3.82, 4.17, 0.29, cornice);
-  coping(f, top, precast);
 }
 
 // Return the exact intervals so the existing distant windows can
