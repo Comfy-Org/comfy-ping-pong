@@ -231,25 +231,64 @@ function lobbyDoors(mass, glass, { length, point, band, panel, rect }, run) {
   }
 }
 
-// The boulevard lobby has a single tall screen behind the brick
-// returns. Split the fanlight above the doors, leaving the sides fixed.
+// Smaller versions of the half-round pier lanterns sit inside the
+// boulevard returns. The curved guards stand clear of the diffuser.
+function entryLantern(mass, { point, band, length }) {
+  const u = length / 2;
+  band(u - 0.11, u + 0.11, 1.763, 2.127, 0.054, tires);
+  band(u - 0.096, u + 0.096, 1.779, 2.111, 0.077, graphite, 0.054);
+  const lens = r => Array.from({ length: 11 }, (_, i) => {
+    const a = i * Math.PI / 10;
+    return point(u - r * Math.cos(a), 0.076 + r * Math.sin(a));
+  });
+  const diffuser = lens(0.092);
+  mass.loft(diffuser, diffuser, 1.825, 2.065, FRONTAGE.lintel);
+  const rim = lens(0.117), cap = lens(0.098);
+  mass.loft(cap, rim, 1.79, 1.814, slate, { soffit: true });
+  mass.loft(rim, rim, 1.814, 1.835, tires, { cap: true });
+  mass.loft(rim, rim, 2.055, 2.076, tires, { soffit: true });
+  mass.loft(rim, cap, 2.076, 2.1, slate, { cap: true });
+  // Turn the guard ends onto the backplate, outside the diffuser.
+  for (const s of [-1, 1]) {
+    const x = u + s * 0.107;
+    band(x - 0.01, x + 0.01, 1.932, 1.958, 0.083, tires, 0.048);
+  }
+  mass.block([...rim, ...lens(0.105).reverse()], {
+    base: 1.932, top: 1.958, tone: tires, roof: slate, edges: false, soffit: true,
+  });
+}
+
+// Step the upper panes back from the narrow strip over the door
+// head. Keep the outside pair on the brick stools of entryPaving.
 function boulevardEntry(mass, glass, f, doors, depth, run) {
   const { band, length: w } = f;
-  const { length } = doors;
+  const { length, point, rect } = doors;
   const mid = length / 2, leaf = length / 4;
   for (let i = 0; i < 4; i++) {
     const a = i * leaf, b = a + leaf;
-    const base = i === 1 || i === 2 ? 2.36 : 0.05;
-    doors.panel(a, b, base, 4.08, tires, 0);
-    glass.panel(doors.point(a + 0.057), doors.point(b - 0.057), base + 0.1, 3.98,
-      windows[2], 0.036, i ? officeGlass[(i + 2) % 4] : sky);
-    if (i % 2) doors.band(a - 0.045, a + 0.045, 2.39, 4.05, 0.114, tires);
+    const fixed = i === 0 || i === 3;
+    const left = point(a + (i === 2 ? 0.093 : 0.059)), right = point(b - (i === 1 ? 0.093 : 0.059));
+    doors.panel(a, b, fixed ? 0.39 : 2.36, 4.08, tires, 0);
+    if (fixed) {
+      glass.panel(left, right, 0.476, 2.402, windows[2], 0.062, windows[1]);
+      const sill = d => rect(a + 0.05, b - 0.05, d, 0.018);
+      mass.loft(sill(0.19), sill(0.084), 0.418, 0.467, slate, { cap: true, soffit: true });
+      doors.band(a + 0.05, b - 0.05, 0.398, 0.424, 0.19, tires, 0.155);
+    }
+    glass.panel(left, right, 2.519, 2.761, slate, 0.069, windows[0]);
+    glass.panel(left, right, 2.83, 3.98, windows[2], 0.036, i ? officeGlass[(i + 2) % 4] : sky);
+    if (i % 2) {
+      doors.band(a - 0.045, a + 0.045, 2.39, 4.05, 0.114, tires);
+      doors.band(a - 0.028, a + 0.028, 2.51, 4.01, 0.138, slate, 0.114);
+    }
   }
   for (const u of [0, length]) doors.band(u - 0.065, u + 0.065, 0.05, 4.08, 0.14, tires);
   doors.band(0, length, 2.41, 2.51, 0.128, tires);
-  doors.band(0, length, 2.77, 2.816, 0.11, recess);
+  doors.band(0, length, 2.77, 2.816, 0.157, recess);
+  mass.loft(rect(0, length, 0.157, 0.024), rect(0, length, 0.07, 0.024),
+    2.816, 2.838, slate, { cap: true });
   doors.band(mid - 0.093, mid + 0.093, 2.47, 4.08, 0.136, tires);
-  doors.panel(mid - 0.012, mid + 0.012, 2.47, 4.08, slate, 0.14);
+  doors.band(mid - 0.032, mid + 0.032, 2.47, 4.01, 0.173, graphite, 0.136);
   lobbyDoors(mass, glass, doors, run);
 
   // Paired beam ends bound the higher ceiling over the centre.
@@ -258,16 +297,20 @@ function boulevardEntry(mass, glass, f, doors, depth, run) {
   for (const a of [0.18, w - 1.19]) beamEnd(mass, f, a, a + 1.01, 0.135, depth + 0.032);
   // The raised centre soffit lines up with the two door leaves.
   doors.band(leaf, length - leaf, 4.01, 4.093, 0.165, tires);
-  for (const a of [leaf, mid]) doors.band(a + 0.014, a + leaf - 0.014, 4.479, 4.52,
-    0.11 - depth, cornice, 0.035);
+  const tray = (0.11 - depth - 0.035) / 2;
+  for (const a of [leaf, mid]) {
+    const l = a + 0.014, r = a + leaf - 0.014;
+    const centre = a + leaf / 2;
+    for (const d of [0.035, 0.035 + tray]) doors.band(l, r, 4.479, 4.52, d + tray - 0.011, cornice, d + 0.011);
+    const lamp = 0.035 + tray / 2;
+    doors.band(centre - 0.285, centre + 0.285, 4.451, 4.479, lamp + 0.083, slate, lamp - 0.083);
+    doors.band(centre - 0.258, centre + 0.258, 4.445, 4.451, lamp + 0.055, FRONTAGE.lintel, lamp - 0.055);
+  }
   for (const wall of [
     face(mass, f.point(0.18, 0), f.point(0.18, depth)),
     face(mass, f.point(w - 0.18, depth), f.point(w - 0.18, 0)),
   ]) {
-    const u = wall.length / 2;
-    wall.band(u - 0.089, u + 0.089, 1.79, 2.1, 0.075, tires);
-    wall.band(u - 0.071, u + 0.071, 1.825, 2.07, 0.2, FRONTAGE.lintel, 0.071);
-    for (const y of [1.81, 1.93, 2.035]) wall.band(u - 0.094, u + 0.094, y, y + 0.045, 0.23, tires, 0.06);
+    entryLantern(mass, wall);
   }
   entranceBlade(mass, f);
 }
@@ -280,14 +323,22 @@ function entranceBlade(mass, { point, length: w, band }) {
     return point(w / 2 + u * (w / 2 + 0.46), 0.21 + 0.58 * (1 - u * u) + d);
   };
   const arc = d => Array.from({ length: 17 }, (_, j) => bow(j, d));
-  const back = j => point(-0.46 + (w + 0.92) * j / 16, -0.24);
+  const back = (j, d = -0.24) => point(-0.46 + (w + 0.92) * j / 16, d);
   const shell = (ring, base, top, tone) =>
     mass.block(ring, { base, top, tone, soffit: true, edges: false });
   shell([...arc(-0.056), back(16), back(0)], 3.028, 3.343, tires);
+  band(-0.46, w + 0.46, 3.343, 3.387, -0.212, slate, -0.24);
   // Eight separate soffit panels within the hem, with a dark gap
   // between panels. Set the two recessed lights on the wider trays.
   for (let i = 0; i < 16; i += 2) {
     const l = i + 0.021, r = i + 2 - 0.021;
+    // Pitch each pair of chords back to a continuous trough. Tuck
+    // the high edge under the hem, directly over the soffit joints.
+    for (const [a, b] of [[l, i + 1], [i + 1, r]]) {
+      const front = [bow(a, -0.148), bow(b, -0.148)];
+      mass.loft([...front, back(b, -0.132), back(a, -0.132)],
+        [...front, bow(b, -0.166), bow(a, -0.166)], 3.343, 3.378, graphite, { cap: true });
+    }
     shell([bow(l, -0.13), bow(i + 1, -0.13), bow(r, -0.13), back(r), back(l)],
       3.008, 3.028, slate);
     if (i === 4 || i === 10) {
