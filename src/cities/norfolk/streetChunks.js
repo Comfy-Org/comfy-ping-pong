@@ -527,12 +527,12 @@ export function streetChunks(street, shadows, benches, mass) {
     roadLayer('parking-stripes', 'Parking bays', parkingStripe, 1,
       chunkBounds(-620, 620, -620, 620)),
     // Load with the lot fittings, but build after the facades so parked
-    // bodies and contact shadows stay in order. The indexed wheel still
-    // shares more corners at far. Distant would repeat the same indices.
+    // bodies and contact shadows stay in order. Each wheel already
+    // shares its hub corners, so both passes can use one fixed index.
     {
       id: 'parking-wheels',
       bounds: chunkBounds(-620, 620, -620, 620, STREET - 0.01, STREET + 0.65),
-      ...streetRows, instanceLOD: walkLOD,
+      ...streetRows,
       build: ({ parkInLots }, bays) => ({
         group: bays.length ? parkInLots(mass, bays, shadows, street.colliders) : new Group(),
       }),
