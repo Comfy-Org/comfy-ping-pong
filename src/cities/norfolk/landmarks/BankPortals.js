@@ -142,8 +142,14 @@ function driveLining({ band }, centre, half, depth, bank) {
       trim(a + 0.015, b - 0.015, 2.07, 2.87, 0.047, FRONTAGE.precast);
       trim(a + 0.09, a + 0.24, 0.71, 1.13, 0.136, slate);
       trim(a + 0.12, a + 0.21, 0.86, 1.03, 0.148, amber);
+      // Twin rubber strips between the reflector shoes, set back
+      // from their faces and seated in a continuous metal channel.
+      for (const y of [0.804, 0.949]) {
+        trim(a + 0.255, Math.min(b + 0.075, depth), y, y + 0.108, 0.124, tires);
+      }
     }
-    trim(start, depth, 0.79, 1.07, 0.103, tires);
+    trim(start, depth, 0.76, 0.79, 0.112, silver);
+    trim(start, depth, 0.79, 1.07, 0.103, slate);
     trim(start, depth, 1.07, 1.12, 0.112, silver);
     trim(start, depth, 2.9, 3.04, 0.076, silver);
   }
@@ -359,29 +365,68 @@ function bankFanlight(mass, glass, f, left, right) {
   }
 }
 
+// One continuous tube hangs from each of the two Freemason beams.
+// The straps meet the beam above the dark bands, leaving both ends
+// short of the stone returns and the original clearance underneath.
+function stationBar(mass, { point, band }, l, r) {
+  const axis = x => point(x, -0.979);
+  const bar = (a, b, radius, tone) => tube(mass, axis(a), 3.55, axis(b), 3.55, radius, tone);
+  bar(l + 0.23, r - 0.23, 0.07, amber);
+  for (const side of [-1, 1]) {
+    const eye = side < 0 ? l + 0.65 : r - 0.65;
+    for (const offset of [-0.234, 0, 0.234]) {
+      const x = eye + offset;
+      bar(x - 0.058, x + 0.058, 0.077, tires);
+    }
+    const end = eye + side * 0.42;
+    bar(end - 0.026, end + 0.026, 0.078, slate);
+    band(eye - 0.023, eye + 0.023, 3.61, 3.68, -0.95, silver, -1.008);
+    band(eye - 0.084, eye + 0.084, 3.653, 3.68, -0.914, slate, -1.067);
+    band(eye - 0.083, eye + 0.083, 3.89, 3.94, -0.912, slate, -1.096);
+    tube(mass, axis(eye), 3.94, axis(eye), 4.397, 0.029, slate);
+    band(eye - 0.116, eye + 0.116, 4.39, 4.45, -0.854, slate, -1.104);
+    for (const x of [eye - 0.074, eye + 0.074]) {
+      tube(mass, axis(x), 4.367, axis(x), 4.39, 0.021, silver, 0.021, 6);
+    }
+  }
+}
+
+// The three gates close against the existing dark end walls. Offset
+// alternate rows of links by half a module and capture the ends of
+// the horizontal rods in the folded side tracks.
+function rollingGrille(mass, { band, point, rect }, l, r, floor, back) {
+  for (const x of [l, r]) {
+    band(x - 0.086, x + 0.086, floor, 3.24, back + 0.114, slate, back - 0.083);
+    band(x - 0.05, x + 0.05, floor, 3.24, back + 0.132, silver, back + 0.11);
+  }
+  band(l, r, floor, 0.088, back + 0.064, tires, back - 0.044);
+  band(l, r, 0.088, 0.16, back + 0.073, slate, back - 0.044);
+  band(l, r, 0.16, 0.216, back + 0.081, silver, back - 0.044);
+  const links = Math.round((r - l) / 0.43);
+  const pitch = (r - l) / links, rise = (3.2 - 0.216) / 12;
+  for (let j = 0; j < 12; j++) {
+    const y = 0.216 + j * rise;
+    if (j) tube(mass, point(l, back + 0.049), y, point(r, back + 0.049), y, 0.015, silver, 0.015, 6);
+    for (let i = j % 2 ? 1 : 0.5; i < links; i++) {
+      const x = l + pitch * i;
+      band(x - 0.014, x + 0.014, y, y + rise, back + 0.045, slate, back);
+    }
+  }
+  // Fold the drum cover down over the last row of links.
+  const hood = d => rect(l, r, back + d, back - 0.025);
+  mass.loft(hood(0.21), hood(0.34), 3.2, 3.32, slate, { soffit: true });
+  band(l, r, 3.32, 3.48, back + 0.34, slate, back - 0.025);
+  band(l, r, 3.32, 3.377, back + 0.36, silver, back + 0.32);
+}
+
 // Bank has a narrow stone arch. The wider Freemason pair have a
 // suspended beam. All equipment stays inside the cut in the plinth.
-export function garagePortal(f, centre, half, depth, bank) {
+export function garagePortal(mass, f, centre, half, depth, bank) {
   const { band, panel } = f;
   const clear = half - (bank ? 0.33 : 0.44), floor = bank ? 0.025 : 0.034;
   const l = centre - clear, r = centre + clear;
-  const bar = 3.472, ceiling = 3.68;
   driveLining(f, centre, half, depth, bank);
-
-  // Keep the hanging bar clear of the jambs. Two small eyes pick it
-  // up from the beam, with contrasting bands near either end.
-  if (!bank) {
-    band(l + 0.23, r - 0.23, bar, bar + 0.14, -0.91, amber, -1.047);
-    for (const s of [-1, 1]) {
-      const eye = centre + s * (clear - 0.65);
-      band(eye - 0.023, eye + 0.023, bar + 0.14, ceiling, -0.948, silver, -0.996);
-      band(eye - 0.045, eye + 0.045, 3.89, 4.45, -0.96, slate, -1.05);
-      for (const offset of [-0.234, 0, 0.234]) {
-        const a = eye + offset;
-        band(a - 0.058, a + 0.058, bar - 0.008, bar + 0.148, -0.9, tires, -1.057);
-      }
-    }
-  }
+  if (!bank) stationBar(mass, f, l, r);
   for (const s of [-1, 1]) {
     const pier = centre + s * (half + (bank ? .32 : 0)), face = bank ? .143 : .16;
     if (!bank) {
@@ -390,16 +435,19 @@ export function garagePortal(f, centre, half, depth, bank) {
         panel(pier - 0.319, pier + 0.319, y, y + 0.022, cornice, face + 0.014);
       }
     }
-    // Hooded wall lights in the stone course above eye level.
+    // Shield the lens on both sides. Return the hood to the
+    // stone and slope the top of the cap away from the wall.
+    const cap = d => f.rect(pier - 0.128, pier + 0.128, face + d, face + 0.038);
     band(pier - 0.117, pier + 0.117, 2.17, 2.64, face + 0.064, slate, face);
     band(pier - 0.082, pier + 0.082, 2.22, 2.56, face + 0.132, lintel, face + 0.064);
-    band(pier - 0.128, pier + 0.128, 2.56, 2.648, face + 0.167, slate, face + 0.058);
-    if (bank) {
-      // Return the hood around the lens against the pale stone.
-      for (const edge of [pier - 0.105, pier + 0.082]) {
-        band(edge, edge + 0.023, 2.22, 2.56, face + 0.14, slate, face + 0.064);
-      }
-      band(pier - 0.105, pier + 0.105, 2.18, 2.22, face + 0.14, slate, face + 0.064);
+    for (const edge of [pier - 0.105, pier + 0.082]) {
+      band(edge, edge + 0.023, 2.22, 2.56, face + 0.14, slate, face + 0.064);
+    }
+    band(pier - 0.105, pier + 0.105, 2.18, 2.22, face + 0.14, slate, face + 0.064);
+    band(pier - 0.128, pier + 0.128, 2.56, 2.596, face + 0.167, slate, face + 0.038);
+    mass.loft(cap(0.167), cap(0.046), 2.596, 2.648, slate, { cap: true });
+    for (const y of [2.319, 2.449]) {
+      band(pier - 0.098, pier + 0.098, y, y + 0.016, face + 0.149, slate, face + 0.13);
     }
     // Protective shoes on the inside edges. Reflectors face the
     // driveway, with no freestanding posts across the footway.
@@ -418,22 +466,5 @@ export function garagePortal(f, centre, half, depth, bank) {
       band(centre - 1.15, centre + 1.15, h - 0.096, h - 0.081, -d + 0.06, lintel, -d - 0.06);
     }
   }
-  // Recess the lattice between folded guides. A lighter leading edge
-  // picks out the drum cover and the weather seal at the threshold.
-  const back = -depth + 0.138;
-  for (const x of [l, r]) {
-    band(x - 0.086, x + 0.086, floor, 3.24, back + 0.114, slate, back - 0.083);
-    panel(x - 0.05, x + 0.05, floor, 3.24, silver, back + 0.125);
-  }
-  band(l, r, floor, 0.16, back + 0.073, slate, back - 0.044);
-  band(l, r, 0.16, 0.216, back + 0.081, silver, back - 0.044);
-  for (let i = 0; i <= 18; i++) {
-    const x = l + i * (r - l) / 18;
-    panel(x - 0.022, x + 0.022, floor, 3.3, recess, back, windows[1]);
-  }
-  for (let i = 1; i <= 10; i++) {
-    panel(l, r, i * 0.302, i * 0.302 + 0.041, windows[2], back + 0.014, silver);
-  }
-  band(l, r, 3.24, 3.48, back + 0.34, slate, back - 0.025);
-  band(l, r, 3.2, 3.265, back + 0.36, silver, back + 0.25);
+  rollingGrille(mass, f, l, r, floor, -depth + 0.138);
 }
