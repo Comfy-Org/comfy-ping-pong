@@ -12,7 +12,7 @@ import { gate, landing } from './landmarks/TownPointPaving.js';
 import {
   aluminium, asphalt, avenuePaving, bayAsphalt, bowlLining, bronze, castStone, concrete, concreteDeep, coping, courtLimestone,
   domeSkin, entranceGlass, entranceInlay, entranceStone, entryTimber, epworthStone, flagCloth, foyerLight, freemasonStone,
-  galleryMetal, galleryShrubs, garageConcrete, glazing, granbyPavers, granite, greenAggregate, greenFlags, greenTurf, groundPaint,
+  galleryMetal, galleryShrubs, garageConcrete, granbyPavers, granite, greenAggregate, greenFlags, greenTurf, groundPaint,
   hallScreenStone, inlay, kerb, land, lawn, limewash, lot, paint, park, parkingStripe, PAVER, planterFinish, plaza,
   plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, sidewalk, stairStone,
   streetBrick, terraceBrick, transitAluminium, travertine, water, yellow,
@@ -32,9 +32,10 @@ function venueRanges(surfaces, build) {
       const venue = build(module);
       const ranges = surfaces().map(([material, radius, cap]) => [material, meshTriangleRanges(radius, cap)]);
       size = indexMaterialRanges(venue.group, ranges, ({ geometry, material, castShadow }) => {
-        // Test remaining small glass batches a pane at a time.
+        // Clip flat glass one pane at a time. Each horizontal strip of
+        // the arena's curved glass has three quads across the plate.
         const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
-        if (material.transparent && !castShadow) return triangles <= 512 ? 2 : 48;
+        if (material.transparent && !castShadow) return triangles <= 512 ? 2 : 6;
         // Keep the indexed arcade paving in short runs across the two wings.
         return triangles <= 512 ? 12 : 24;
       });
@@ -684,9 +685,6 @@ export function streetChunks(street, shadows, benches, mass) {
         // Clip the gallery at half-bay intervals. Shorter frame and rail
         // runs keep the opposite stair out of a close concourse view.
         [bronze(), 7, 72],
-        // Split the curved glazing at gaps between banks of panes.
-        // Cap each run at one row of eight upper panes (four quads each).
-        [glazing(false), 8, 64],
         [galleryMetal(), 7, 96], [satinMetal(), 7, 96], [foyerLight(), 7, 96],
         // Keep the rim separate from the planters and split each
         // buttress shoe in half for close cuts along the concourse.

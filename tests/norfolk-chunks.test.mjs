@@ -1794,6 +1794,36 @@ test('venue surfaces pack disjoint camera and shadow cuts in one ordered draw', 
   }
 });
 
+test('arena glazing clips one curved row or one flat pane and restores reflection order', async t => {
+  stubStreetCanvas(t);
+  const chunks = streetChunks({ group: new Group() }, new Shadows(), []);
+  const arena = isolateChunk(chunks, 'arena');
+  const { group } = await chunks.preloadId('arena');
+  for (const [name, quads] of [['Foyer glazing', 3], ['Recessed lobby glazing', 1], ['Arena vestibule glass', 1]]) {
+    const mesh = group.getObjectByName(name);
+    assert.ok(mesh.material.transparent && !mesh.castShadow, name);
+    const { attributes, index, drawRange } = mesh.geometry;
+    const original = index.array.slice();
+    const count = quads * 6;
+    assert.equal(original.length % count, 0);
+    // Look through the middle of a strip, away from the shared rail.
+    // Jump from the far end back to the first strip to exercise compaction.
+    for (const start of [original.length - count, count, 0]) {
+      const strip = original.subarray(start, start + count);
+      const box = new Box3();
+      for (const i of strip) box.expandByPoint(mesh.localToWorld(new Vector3().fromBufferAttribute(attributes.position, i)));
+      const point = box.getCenter(new Vector3());
+      const view = new Box3(point.clone(), point.clone()).expandByScalar(.005);
+      chunks.update(point, view);
+      assert.ok(mesh.visible && drawRange.start === 0 && drawRange.count === count, name);
+      assert.deepEqual(index.array.subarray(0, count), strip);
+    }
+    chunks.update(mesh.position, arena.box);
+    assert.equal(drawRange.count, original.length);
+    assert.deepEqual(index.array, original);
+  }
+});
+
 test('hall drapes and lining reuse exact corners across camera and shadow reversals', async t => {
   stubStreetCanvas(t);
   const chunks = streetChunks({ group: new Group() }, new Shadows(), []);
