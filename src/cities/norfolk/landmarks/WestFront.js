@@ -6,7 +6,6 @@ import { roofSheets } from './parts.js';
 import { around, balcony, brickFace, canopy, face, lights, sash, windowBay } from './StreetFront.js';
 import { brickHead, crownBrackets, mansardDormer, mansardSeams, yorkBase, yorkCanopy, yorkWindow } from './BelmontTrim.js';
 import { llewellynBay } from './BoulevardShops.js';
-import { factoryLight } from './BoulevardTrim.js';
 import { parkAwning, shopDoor, shopLight, shopSash } from './FarragutShops.js';
 import { dukeCourt, dukeReturn, fusionLevels } from './Fusion.js';
 import { belmontDeck } from './BelmontDeck.js';
@@ -1116,8 +1115,6 @@ export function westUpper(mass, glass, outline, id, base, top) {
         const half = pitch / 2 - 0.63;
         lights(glass, f, x - half, x + half, top - 2.61, top - 0.81, 4, bronze, i + j);
         band(x - half, x + half, top - 2.74, top - 2.61, 0.24, lintel);
-      } else if (id === 407402909) {
-        factoryLight(mass, glass, f, x, pitch - 0.89, base + 0.76, top - base - 1.51, i + j, true);
       } else sash(glass, f, x, 1.85, base + 0.69, top - 0.64, i + j);
     }
     if (screen) studioScreen(mass, f, base, top);
