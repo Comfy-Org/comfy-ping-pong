@@ -2,7 +2,7 @@ import { charlottePoint, charlotteShopCurb } from './landmarks/Charlotte.js';
 import { abbeyVerge } from './props/BoushGardens.js';
 import { banks, panels } from './props/WalkRuns.js';
 import { plumeBays, plumePortals } from './landmarks/BoushMain.js';
-import { cityHallBays, galleryBays, galleryDoors, plumeReturn } from './landmarks/BoushPlume.js';
+import { cityHallBays, galleryBays, galleryDoors, harbourEntry, plumeReturn } from './landmarks/BoushPlume.js';
 import { courtBays, courtInset, greensEntry } from './landmarks/GreensCourt.js';
 import { boushBays } from './landmarks/BoushBays.js';
 import { courtEntries } from './landmarks/BoushCourt.js';
@@ -121,6 +121,7 @@ export function boushStreet(roads, avenues, kerbs, asphalt, mass, shadows, turf 
   collegeBlock(avenues, kerbs, asphalt, mass, turf, shadows);
   collegeApproach(roads, avenues, kerbs, asphalt, mass);
   plumeApproach(avenues, kerbs, asphalt, mass, turf, shadows);
+  harbourArrival(avenues, kerbs, asphalt, mass, turf, shadows);
   mainBlock(avenues, kerbs, asphalt, mass, shadows);
   watersideBend(roads, avenues, kerbs, asphalt, mass, turf, shadows);
   for (const [a, b] of [[375, 385], [417, 427.6]]) {
@@ -2568,6 +2569,82 @@ function garageMouth(garage, west, east, walks, fan) {
 // Plume crossing. The through lanes bend along the harbour. Run the
 // turn pocket out on the tower side, where the footway pinches.
 export const townPointLane = 1059794169;
+
+// The Brooke approach opens into the brick court between Harbour Place
+// and the quay deck. The surveyed service lanes remain the through aisles.
+function harbourArrival({ brick, walks, white, borders, trees }, kerbs, asphalt, mass, turf, shadows) {
+  const { ring } = building(407401890);
+  const { point: p } = edgeFrame(ring[10], ring[11]);
+  const { centre: x, nose } = harbourEntry;
+  const angle = Math.atan2(ring[10][1] - ring[11][1], ring[11][0] - ring[10][0]);
+  const lip = (line, side) => {
+    kerbs.ribbon(line, .62, false);
+    banks(mass, borders, line, 0, [side]);
+  };
+  brick.shape([p(1, 0), p(1, 10), p(7, 25.6), p(43, 25.6), p(69, 18.7),
+    p(69, 0), ...ring.slice(11, 16).reverse()]);
+  const [cx, cz] = p(x, 3.56);
+  shadows.pad(cx, STREET, cz, 4.16, 8.64, angle, 1.23, .59);
+  // Cut the head of the entrance apron back at the two parking runs.
+  // Leave a flush opening at the centre, in line with the doors.
+  const apron = [p(x - 3.59, 3.2), p(x - 3.59, nose - .43), p(x - 2.77, nose + .39),
+    p(x + 2.77, nose + .39), p(x + 3.59, nose - .43), p(x + 3.59, 3.2)];
+  asphalt.shape([p(3, 11.8), p(3, 4.6), ...curve(p(3, 4.6), p(3, 3.2), p(4.4, 3.2)).slice(1),
+    ...apron, p(56, 3.2), ...curve(p(56, 3.2), p(58, 3.2), p(58, 5.2)).slice(1), p(58, 12.5)]);
+  lip([p(4.4, 3.2), ...apron.slice(0, 3), p(x - 1.62, nose + .39)], [-1]);
+  lip([p(x + 1.62, nose + .39), ...apron.slice(3), p(56, 3.2)], [-1]);
+  // Two parking pockets opposite the doors. Ease the stone noses
+  // away from the cross aisle and end them before the Brooke walk.
+  for (const sign of [-1, 1]) {
+    const at = (a, d) => p(x + sign * a, d);
+    const inner = [at(3.26, 24.65), ...curve(at(3.26, 22.68), at(3.26, 20.94), at(5, 20.94)),
+      at(16.7, 20.94), ...curve(at(16.7, 20.94), at(18.36, 20.94), at(18.36, 19.28)).slice(1),
+      at(18.36, 17.04), ...curve(at(18.36, 17.04), at(18.36, 15.6), at(19.8, 15.6)).slice(1)];
+    lip(inner, sign);
+    asphalt.shape([at(0, 12), at(0, 24.65), ...inner, at(19.8, 12)]);
+    // The west verge tapers back inside the river edge.
+    turf.shape([...inner, at(sign < 0 ? 16 : 19.8, 24.65)]);
+    // Leave room for the full crown inside the tapered western bed.
+    for (const t of [7.1, sign < 0 ? 13.5 : 15.7]) {
+      trees.push({ at: at(t, 23), id: -41800 - trees.length, size: .83 });
+    }
+    for (let j = 0; j <= 5; j++) {
+      const u = 4.04 + j * 2.72;
+      white.ribbon([at(u, 3.59), at(u, 8.33)], .082, false);
+      white.ribbon([at(u, 15.7), at(u, 20.54)], .082, false);
+    }
+  }
+
+  // Return the inner gutter around the east end of the parking
+  // court. The opposite radius stops short of the skew footway.
+  const lower = [...curve(p(58, 7.2), p(58, 9.55), p(60.35, 9.6)),
+    ...curve(p(63.16, 9.64), p(65.18, 9.67), p(64.87, 7.42))];
+  const upper = [p(43.56, 15.6), ...curve(p(63.86, 15.65), p(65.89, 15.69), p(66.16, 17.77))];
+  lip(lower, -1);
+  lip(upper, 1);
+  asphalt.shape([p(43.56, 11.8), p(57.7, 11.8), ...lower, p(68.55, 12.7),
+    p(68.7, 17.77), ...upper.slice().reverse()]);
+  turf.shape([p(44.15, 16.1), p(62.4, 16.21), p(62.1, 19.41), p(44.15, 24.32)]);
+  for (const t of [48, 56]) trees.push({ at: p(t, 18.3), id: -41800 - trees.length, size: .88 });
+
+  // Flare the apron into the diagonal opening at the last bend.
+  const quay = building(407401872).ring;
+  const gate = edgeFrame(quay[2], quay[3]);
+  const drive = plan.roads.find(r => r.id === 400596300);
+  const [mouth, bend, turn, neck, broad, fork, crossing] = drive.pts;
+  const spur = edgeFrame(bend, mouth);
+  const approach = [spur.point(0, -3), gate.point(1.1), gate.point(gate.length - 1.1), spur.point(0, 3)];
+  asphalt.shape(approach);
+  brick.shape([quay[6], ...quay.slice(1, 6).reverse(), [-351.5, 670.5],
+    [-357.3, 666], ...ring.slice(15, 21).reverse(), p(57, 9), p(64, 19.3), [-347.6, 617.2]]);
+  // The public walk continues over the driveway at grade.
+  const aisle = edgeFrame(fork, crossing);
+  const eastBank = [bend, turn, neck, broad, fork, aisle.point(aisle.length - 2.05)];
+  banks(mass, borders, eastBank, drive.width, [-1]);
+  banks(mass, borders, [bend, turn, neck, broad, edgeFrame(broad, fork).point(14.5)], drive.width, [1]);
+  walks.ribbon([[-347.5, 657.3], [-347.72, 625.1], [-350.1, 622.9], [-350.14, 616]], 1.82, false);
+}
+
 function plumeApproach({ brick, walks, downtown, borders, trees, landings, white, yellow, bars, crossingBed }, kerbs, asphalt, mass, turf, shadows) {
   // Ease the west lane out below the pump station. Take the curb
   // ends and the two dropped crossings from the same asphalt edge.

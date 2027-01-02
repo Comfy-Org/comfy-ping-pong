@@ -663,6 +663,36 @@ function boushGallery(mass, formwork, glass, f, podium, rise, floors) {
   band(-0.08, wing + 0.63, top + 1.85, top + 2.14, 0.51, precast, back - 0.09);
 }
 
+// The service lane ends on the splayed bay, south of the long wall.
+// Fold the concrete beams round that corner above the clear opening.
+function quayDrive(mass, formwork, { length: w, point, band }, splay, podium, rise, top) {
+  const spans = splay ? 1 : 5;
+  const concrete = (a, b, y, h, d) => {
+    band(a, b, y, h, d, precast, -.49);
+    brickFace(formwork, point(a, d), point(b, d), h, precast, y, { rise: y, offset: a, scale: 1.6 });
+  };
+  for (let j = 0; j <= spans; j++) {
+    const x = w * j / spans, half = splay ? 1.07 : .41;
+    const l = Math.max(0, x - half), r = Math.min(w, x + half);
+    const high = top + (j % 2 ? 1.22 : 1.57);
+    concrete(l, r, .07, high, .19);
+    band(l - .04, r + .04, high, high + .16, .26, cornice, -.54);
+    if (j === spans) continue;
+    const end = w * (j + 1) / spans - half;
+    for (let k = splay ? 0 : -1; k <= 3; k++) {
+      const y = k < 0 ? .08 : podium + k * rise;
+      concrete(r, end, k < 0 ? y : y - .46, y + .69, .025);
+      band(r, end, y + .69, y + .82, .12, cornice, -.53);
+      band(r, end, y + 1.05, y + 1.13, -.18, silver, -.26);
+      if (k < 3) {
+        const beam = podium + (k + 1) * rise;
+        band(r, end, beam - .77, beam - .39, -.47, slate, -1.08);
+        band(r, end, beam - .88, beam - .39, -3.22, cornice, -3.64);
+      }
+    }
+  }
+}
+
 // The two parking buildings share an open section. Span each floor
 // between piers, with a deep setback to the dark core. The larger
 // structure has a stone shop base and a diagonal glazed stair tower.
@@ -693,6 +723,7 @@ export function boushDeck(mass, formwork, glass, decks, { id, ring, top }, brick
   around(mass, ring, (f, i) => {
     if (city && i < 3) return; // handled together by cornerStair
     if (city && i === 3) return boushGallery(mass, formwork, glass, f, podium, rise, floors);
+    if (!city && (i === 2 || i === 3)) return quayDrive(mass, formwork, f, i === 2, podium, rise, top);
     if (!city && (i === 7 || i === 11)) return quayStair(mass, bricks, glass, f, podium, rise, top);
     if (!city && i >= 8 && i <= 10) return quayBays(mass, bricks, formwork, f, i === 9, podium, rise, top);
     const { length: w, point, band } = f;
@@ -733,14 +764,12 @@ export function boushDeck(mass, formwork, glass, decks, { id, ring, top }, brick
     const pitch = w / n;
     for (let j = 0; j < n; j++) {
       const l = j * pitch, r = l + pitch;
-      const drive = !city && i === 3 && j === 1;
       if (city && !cityHall) {
         band(l, r, 0, podium - 0.39, 0, stoneBase, -0.32);
         brickFace(formwork, point(l), point(r), podium - 0.45, stoneBase);
         lights(glass, f, l + 0.66, r - 0.66, 0.32, 4.06, 4, bronze, j);
       }
-      if (drive) band(l, r, podium - 1.6, podium, 0.17, stoneBase);
-      if (!city && !drive) {
+      if (!city) {
         band(l, r, 0.07, 0.98, 0.08, precast, -0.26);
         band(l, r, 0.98, 1.12, 0.12, lintel, -0.3);
       }
@@ -849,14 +878,98 @@ function harbourRoof(mass, bricks, glass, decks, ring, cap, top) {
   }
 }
 
+// The cross drive on Brooke lines up with the deep, two-storey entrance.
+// The open sides of the shelter leave a straight walk to the glass doors.
+export const harbourEntry = { centre: 23.76, nose: 8.26 };
+function harbourShelter(mass, glass, { rect, point, band }) {
+  const { centre: x, nose } = harbourEntry;
+  const doors = face(mass, point(x - 3.1, -1.84), point(x + 3.1, -1.84));
+  lights(glass, doors, 0, 6.2, .04, 2.73, 4, silver);
+  lights(glass, doors, 0, 6.2, 2.8, 4.83, 4, silver);
+  for (const u of [0, 1.55, 3.1, 4.65, 6.2]) doors.band(u - .056, u + .056, 0, 4.9, .13, lintel);
+  doors.band(0, 6.2, 2.65, 2.86, .19, lintel);
+  for (const u of [2.94, 3.26]) doors.band(u - .04, u + .04, .87, 1.49, .22, lintel);
+  doors.band(1.55, 4.65, .02, .22, .17, silver);
+  band(x - 3.18, x + 3.18, 4.87, 5.06, .32, precast, -2.18);
+  const tone = FRONTAGE.awnings[1];
+  mass.loft(rect(x - 2.2, x + 2.2, nose, -1.94), rect(x - .12, x + .12, nose, -1.94),
+    3.39, 4.09, tone, { cap: true, soffit: true });
+  band(x - 2.2, x + 2.2, 3.09, 3.39, nose, tone, nose - .13);
+  for (const sign of [-1, 1]) {
+    const a = x + sign * 1.95;
+    band(a - .12, a + .12, 2.99, 3.16, nose - .14, lintel, -1.91);
+    band(a - .25, a + .25, 3.11, 3.39, nose - .13, tone, -1.92);
+    for (const d of [1, 4.66, nose - .4]) {
+      band(a - .085, a + .085, 0, 3, d + .085, lintel, d - .085);
+      band(a - .14, a + .14, 0, .19, d + .14, silver, d - .14);
+      if (sign > 0) band(x - 1.93, x + 1.93, 3.01, 3.23, d + .07, silver, d - .07);
+    }
+  }
+}
+
+// Broad brick parapets, alternating projecting bays and recessed
+// balcony floors. Carry the returns back to the inset glazing line.
+function harbourFront(mass, bricks, glass, f, east, lobby, rise, cap) {
+  const { length: w, point, band } = f;
+  const x = harbourEntry.centre;
+  const cuts = east ? [0, 5.8, w] : [0, 5.7, 10, 15.6, x - 3.55, x + 3.55, 31.4, 36.6, 40, w];
+  const brick = (a, b, low, high, d) => {
+    band(a, b, low, high, d, masonry[0], -2.22);
+    brickFace(bricks, point(a, d), point(b, d), high, masonry[0], low, { rise: low, offset: a });
+  };
+  for (let j = 0; j < cuts.length - 1; j++) {
+    const a = cuts[j], b = cuts[j + 1], left = a + .48, right = b - .42;
+    const entry = !east && j === 4;
+    const out = east ? .71 : [.26, 0, .46, .09, .32, .68, 1.39, .62, 1.32][j];
+    const high = cap + (out > 1 ? 1.46 : entry ? 1.12 : .63);
+    const back = face(mass, point(left, -2.06), point(right, -2.06));
+    for (const [l, r] of [[a, left], [right, b]]) {
+      brick(l, r, 0, lobby, 0);
+      brick(l, r, lobby, high, out);
+      const u = l === a ? r : l;
+      const p = point(u, out), q = point(u, -2.11);
+      brickFace(bricks, l === a ? p : q, l === a ? q : p, cap, masonry[2], lobby, { rise: lobby });
+    }
+    if (entry) {
+      harbourShelter(mass, glass, f);
+      brick(left, right, 4.94, lobby + rise, out);
+    } else {
+      brick(left, right, 0, .62, -.37);
+      const base = face(mass, point(left, -.37), point(right, -.37));
+      lights(glass, base, 0, right - left, .62, 3.2, 3, silver, j);
+      brick(left, right, 3.2, lobby, 0);
+    }
+    for (let k = entry ? 1 : 0; k < 8; k++) {
+      const y = lobby + k * rise;
+      lights(glass, back, 0, right - left, y, y + rise - .3, 3, lintel, j + k);
+      band(left, right, y - .26, y, out, precast, -2.22);
+      const sill = y + (j % 3 === 1 ? .23 : .78);
+      brick(left, right, y - .25, sill, out);
+      for (let h = sill + .08; h < y + 1.19; h += .2) {
+        band(left, right, h, h + .05, out - .07, lintel, out - .15);
+      }
+      const mid = (left + right) / 2;
+      band(mid - .035, mid + .035, sill, y + 1.2, out - .08, silver, out - .15);
+    }
+    brick(left, right, cap - .33, high, out);
+    band(a - .025, b + .025, high, high + .14, out + .08, cornice, -2.26);
+  }
+}
+
 // Harbour Place. Keep the mapped base and step the brick blades out
 // between the pale balcony rails, including the short returns to Boush.
 export function harbourPlace(mass, bricks, glass, decks, { ring, top }) {
   const cap = top - 3.28, lobby = 4.64, rise = (cap - lobby) / 8;
-  block(mass, ring, 0, cap, masonry[2], decks);
+  const shell = ring.flatMap((a, i) => {
+    if (i !== 10 && i !== 14) return [a];
+    const { point, length } = face(mass, a, ring[i + 1]);
+    return [a, point(.32), point(.32, -2.18), point(length - .32, -2.18), point(length - .32)];
+  });
+  block(mass, shell, 0, cap, masonry[2], decks);
   around(mass, ring, (f, i) => {
+    if (i === 10 || i === 14) return harbourFront(mass, bricks, glass, f, i === 14, lobby, rise, cap);
     const { length: w, point, band } = f;
-    const deep = [2, 4, 6, 9, 10, 15, 17, 21, 25].includes(i);
+    const deep = [2, 4, 6, 9, 15, 17, 21, 25].includes(i);
     const parapet = cap + (deep ? 0.46 : 0.94);
     band(0, w, cap, parapet, 0, masonry[0], -0.31);
     band(-0.04, w + 0.04, parapet, parapet + 0.13, 0.07, cornice, -0.37);
