@@ -2832,27 +2832,55 @@ function deckLink(mass, panes, outer, inner, top) {
     return ((a - x) * (v - b) - (b - z) * (u - a)) / ((dx - x) * (v - b) - (dz - z) * (u - a));
   };
   const step = (t, k, d = 0) => point(t, k * depth(t) + d);
-  const strip = (a, b, k, width) => [step(a, k, width), step(b, k, width),
-    step(b, k, -width), step(a, k, -width)];
-  const sill = 19.36, eave = 20.76, rise = top + 0.86 - eave;
+  const strip = (a, b, k, width, d = 0) => [step(a, k, d + width), step(b, k, d + width),
+    step(b, k, d - width), step(a, k, d - width)];
+  const sill = 19.36, eave = 20.84, peak = top + 0.86;
   mass.block([outer[0], outer[1], step(w, 1), step(0, 1)], { top: sill, tone: cornice, edges: false });
-  const n = Math.round(w / 1.54);
-  lights(panes, f, 0, w, sill, eave, n, precast);
-  panes.loft(strip(0, w, 0, 0.012), strip(0, w, 1, 0.012), eave, eave + rise, windows[3]);
-  for (let i = 0; i <= n; i++) {
-    const t = w * i / n, half = i === 0 || i === n ? 0.15 : 0.054;
-    band(t - half, t + half, sill, eave, 0.14, lintel, -0.08);
-    const rib = k => strip(t - half, t + half, k, 0.14);
-    mass.loft(rib(0), rib(1), eave, eave + rise, lintel, { cap: true });
+  // The gallery rises out of the deck on a low stone sill. A short
+  // cross gable breaks through the slope above the central bay.
+  const bays = 2 * Math.round(w / 2.6), pitch = w / bays;
+  const mid = w / 2, left = mid - 2 * pitch, right = mid + 2 * pitch;
+  band(0, w, sill, sill + 0.22, 0.18, precast, -0.21);
+  lights(panes, f, 0, w, sill + 0.22, eave, bays, slate);
+  band(0, w, eave - 0.16, eave, 0.2, lintel, -0.16);
+  // The two surveyed edges are skew. Pitch every light to its own
+  // back edge so the glass can't cut across the intermediate rafters.
+  for (let i = 0; i <= bays; i++) {
+    const t = pitch * i, end = i === 0 || i === bays;
+    const half = end || Math.abs(i - bays / 2) === 2 ? 0.111 : 0.053;
+    band(t - half, t + half, sill, eave, 0.16, lintel, -0.08);
+    if (i < bays) {
+      const pane = k => strip(t + 0.044, t + pitch - 0.044, k, 0.014);
+      panes.loft(pane(0), pane(1), eave, peak, windows[i % 3 === 1 ? 1 : 3]);
+    }
+    const rib = k => strip(t - half, t + half, k, 0.17);
+    mass.loft(rib(0), rib(1), eave, peak + 0.09, lintel, { cap: true });
   }
-  for (const k of [0, 1 / 3, 2 / 3, 1]) {
-    const y = eave + rise * k;
-    mass.block(strip(0, w, k, 0.095), { base: y - 0.055, top: y + 0.055, tone: silver, edges: false });
+  for (const k of [0.32, 0.65, 1]) {
+    const y = eave + (peak - eave) * k;
+    mass.block(strip(0, w, k, 0.13), { base: y - 0.043, top: y + 0.043, tone: silver, edges: false });
   }
+  // The gable dies into the back flashing. Project the glazed end
+  // just past the gutter and carry its white ribs over both pitches.
+  const crown = peak + 0.72, nose = 0.42;
+  const gable = (a, b) => [point(a, nose), point(b, nose), step(b, 1), step(a, 1)];
+  panes.loft(gable(left, right), gable(mid - 0.04, mid + 0.04), eave, crown, windows[1]);
+  band(left, right, eave - 0.18, eave, nose + 0.08, precast, -0.12);
+  for (const side of [-1, 1]) {
+    const foot = mid + side * 2 * pitch;
+    for (const k of [0, 0.33, 0.66, 1]) {
+      const rake = x => strip(x - 0.076, x + 0.076, k, 0.086, nose * (1 - k));
+      mass.loft(rake(foot), rake(mid), eave, crown, lintel, { cap: true });
+    }
+    const bar = mid + side * pitch;
+    band(bar - 0.05, bar + 0.05, eave, (eave + crown) / 2, nose + 0.06, lintel, 0);
+  }
+  band(mid - 0.08, mid + 0.08, eave, crown, nose + 0.07, lintel, 0);
+  mass.block(gable(mid - 0.13, mid + 0.13), { base: crown - 0.05, top: crown + 0.11, tone: silver, edges: false });
   for (const t of [0, w]) {
     const end = k => [step(t - 0.09, k), step(t + 0.09, k), step(t + 0.09, 1), step(t - 0.09, 1)];
     mass.block(end(0), { base: sill, top: eave, tone: precast });
-    mass.loft(end(0), end(0.994), eave, eave + rise, precast);
+    mass.loft(end(0), end(0.994), eave, peak, precast);
   }
 }
 
@@ -2906,6 +2934,15 @@ export function marketFront(mass, bricks, { ring }, decks, panes, shadows) {
     } else {
       brickFace(bricks, a, b, eave, arcade ? masonry[1] : brick[1], base, { rise: base });
     }
+    // The south parking deck pulls away at the stair. Continue the
+    // bond, battered base and stone belt down the exposed return.
+    if (i === outline.length - 2) {
+      const end = edgeFrame(ring[19], ring[20]).length;
+      const cheek = face(mass, a, point(end));
+      marketWing(mass, bricks, cheek);
+      brickFace(bricks, a, point(end), base, brick[1], 6.77, { rise: 6.77 });
+      band(0, end, belt, belt + 0.33, 0.085, precast);
+    }
     if (flank) return;
     if (!arcade) marketWing(mass, bricks, wall);
     band(0, w, belt, belt + 0.33, 0.085, precast);
@@ -2915,14 +2952,21 @@ export function marketFront(mass, bricks, { ring }, decks, panes, shadows) {
   eastRoof(mass, bricks, decks, outline, top, well, eave);
   deckLink(mass, panes, [ring[2], ring[3]], [ring[0], ring[5]], top);
   deckLink(mass, panes, [ring[23], ring[24]], [ring[19], ring[26]], top);
-  // The square stair head ends the south link at the bend.
+  // The south stair rises through the open slot between decks.
+  // Carry the bond down the exposed walls and step the pale coping
+  // around a recessed roof instead of closing the stair with a slab.
   const stair = [ring[20], ring[21], ring[22], [ring[22][0], ring[20][1]]];
-  mass.block(stair, { top: top + 0.58, tone: precast });
-  around(mass, stair, ({ length, band, point }) => {
-    brickFace(bricks, point(0), point(length), top + 0.32, masonry[1], 18.7);
-    band(-0.16, length + 0.16, top + 0.32, top + 0.62, 0.16, lintel, -0.22);
+  const landing = top - 0.48;
+  mass.block(stair, { top: landing, tone: precast, edges: false });
+  around(mass, stair, ({ length, band, point, rect }) => {
+    band(0, length, landing, top + 0.42, 0, brick[1], -0.42);
+    brickFace(bricks, point(0), point(length), top + 0.42, brick[1], 0.112, { rise: 0.112 });
+    band(-0.07, length + 0.07, belt, belt + 0.33, 0.07, precast);
+    mass.loft(rect(-0.04, length + 0.04, 0.04, -0.42), rect(-0.18, length + 0.18, 0.18, -0.46),
+      top + 0.42, top + 0.67, lintel, { cap: true });
+    band(-0.2, length + 0.2, top + 0.67, top + 0.76, 0.2, silver, -0.49);
   });
-  roofSheets(decks, stair, top + 0.59, 0);
+  roofSheets(decks, stair, landing + 0.03, 0, 0.86);
   eastArcade(mass, bricks, panes, shadows, f, bays);
   eastPlant(mass, decks, f, top, well, eave);
 }

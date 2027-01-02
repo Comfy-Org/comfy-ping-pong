@@ -813,10 +813,12 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
     return [d => point(0.15, sign * d * 0.12), d => point(0.86, sign * d)];
   };
   gutterPan(mass, [...stop(right, refuge[0], -1), ...rimStations.slice(0, -3), ...stop(left, tipB, 1).reverse()]);
-  // Fit the opposing walk between Cumberland and the parking court.
-  // The gap at its lower end accepts the full width of the crossing.
-  const far = [[309.73, 387.17], ...bend([305.42, 384.18], [301.27, 381.29], [298.52, 385.64]),
-    [293.8, 393.17], opposite(opening)];
+  // Ease the diagonal into the long side of the crossing. The
+  // straight gutter and the lowered lip finish on the same tangent.
+  const corner = opposite(19.35), northTurn = [298.52, 385.64];
+  const farBank = bend(edgeFrame(corner, northTurn).point(3.4), corner, opposite(opening + 12.9));
+  const far = [[309.73, 387.17], ...bend([305.42, 384.18], [301.27, 381.29], northTurn),
+    ...farBank, opposite(opening)];
   brick.shape([...far, [285.71, 412.87], [302.04, 421.6], [316.9, 392.08]]);
   const through = path(1334321218);
   // Finish the short arms of the eastern fork. Butt the transverse
@@ -854,17 +856,23 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
     [304.58, 410.47], [303.38, 415.18], [299.28, 415.68], [295.36, 414.1]], mass, borders, garden.turf);
   planting(garden, [296.03, 411.23], [299.61, 407.65], 0.7);
   rim(far, -1);
-  drain(far.at(-2), far.at(-1), 1);
+  drain(corner, far.at(-1), 1);
   // Follow the opposite curb round to the mouth of the parking
   // aisle. The concrete walk across the drive remains flush.
-  const lip = [opposite(-opening), ...bend([284.26, 415.77], [283.21, 417.46], [284.36, 418.4]),
-    [290.34, 423.58]];
-  gutter(far.slice(-4), -1, true);
+  const driveway = [290.34, 423.58];
+  const driveHeel = opposite(-7.08);
+  const lip = [opposite(-opening), ...bend(opposite(-4.36), driveHeel, edgeFrame(driveHeel, driveway).point(3.3)), driveway];
+  gutter([...farBank, far.at(-1)], -1, true);
   gutter(lip, -1, false);
-  asphalt.shape([far.at(-2), far.at(-1), ...lip.slice(0, -1), cumberland.pts[6], centre, bank.point(0)]);
+  // Join both stretches of asphalt along the mapped centreline.
+  // The driveway takes over at the end of the curved return.
+  const mouth = edgeFrame(cumberland.pts[6], cumberland.pts[7]);
+  asphalt.shape([far.at(-2), far.at(-1), ...lip.slice(0, -1),
+    mouth.point(0.48, cumberland.width / 2), cumberland.pts[6], centre, bank.point(0)]);
   brick.shape([[285.71, 412.87], ...lip, [304.09, 421.79], [302.04, 417.23]]);
   rim(lip, -1);
-  asphalt.shape([junction, [311.54, 383.06], ...far, [282.15, 409.24]]);
+  asphalt.shape([junction, [311.54, 383.06], ...far.slice(0, -1), bank.point(0),
+    ...cumberland.pts.slice(1, 4).reverse()]);
   brick.shape([[313.15, 389.22], [326.34, 394.58], [321.18, 412.54],
     [304.09, 421.79], [290.8, 417.86]]);
   grass.shape([[319.46, 398.16], [326.16, 401.17], [322.41, 412.87], [315.47, 412.05]]);
