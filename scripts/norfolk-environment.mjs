@@ -1,6 +1,8 @@
 // Public NWS observations and forecasts, and NOAA CO-OPS six-minute heights.
 // Only the local watcher talks to these services. No raw reports go on screen.
 import { mkdir, readFile, stat } from 'node:fs/promises';
+import { received } from '../src/cities/shared/DataFlow.js';
+import { responseJSON } from './shared/dataFlow.mjs';
 import { clamp, fair, fresh, localTime, minute, waterAt } from '../src/cities/norfolk/EnvironmentData.js';
 
 const number = v => typeof v === 'number' && Number.isFinite(v) ? v :
@@ -173,14 +175,28 @@ const feeds = [
 async function request(url) {
   const headers = { 'User-Agent': 'comfy-ping-pong/1.0 Norfolk environment watcher',
     Accept: url.startsWith(nws) ? 'application/geo+json' : 'application/json' };
-  const response = await fetch(url, { headers, signal: AbortSignal.timeout(10000) });
-  if (!response.ok) throw Error('HTTP ' + response.status);
-  return response.json();
+  return fetch(url, { headers, signal: AbortSignal.timeout(10000) });
+}
+
+// Count periods as received, including future ones, independently of
+// which sample the scene uses. A grid record is one timed field value.
+function recordsIn(key, data) {
+  if (data?.error) return null;
+  const p = data?.properties;
+  if (key === 'observation') return Number.isFinite(Date.parse(p?.timestamp)) ? 1 : null;
+  if (key === 'grid') {
+    const fields = Object.values(p ?? {}).filter(f => Array.isArray(f?.values));
+    return fields.length ? fields.reduce((n, f) => n + f.values.length, 0) : null;
+  }
+  const rows = key === 'measured' ? data?.data : key === 'predictions' ? data?.predictions : p?.periods;
+  if (!Array.isArray(rows)) return null;
+  const valid = key === 'hourly' ? r => r?.startTime && r.endTime : r => r?.t && r.v != null;
+  return rows.every(valid) ? rows.length : null;
 }
 
 // Separate clocks, requests and serial publication queues. The 20-second
 // heartbeat restores lost files after a build without calling either API.
-export function environmentWatcher(dist, publish, { read = request, clock = Date.now, cache } = {}) {
+export function environmentWatcher(dist, publish, { read = request, clock = Date.now, cache, flow } = {}) {
   const sources = {}, next = {}, writes = {}, previous = {};
   function save(name) {
     writes[name] = (writes[name] ?? Promise.resolve()).then(async () => {
@@ -214,10 +230,23 @@ export function environmentWatcher(dist, publish, { read = request, clock = Date
       } catch { /* Cold start or interrupted cache. */ }
     }
     const weather = typeof url === 'string' && url.startsWith(nws);
+    const sample = { attemptedAt: now, ok: false };
     try {
-      const data = await read(typeof url === 'function' ? url(now) : url);
-      sources[key] = (weather ? weatherSource : waterSource)(key, data, clock());
-    } catch (e) { console.warn(key, e.message); }
+      const result = await read(typeof url === 'function' ? url(now) : url);
+      const data = await responseJSON(result, sample);
+      if (flow) {
+        try {
+          const records = sample.empty ? 0 : recordsIn(key, data);
+          sample.ok = records !== null;
+          sample.records = records ?? 0;
+        } catch { console.warn('Data flow count unavailable'); }
+      }
+      if (!sample.empty) sources[key] = (weather ? weatherSource : waterSource)(key, data, clock());
+    } catch {
+      console.warn(key, 'environment reading unavailable');
+    } finally {
+      received(flow, weather ? 'weather' : 'water', sample);
+    }
     // Keep the request clock separate from sample freshness. A failed
     // request neither resets the observation's age nor invites a retry
     // before the next slot if the watcher restarts.

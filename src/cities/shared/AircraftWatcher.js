@@ -1,6 +1,8 @@
 // Node-only side of the feed. The browser never needs an ADS-B client.
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, stat } from 'node:fs/promises';
+import { responseJSON } from '../../../scripts/shared/dataFlow.mjs';
+import { received } from './DataFlow.js';
 import { liveUntil, parseAircraft } from './AircraftFeed.js';
 
 const day = 86400000;
@@ -28,7 +30,7 @@ function limits(state, response, now) {
 
 // A fast local heartbeat repairs dist after builds. Only the two
 // persisted source clocks can grant a request, even on a cold restart.
-export function aircraftWatcher(city, dist, publish, { cache, clock = Date.now, request = fetch }) {
+export function aircraftWatcher(city, dist, publish, { cache, clock = Date.now, request = fetch, flow, flowId = 'air' }) {
   const file = new URL(city.file ?? '__planes.json', dist), journal = new URL(city.journal ?? 'planes.json', cache);
   const ids = new Map();
   let state, running, published;
@@ -68,12 +70,16 @@ export function aircraftWatcher(city, dist, publish, { cache, clock = Date.now, 
     budget.next = now + interval;
     await save(); // A failed request or killed process still spends its slot.
     let response;
+    const sample = { source: key, attemptedAt: now, ok: false };
     try {
       response = await request(source.url, { signal: AbortSignal.timeout(10000), redirect: 'error',
         headers: { 'User-Agent': city.agent ?? 'city-aircraft/1.0', Accept: 'application/json' } });
       limits(budget, response, clock());
-      if (!response.ok) throw Error('HTTP ' + response.status);
-      const body = await response.json(), fetchedAt = clock();
+      const body = await responseJSON(response, sample), fetchedAt = clock();
+      if (sample.empty) {
+        sample.ok = true;
+        throw Error('Missing aircraft snapshot');
+      }
       // Raw addresses never leave this process. Keep a short grace period
       // so changing providers doesn't change the ID of a moving aircraft.
       for (const [hex, entry] of ids) if (fetchedAt - entry.at > 600000) ids.delete(hex);
@@ -82,6 +88,8 @@ export function aircraftWatcher(city, dist, publish, { cache, clock = Date.now, 
         ids.set(hex, { id, at: fetchedAt });
         return id;
       });
+      sample.records = (body.ac ?? body.aircraft).length;
+      sample.ok = true;
       state.snapshot = { fetchedAt, status: 'live', source: source.name, pollSeconds: source.seconds, ...parsed };
       budget.failures = 0;
     } catch {
@@ -91,6 +99,8 @@ export function aircraftWatcher(city, dist, publish, { cache, clock = Date.now, 
       budget.next = Math.max(budget.next, now + backoff);
       if (key === 'fallback' || state.snapshot?.source !== city.fallback.name) state.snapshot = offline(clock());
       console.warn('Aircraft source unavailable:', source.name, response?.status ?? 'network');
+    } finally {
+      received(flow, flowId, sample);
     }
     await save();
   }

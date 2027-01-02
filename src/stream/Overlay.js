@@ -63,6 +63,7 @@
  *   at the foot   how to support the stream: a QR code (made here: stream/Qr.js), and how much of
  *                 the month's goal has come in
  */
+import { dataFlowMeter } from '../cities/shared/DataFlowMeter.js';
 import { SidebarLayout } from './SidebarLayout.js';
 import { originalLabel } from './AgentLabel.js';
 import { discreet, showable } from './Discreet.js';
@@ -241,6 +242,11 @@ export class Overlay {
     el('b', '', this.cta).textContent = 'Drop ideas in chat';
     this.ctaRest = el('span', '', this.cta);
     this.ctaRest.textContent = ' · vote with !1 !2 !3';
+    // Reserve a fixed slot outside the card rotation, including while offline.
+    if (CITY_STREAM.flow) {
+      this.side.classList.add('has-flow');
+      dataFlowMeter(this.side, CITY_STREAM.flow, keys => CITY_STREAM.sources?.(this.side, keys));
+    }
     // And at its foot: how to support the stream.
     this.support = el('section', 'so-support', this.side);
     this.code = el('div', 'so-qr', this.support);
@@ -249,7 +255,7 @@ export class Overlay {
     this.giveTitle = el('p', 'so-give-title', give);
     this.giveBar = el('i', '', el('span', 'so-give-bar', give));
     this.giveSum = el('p', 'so-give-sum', give);
-    CITY_STREAM.sources?.(this.side);
+    CITY_STREAM.sources?.(this.side, CITY_STREAM.flow ? [] : undefined);
     // Over the walk, when it's Matt walking (Stream.js: host mode).
     this.tag = el('p', 'so-host', this.root);
     this.tag.textContent = 'Host driving';
@@ -1315,7 +1321,7 @@ export class Overlay {
       this._set(this.topTag, tag);
       this._set(this.topWhat, now.title);
       this._set(this.topNote, note);
-      this.topNote.hidden = !note;
+      this.topNote.hidden = !note || (!!CITY_STREAM.flow && note.toUpperCase() === tag);
       this.state.sidebar = { ...this.state.sidebar, building: { won: now.won, from: now.from, state: now.state, tag, title: now.title, note } };
       if (!this.panel) this._room();
     }

@@ -6,6 +6,9 @@ import { mkdir, readFile, rename, stat, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
 import { fields, message, seconds, table, text } from './hrt-gtfs.mjs';
+import { received } from '../src/cities/shared/DataFlow.js';
+import { norfolkFlow } from '../src/cities/norfolk/DataFlow.js';
+import { flowWriter } from './shared/dataFlow.mjs';
 import { environmentWatcher } from './norfolk-environment.mjs';
 import { busSnapshot, busTimetable } from './norfolk-buses.mjs';
 
@@ -71,15 +74,68 @@ export function timetable(bytes) {
   return { route, trips, schedule };
 }
 
-async function download(path) {
-  const res = await fetch('https://gtfs.gohrt.com/' + path, { signal: AbortSignal.timeout(12000) });
-  if (!res.ok) throw new Error('HRT HTTP ' + res.status);
-  return new Uint8Array(await res.arrayBuffer());
+// One response per input, regardless of the number of consumers. Leave
+// malformed bytes to the existing parsers so their fallback is unchanged.
+export async function download(path, flow, request = fetch) {
+  const archive = path.endsWith('.zip');
+  const sample = { attemptedAt: Date.now(), bytes: 0 };
+  let bytes;
+  try {
+    const res = await request('https://gtfs.gohrt.com/' + path, { signal: AbortSignal.timeout(12000) });
+    bytes = new Uint8Array(await res.arrayBuffer());
+    sample.bytes = bytes.byteLength;
+    if (!res.ok) throw new Error('HRT HTTP ' + res.status);
+  } catch (error) {
+    received(flow, archive ? 'schedules' : 'transit', { ...sample, ok: false });
+    throw error;
+  }
+  if (flow && !archive) {
+    try {
+      let records = 0;
+      for (const [key, entity] of fields(bytes)) {
+        if (key !== 2) continue;
+        if (!(entity instanceof Uint8Array)) throw Error('Invalid GTFS entity');
+        records++;
+      }
+      received(flow, 'transit', { ...sample, records });
+    } catch {
+      received(flow, 'transit', { ...sample, ok: false });
+    }
+  }
+  // Both timetable parsers below share the archive and report once after parsing.
+  return bytes;
 }
-async function publish(file, data) {
+export async function publish(file, data) {
   const tmp = new URL(file.href + '.' + process.pid + '.tmp');
   await writeFile(tmp, JSON.stringify(data) + '\n');
   await rename(tmp, file);
+}
+
+// One archive, two independent parsers. Schedules contribute bytes only.
+// A readable table suffices even if one mode has no service in the archive.
+export async function refreshSchedules(tables, { start, generate, flow, request }) {
+  let parsed = false;
+  const archive = await download('gtfs/google_transit.zip', flow, request).catch(err => {
+    if (generate) throw err;
+    console.warn('HRT static data:', err.message);
+  });
+  for (const [state, file, parse] of tables) {
+    if (!generate && state.next > start) continue;
+    state.next = start + (state.data ? 3600000 : 60000);
+    if (!archive) continue;
+    try {
+      const data = parse(archive);
+      parsed = true;
+      await publish(file, data);
+      state.data = data;
+      state.next = start + day;
+    } catch (err) {
+      if (generate) throw err;
+      console.warn(file.pathname, err.message);
+    }
+  }
+  if (archive) received(flow, 'schedules', { attemptedAt: start, bytes: archive.byteLength,
+    ok: parsed || !archive.byteLength });
 }
 
 async function main() {
@@ -102,15 +158,22 @@ async function main() {
     if (watch) await publish(pidFile, process.pid);
   }
   // No environment request is on the transit polling path.
+  let flow;
   if (watch) {
-    const tick = environmentWatcher(new URL('dist/', root), publish, { cache });
+    try {
+      flow = flowWriter(norfolkFlow, { file: new URL('dist/__dataflow.json', root),
+        journal: new URL('dataflow.json', cache), publish });
+      void flow.tick();
+      setInterval(flow.tick, 1000).unref();
+    } catch { console.warn('Data flow startup unavailable'); }
+    const tick = environmentWatcher(new URL('dist/', root), publish, { cache, flow });
     void tick();
     setInterval(tick, 20000).unref();
 
     // Keep even module initialization off the transit and weather paths.
     void Promise.all([import('../src/cities/shared/AircraftWatcher.js'), import('../src/cities/norfolk/Aircraft.js')])
       .then(([{ aircraftWatcher }, { airspace }]) => {
-        const planes = aircraftWatcher(airspace, new URL('dist/', root), publish, { cache });
+        const planes = aircraftWatcher(airspace, new URL('dist/', root), publish, { cache, flow });
         void planes();
         setInterval(planes, 5000).unref();
       }).catch(error => console.warn('Aircraft startup:', error.message));
@@ -130,24 +193,7 @@ async function main() {
     // A single GTFS download supplies both modes. Retain each last good
     // cache independently if a table changes or one parser rejects it.
     if (generate || Math.min(rail.next, buses.next) <= start) {
-      const archive = await download('gtfs/google_transit.zip').catch(err => {
-        if (generate) throw err;
-        console.warn('HRT static data:', err.message);
-      });
-      for (const [state, file, parse] of [[rail, railFile, timetable], [buses, busFile, busTimetable]]) {
-        if (!generate && state.next > start) continue;
-        state.next = start + (state.data ? 3600000 : 60000);
-        if (!archive) continue;
-        try {
-          const data = parse(archive);
-          await publish(file, data);
-          state.data = data;
-          state.next = start + day;
-        } catch (err) {
-          if (generate) throw err;
-          console.warn(file.pathname, err.message);
-        }
-      }
+      await refreshSchedules([[rail, railFile, timetable], [buses, busFile, busTimetable]], { start, generate, flow });
     }
     if (generate) {
       await publish(new URL('src/cities/norfolk/tide-schedule.json', root), rail.data.schedule);
@@ -155,7 +201,7 @@ async function main() {
     }
     try {
       await mkdir(new URL('dist/', root), { recursive: true });
-      const request = name => download('gtfs-rt/' + name + '.pb').catch(err => {
+      const request = name => download('gtfs-rt/' + name + '.pb', flow).catch(err => {
         console.warn(name, err.message);
       });
       const updates = request('TripUpdates'), alerts = request('Alerts');

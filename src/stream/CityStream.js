@@ -10,6 +10,7 @@
  *
  * Nothing here needs a browser but the city's own address (?city=).
  */
+import { norfolkFlow } from '../cities/norfolk/DataFlow.js';
 import { agentLabel, legacyLabel } from './AgentLabel.js';
 import { liveSources, newSidebar } from './LiveSources.js';
 import { city } from '../cities/index.js';
@@ -62,6 +63,8 @@ const CITIES = {
   norfolk: {
     folder: 'norfolk',
     sources: liveSources,
+    flow: norfolkFlow,
+    flowKey: 'stream-data-flow:norfolk',
     sidebarKey: 'stream-smooth-sidebar:norfolk',
     short: 'Norfolk',
     idle: 'Laying out downtown Norfolk',
@@ -79,6 +82,7 @@ export const CITY_STREAM = Object.freeze({
   // A separate launch decision. A profile can already have credits but still
   // be in the middle of a broadcast when the new rendering path arrives.
   smooth: !own?.sidebarKey || !streaming || newSidebar(window, own.sidebarKey),
+  flow: own?.flow && streaming && newSidebar(window, own.flowKey) ? own.flow : null,
   sources: updated ? own.sources : null,
   words: updated ? agentLabel : own ? legacyLabel : null,
   /** '/stream/' for San Francisco, '/stream/<city>/' for another. */

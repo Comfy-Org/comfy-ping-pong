@@ -1,14 +1,6 @@
-// One static sidebar line, shared with the data-flow meter. Add a key to
-// WIRED only when its watcher AND consumer ship. Polls, outages, and a
-// temporary switch to the aircraft fallback never change attribution.
-const labels = {
-  aircraft: 'adsb.fi (opendata.adsb.fi)',
-  fallback: 'adsb.lol (ODbL)',
-  traffic: '©TomTom',
-  water: 'NOAA',
-  weather: 'NWS',
-  transit: 'HRT',
-};
+// One reserved line. The meter selects active keys from this approved
+// vocabulary. Existing broadcasts without the meter keep their static line.
+import { flowSources as labels } from '../cities/norfolk/DataFlow.js';
 const WIRED = ['aircraft', 'fallback', 'water', 'weather', 'transit'];
 
 export function sourceLine(feeds = WIRED) {
@@ -16,9 +8,8 @@ export function sourceLine(feeds = WIRED) {
   return names.length ? 'Live sources: ' + names.join(', ') : '';
 }
 
-export function liveSources(side) {
-  const text = sourceLine();
-  if (!text) return;
+export function liveSources(side, feeds) {
+  const text = sourceLine(feeds);
   let line = side.querySelector('.so-sources');
   if (!line) {
     line = document.createElement('p');

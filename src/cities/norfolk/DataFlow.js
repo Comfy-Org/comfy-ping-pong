@@ -1,0 +1,25 @@
+// Only groups with a network consumer in the Norfolk watcher. Attribution
+// keys select approved copy in LiveSources, never text from a response.
+export const flowSources = {
+  aircraft: 'adsb.fi (opendata.adsb.fi)',
+  fallback: 'adsb.lol (ODbL)',
+  traffic: '©TomTom',
+  water: 'NOAA',
+  weather: 'NWS',
+  transit: 'HRT',
+};
+
+export const norfolkFlow = {
+  sources: flowSources,
+  city: 'norfolk', timeZone: 'America/New_York',
+  url: (import.meta.env?.DEV ? '/dist/' : '/') + '__dataflow.json',
+  feeds: {
+    transit: { label: 'transit', freshMs: 60000, credit: 'transit' },
+    weather: { label: 'weather', freshMs: 12 * 60000, credit: 'weather' },
+    water: { label: 'water', freshMs: 15 * 60000, credit: 'water' },
+    air: { label: 'air traffic', freshMs: 120000, credit: 'aircraft', alternatives: {
+      fallback: { credit: 'fallback', freshMs: 300000 },
+    } },
+    schedules: { label: 'schedules', freshMs: 26 * 3600000, live: false },
+  },
+};

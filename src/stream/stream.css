@@ -1,3 +1,5 @@
+@import '../cities/shared/DataFlowMeter.css';
+
 /*
  * Stream mode (?stream=1: stream/Stream.js). What of the game's own screen is put away while
  * nobody's playing, and what's shown with the walk instead (stream/Overlay.js): what's recently
@@ -451,3 +453,29 @@ body.stream .bocce { top: calc(var(--strip) + 0.8 * var(--u)); }
 .so-worldstats .so-foot { padding-top: calc(0.35 * var(--u)); font-size: calc(1.7 * var(--u)); }
 /* (The line under the cards takes a little of their room: the panel's gaps give some of it back.) */
 .so-side:has(> .so-cta:not([hidden])) { gap: calc(0.25 * var(--u)); }
+
+/* Keep the QR and its quiet border intact. The short building status
+   shares the tag row when it fits, leaving room for the incoming data. */
+.has-flow .so-top:not(.won) { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.has-flow .so-top:not(.won) .so-doing { flex: 0 0 100%; order: 1; }
+.has-flow .so-top:not(.won) .so-note { margin: 0; font-size: calc(1.55 * var(--u)); }
+.has-flow .so-what { font-size: calc(2.05 * var(--u)); }
+.has-flow .so-date { font-size: calc(1.92 * var(--u)); }
+.has-flow:has(.so-notice:not([hidden])) .so-what { -webkit-line-clamp: 2; }
+.has-flow .so-sources:empty { visibility: hidden; }
+.has-flow .so-top { padding-block: calc(.58 * var(--u)); }
+.has-flow .so-top.won .so-tag { font-size: calc(1.42 * var(--u)); }
+.has-flow .so-top.won .so-note { font-size: calc(1.48 * var(--u)); }
+.has-flow .so-world-fig b { font-size: calc(2.15 * var(--u)); }
+.has-flow .so-world-fig span { font-size: calc(1.5 * var(--u)); }
+.has-flow .so-world-fig:last-child { display: flex; align-items: baseline; gap: var(--u); }
+.has-flow .so-worldstats .so-foot { font-size: calc(1.5 * var(--u)); }
+.has-flow .so-vote .so-foot { padding-top: calc(.35 * var(--u)); }
+.has-flow .so-deck { container: flow-deck / size; }
+@container flow-deck (height < 25vw) {
+  .so-world { grid-template-columns: 1fr; gap: calc(.2 * var(--u)); }
+  .so-world-fig, .has-flow .so-world-fig:last-child { display: flex; align-items: baseline; gap: var(--u); padding-block: calc(.1 * var(--u)); }
+  .has-flow .so-world-fig b { width: 34%; font-size: calc(1.95 * var(--u)); }
+  .has-flow .so-world-fig span { margin: 0; font-size: calc(1.7 * var(--u)); }
+  .has-flow .so-vote .so-opts { gap: calc(.42 * var(--u)); }
+}

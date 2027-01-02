@@ -1,0 +1,27 @@
+.so-dataflow {
+  flex: none; width: 100%; height: calc(4.55 * var(--u)); box-sizing: border-box;
+  contain: strict; overflow: hidden; display: grid; align-items: center;
+  grid-template-columns: 49% 19% 32%; padding-inline: var(--zone-in);
+  border-radius: calc(.3 * var(--u)); background: var(--zone-foot);
+  font: 500 calc(1.38 * var(--u)) / 1.05 var(--sign); color: var(--mist);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.so-dataflow b { display: block; color: var(--fog); font-size: calc(2.2 * var(--u)); line-height: 1.02; }
+.so-dataflow .flow-active { text-align: right; }
+.so-dataflow .flow-active b { color: #92e5d5; }
+.flow-tracks { display: grid; align-items: center; height: 73%; }
+.flow-line {
+  position: relative; height: max(1px, calc(.1 * var(--u)));
+  background: currentColor; color: #43616a;
+}
+.flow-line::before, .flow-line::after {
+  content: ''; position: absolute; top: 50%; transform: translateY(-50%);
+  height: calc(.36 * var(--u)); aspect-ratio: 1; border-radius: 50%; background: currentColor;
+}
+.flow-line::after { right: 0; }
+.flow-line.active { color: #508e8c; }
+.flow-line.active::before { color: #92e5d5; }
+.flow-pulse {
+  position: absolute; width: 100%; top: calc(-.12 * var(--u)); opacity: 0;
+  height: calc(.34 * var(--u)); background: linear-gradient(90deg, transparent, #fff 16%, transparent 20%);
+}
