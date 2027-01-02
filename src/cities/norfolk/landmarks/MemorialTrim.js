@@ -62,14 +62,33 @@ export function stairJoints(length) {
   return cuts;
 }
 
-// Small recessed lights in the five bays, with low tapered stone
-// bowls on the landing to either side of the central stair rails.
-export function porticoFittings(mass, { point, length }, shadows, pitch, landing, beam) {
+// Return the moulding around all four edges of each ceiling recess.
+// The bronze light stays on the column centreline, slightly behind
+// the middle of the coffer to leave room for the front architrave.
+function porticoCeiling(mass, { rect }, x, pitch, beam, ring) {
+  const half = pitch / 2 - 0.88;
+  const field = d => rect(x - half + d, x + half - d, -0.58 - d, -3.44 + d);
+  const opening = d => field(d).reverse();
+  mass.block(field(0), { holes: [opening(0.076)], base: beam - 0.108, top: beam - 0.02,
+    tone: t.lintel, soffit: true, edges: false });
+  mass.loft(opening(0.076), opening(0.133), beam - 0.108, beam - 0.061, granite);
+  mass.loft(opening(0.133), opening(0.168), beam - 0.061, beam - 0.056, t.lintel);
+  mass.loft(opening(0.168), opening(0.168), beam - 0.056, beam - 0.02, t.cornice);
+  mass.block(field(0), { base: beam - 0.02, top: beam, tone: t.precast, soffit: true, edges: false });
+
+  // The shallow lens projects below a stepped bezel and mounting ring.
+  mass.loft(ring(0.249), ring(0.272), beam - 0.054, beam - 0.02, stone, { soffit: true });
+  mass.loft(ring(0.214), ring(0.228), beam - 0.086, beam - 0.054, t.bronze, { soffit: true });
+  mass.loft(ring(0.188), ring(0.199), beam - 0.098, beam - 0.086, t.shop, { soffit: true });
+  mass.loft(ring(0.116), ring(0.166), beam - 0.118, beam - 0.098, t.lintel, { soffit: true });
+}
+
+// Low tapered stone bowls on the landing to either side of the stair.
+export function porticoFittings(mass, f, shadows, pitch, landing, beam) {
   for (let i = -2; i <= 2; i++) {
-    const centre = point(length / 2 + i * pitch, -2.13);
+    const x = f.length / 2 + i * pitch, centre = f.point(x, -2.13);
     const ring = r => circle(centre, r, 20);
-    mass.loft(ring(0.205), ring(0.228), beam - 0.098, beam - 0.044, t.bronze, { soffit: true });
-    mass.loft(ring(0.149), ring(0.17), beam - 0.118, beam - 0.098, t.lintel, { soffit: true });
+    porticoCeiling(mass, f, x, pitch, beam, ring);
     if (Math.abs(i) !== 1) continue;
 
     // Turn the rim back down inside the bowl. Keep the whole foot
@@ -140,13 +159,10 @@ export function doorTrim({ panel, band }, x, garden) {
       band(u - 0.045, u + 0.045, head, transom, -0.24, t.stationBrick, -0.44);
       const jamb = x + s * 1.194;
       band(jamb - 0.063, jamb + 0.063, bottom, 6.06, -0.085, t.stationBrick, -0.46);
-      rail(a - 0.4, a + 0.4, 2.21, 0.052, t.bronze);
-      for (const h of [2.24, 2.84]) {
-        const pull = x + s * 0.116;
-        band(pull - 0.064, pull + 0.064, h, h + 0.124, -0.27, t.bronze, -0.405);
-      }
+      band(jamb - 0.038, jamb + 0.038, bottom, 5.99, -0.063, t.bronze, -0.085);
     }
   }
+  if (!garden) return;
   for (let i = -1; i <= 1; i++) {
     const a = x + i * half / 2;
     rail(a - 0.025, a + 0.025, head + 0.07, transom - head - 0.07, t.stationBrick);

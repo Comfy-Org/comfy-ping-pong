@@ -114,35 +114,68 @@ function raisedField(mass, { point, panel }, x, half, bottom, top, back, front, 
   panel(x - w, x + w, bottom + bevel, top - bevel, tone, front);
 }
 
+// Round pulls and turned collars on the narrow meeting stiles.
+// The full backplate fits between the centre joint and panel bevel.
+function porticoPull(mass, f, x) {
+  raisedField(mass, f, x, 0.059, 2.193, 3.017, -0.32, -0.299, 0.012, bronze);
+  const axis = d => f.point(x, d);
+  const grip = axis(-0.181);
+  for (const y of [2.31, 2.9]) {
+    tube(mass, axis(-0.299), y, axis(-0.28), y, 0.047, shop, 0.043, 16);
+    tube(mass, axis(-0.28), y, axis(-0.252), y, 0.035, bronze, 0.021, 12);
+    tube(mass, axis(-0.252), y, grip, y, 0.021, shop, 0.021, 12);
+    tube(mass, grip, y - 0.029, grip, y + 0.029, 0.031, shop, 0.031, 12);
+    tube(mass, grip, y - 0.038, grip, y - 0.029, 0.022, shop, 0.031, 12);
+    tube(mass, grip, y + 0.029, grip, y + 0.038, 0.031, shop, 0.022, 12);
+  }
+  tube(mass, grip, 2.348, grip, 2.862, 0.022, shop, 0.022, 12);
+}
+
 // Recess the double doors behind the two middle columns. The return
 // walls and threshold are part of the cut in the hall, above the steps.
 function portal(mass, glass, f, x) {
   const { band, panel, point } = f;
   doorTrim(f, x, false);
   const l = x - 1.26, r = x + 1.26;
-  band(l, r, landing, landing + 0.06, 0.15, stone, -0.47);
+  mass.loft(f.rect(l, r, 0.15, -0.47), f.rect(l, r, 0.054, -0.47),
+    landing, landing + 0.06, stone, { cap: true });
   panel(l, r, landing + 0.06, 6.06, bronze, -0.44);
   for (const side of [-1, 1]) {
     const t = x + side * 0.54;
-    panel(t - 0.51, t + 0.51, 1.36, 4.76, stationBrick, -0.39);
-    // The red leaves are panelled up to the glazed transom.
+    band(t - 0.528, t + 0.528, 1.32, 4.76, -0.372, stationBrick, -0.44);
+    // Carry both stiles past the three raised panels. The lower
+    // cross rail is wider than the rail between the two tall panels.
+    for (const u of [t - 0.459, t + 0.459]) {
+      band(u - 0.069, u + 0.069, 1.34, 4.705, -0.32, stationBrick, -0.38);
+    }
+    const rail = f.rect(t - 0.39, t + 0.39, -0.324, -0.38);
+    for (const [base, top] of [[1.34, 1.53], [2.19, 2.4], [3.39, 3.57], [4.56, 4.705]]) {
+      mass.block(rail, { base, top, tone: stationBrick, roof: stationBrick, soffit: true, edges: false });
+    }
     for (const [low, high] of [[1.53, 2.19], [2.4, 3.39], [3.57, 4.56]]) {
       panel(t - 0.39, t + 0.39, low, high, bronze, -0.359);
       raisedField(mass, f, t, 0.365, low + 0.025, high - 0.025, -0.358, -0.304, 0.061, enamel);
     }
-    band(t - 0.51, t + 0.51, 1.34, 1.46, -0.29, shop, -0.4);
-    const pull = x + side * 0.116;
-    for (const y of [2.28, 2.87]) band(pull - 0.04, pull + 0.04, y, y + 0.06, -0.18, shop, -0.4);
-    band(pull - 0.026, pull + 0.026, 2.28, 2.93, -0.15, shop, -0.21);
+    raisedField(mass, f, t, 0.491, 1.352, 1.478, -0.325, -0.302, 0.012, shop);
+    porticoPull(mass, f, x + side * 0.081);
     const jamb = x + side * 1.38;
     band(jamb - 0.12, jamb + 0.12, landing, 6.06, 0.18, stone);
     band(jamb - 0.17, jamb + 0.17, 5.86, 6.06, 0.23, lintel);
+  }
+  // Mitred red stops on the four transom lights. Tie the centre
+  // bar to the joint in the doors and return the sill over the head.
+  for (let i = -1; i <= 1; i++) {
+    const u = x + i * 0.54;
+    band(u - 0.03, u + 0.03, 4.9, 5.91, -0.321, bronze, -0.44);
+    raisedField(mass, f, u, 0.03, 4.9, 5.91, -0.321, -0.271, 0.014, enamel);
   }
   for (let i = 0; i < 4; i++) {
     const t = x - 1.08 + i * 0.54;
     glass.panel(point(t + 0.03), point(t + 0.51), 4.93, 5.9, slate, -0.34, windows[3]);
   }
   band(l, r, 4.77, 4.9, -0.26, stationBrick, -0.44);
+  band(x - 1.11, x + 1.11, 4.864, 4.93, -0.226, enamel, -0.4);
+  band(x - 1.08, x + 1.08, 5.886, 5.918, -0.266, enamel, -0.4);
   band(l - 0.21, r + 0.21, 5.99, 6.06, 0.221, cornice, -0.39);
   band(l - 0.26, r + 0.26, 6.06, 6.33, 0.18, stone);
   for (let i = -7; i <= 7; i++) {
@@ -542,15 +575,8 @@ function portico(mass, f, columnPitch, shadows) {
     porticoColumn(mass, f, x, landing, beam);
   }
 
-  // Return the architrave to the wall over each column. Leave the
-  // five ceiling fields recessed between the beams and front fascia.
+  // The front fascia closes the ends of the five ceiling recesses.
   f.band(0.18, w - 0.18, beam - 0.15, beam, -0.27, stone, -0.58);
-  for (let i = 0; i < 5; i++) {
-    const a = 1.3 + i * columnPitch + 0.88, b = a + columnPitch - 1.76;
-    f.band(a, b, beam - 0.045, beam, -0.58, cornice, -3.44);
-    for (const x of [a, b - 0.09])
-      f.band(x, x + 0.09, beam - 0.093, beam - 0.045, -0.58, lintel, -3.44);
-  }
   corniceCourses(mass, d => rect(0.14 - d, w - 0.14 + d, -0.26 + d, -3.64));
   // Cross gable above the open porch. End its ridge at the roof well.
   gable(mass, rect(0.08, w - 0.08, -0.08, -ridgeDepth + wellHalf), porchPeak,
