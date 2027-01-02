@@ -1,5 +1,6 @@
 import { FRONTAGE as t } from '../materials.js';
-import { brickFace, face, lights } from './StreetFront.js';
+import { roofSheets } from './parts.js';
+import { around, brickFace, face, lights } from './StreetFront.js';
 
 // Keep the two landings on the surveyed approach. A narrow light
 // at either end closes the colonnade against the solid brick wings.
@@ -392,7 +393,7 @@ function dockFrame(glass, f, x, half, wall) {
 
 // Fold the blades out from a dark backing. The centre post and side
 // channels cover their ends both on the roof and in the brick court.
-function intake(mass, { panel, band, rect }, x, y, half) {
+function intake(mass, { panel, band, rect }, x, y, half, inset = 0) {
   const l = x - half, r = x + half;
   panel(l, r, y, y + 1.07, t.recess, 0.056);
   for (let j = 0; j < 6; j++) {
@@ -401,8 +402,8 @@ function intake(mass, { panel, band, rect }, x, y, half) {
       h, h + 0.104, t.silver, { cap: true, soffit: true });
   }
   for (const u of [l, x, r]) band(u - 0.04, u + 0.04, y, y + 1.07, 0.226, t.slate);
-  band(l - 0.11, r + 0.11, y - 0.09, y, 0.269, t.cornice);
-  band(l - 0.11, r + 0.11, y + 1.07, y + 1.17, 0.247, t.lintel);
+  band(l - 0.11, r + 0.11, y - 0.09, y, inset + 0.269, t.cornice);
+  band(l - 0.11, r + 0.11, y + 1.07, y + 1.17, inset + 0.247, t.lintel);
 }
 
 // The three open docks face the end of a parking rank. Keep the
@@ -525,28 +526,72 @@ function serviceDoors(mass, glass, wall, x, half, depth) {
   band(x - 0.52, x + 0.52, 2.727, 2.76, 0.49, t.shop, 0.26);
 }
 
-// The clerestory sits behind the street parapet. Shallow folded hoods
-// subdivide the long glazed strips, with intake blades at the short ends.
-export function clerestory(mass, f, end) {
+// The raised hall behind the Church Street parapet has eight bays
+// on either side. Set the glass behind the pale posts and turn the
+// metal hood back to the head of each group of three lights.
+function clerestoryBays(mass, glass, f, back) {
   const { length: w, band, rect } = f;
-  if (end) {
-    for (const x of [w * 0.25, w * 0.75]) intake(mass, f, x, 6.49, 2.1);
-  } else {
-    const pitch = (w - 2) / 8;
-    band(0.7, w - 0.7, 6.44, 6.54, 0.27, t.slate);
-    for (let i = 0; i <= 8; i++) {
-      const x = 1 + pitch * i;
-      band(x - 0.08, x + 0.08, 6.5, 7.73, 0.24, t.lintel);
+  const pitch = (w - 2) / 8;
+  lights(glass, back, 1, w - 1, 6.53, 7.56, 24, t.slate);
+  back.band(1, w - 1, 6.49, 6.598, 0.13, t.slate);
+  back.band(1, w - 1, 7.492, 7.56, 0.13, t.slate);
+  for (let i = 0; i <= 8; i++) {
+    const x = 1 + pitch * i;
+    band(x - 0.08, x + 0.08, 6.49, 7.71, 0.24, t.lintel, -monitorInset);
+    if (i === 8) break;
+    const l = x + 0.08, r = x + pitch - 0.08;
+    for (const u of [x + pitch / 3, x + 2 * pitch / 3]) {
+      back.band(u - 0.034, u + 0.034, 6.55, 7.56, 0.139, t.silver);
     }
-    for (let i = 0; i < 8; i++) {
-      const x = 1 + pitch * i;
-      const l = x + 0.07, r = x + pitch - 0.07;
-      mass.loft(rect(l, r, 0.48, 0), rect(l, r, 0.14, 0), 7.56, 7.71, t.silver, { soffit: true });
-      band(l, r, 7.49, 7.56, 0.48, t.slate, 0.41);
-      for (const u of [x + pitch / 3, x + 2 * pitch / 3]) {
-        band(u - 0.034, u + 0.034, 6.54, 7.56, 0.129, t.silver);
+    // Drain the sill over the base flashing. Separate the folded
+    // drip from the soffit, with a thin cheek at each end.
+    mass.loft(rect(l, r, 0.269, -monitorInset), rect(l, r, -0.18, -monitorInset),
+      6.49, 6.576, t.silver, { cap: true });
+    const hood = d => rect(l, r, d, d - 0.105);
+    mass.loft(hood(0.48), hood(0.054), 7.56, 7.71, t.silver, { cap: true, soffit: true });
+    band(l, r, 7.49, 7.56, 0.48, t.slate, 0.41);
+    for (const a of [l, r - 0.044]) {
+      mass.loft(rect(a, a + 0.044, 0.24, -0.04), rect(a, a + 0.044, 0.467, -0.04),
+        7.32, 7.56, t.lintel, { soffit: true });
+    }
+  }
+}
+
+// Keep the roof sheets and fan plinths on their existing levels.
+// One continuous upstand replaces the four overlapping corner caps.
+const monitorInset = 0.34;
+export function clerestory(mass, glass, decks, front) {
+  const rim = d => front.rect(6 - d, 57 + d, -8 + d, -36 - d);
+  const upper = rim(0), outline = [];
+  around(mass, upper, (f, i) => {
+    const { length: w, point } = f;
+    const back = face(mass, point(0, -monitorInset), point(w, -monitorInset));
+    outline.push(upper[i]);
+    const opening = (l, r) => outline.push(point(l), point(l, -monitorInset),
+      point(r, -monitorInset), point(r));
+    if (i % 2 === 0) {
+      opening(1, w - 1);
+      clerestoryBays(mass, glass, f, back);
+    } else {
+      for (const x of [w * 0.25, w * 0.75]) {
+        opening(x - 2.2, x + 2.2);
+        intake(mass, back, x, 6.49, 2.1, monitorInset);
       }
     }
+  });
+  const course = (ring, base, top, tone, options) =>
+    mass.block(ring, { base, top, tone, edges: false, ...options });
+  course(rim(0.205), 6.28, 6.49, t.slate);
+  course(outline, 6.49, 7.56, t.cornice);
+  course(upper, 7.56, 7.71, t.slate, { soffit: true });
+  course(rim(0.26), 7.71, 7.91, t.precast, { soffit: true });
+  course(rim(0.26), 7.91, 8.04, t.precast, { holes: [rim(-0.33).reverse()] });
+  course(rim(0.31), 8.04, 8.091, t.silver, { holes: [rim(-0.38).reverse()], soffit: true });
+  roofSheets(decks, upper, 7.94, 0);
+  // Short protective pads bridge the gap between the two fan banks.
+  for (let i = 0; i < 20; i++) {
+    const x = 19.8 + i * 1.17;
+    front.band(x, x + 1.145, 7.94, 7.976, -21.53, t.slate, -22.47);
   }
 }
 
@@ -560,26 +605,39 @@ export function postalReturn(mass, f) {
   for (let x = 8; x < length - 1; x += 16) rainHead(mass, f, x);
 }
 
-function rainHead(mass, { band, rect }, x) {
+function rainHead(mass, { band, rect, panel }, x) {
   band(x - 0.04, x + 0.2, 0.29, 5.14, 0.244, t.bronze);
   for (const h of [0.45, 2.25, 4.65]) band(x - 0.085, x + 0.245, h, h + 0.083, 0.27, t.roofs[1]);
   mass.loft(rect(x - 0.04, x + 0.2, 0.24, 0), rect(x - 0.34, x + 0.5, 0.41, 0),
     5.12, 5.46, t.bronze);
-  band(x - 0.34, x + 0.5, 5.46, 5.83, 0.41, t.bronze);
+  // Recess the overflow between the side folds of the collector.
+  band(x - 0.34, x + 0.5, 5.46, 5.83, 0.29, t.bronze);
+  panel(x - 0.18, x + 0.34, 5.55, 5.69, t.recess, 0.296);
+  for (const a of [x - 0.34, x + 0.34]) band(a, a + 0.16, 5.55, 5.69, 0.41, t.bronze, 0.29);
+  band(x - 0.34, x + 0.5, 5.46, 5.55, 0.41, t.bronze, 0.29);
+  band(x - 0.34, x + 0.5, 5.69, 5.77, 0.41, t.bronze, 0.29);
+  band(x - 0.23, x + 0.39, 5.528, 5.55, 0.455, t.silver, 0.29);
   band(x - 0.38, x + 0.54, 5.77, 5.85, 0.44, t.cornice);
 }
 
 // The long Church return has no openings. Break the brickwork at the
 // movement joints and fit a protective boot below each rainwater head.
-export function postalPlinth(mass, { length, band, rect, panel }) {
+export function postalPlinth(mass, brick, { length, band, rect, point }) {
   band(0, length, 0.04, 0.42, 0.119, t.cornice);
   band(0, length, 0.42, 0.49, 0.147, t.precast);
   for (let x = 8; x < length - 1; x += 8) {
     if (x % 16 === 0) {
       // Two masonry nibs leave the vertical seal visible between them.
       for (const dx of [-0.12, 0.28]) {
-        const a = x + dx;
-        band(a - 0.128, a + 0.128, 0.49, 5.73, 0.154, t.masonry[2]);
+        const a = x + dx, l = a - 0.128, r = a + 0.128;
+        band(l, r, 0.49, 5.73, 0.137, t.masonry[2]);
+        // Allow for the brick skin on all three faces. Carry the bond
+        // from the wall around both corners, measured from the right.
+        const bond = (p, q, offset) =>
+          brickFace(brick, p, q, 5.57, t.masonry[2], 0.59, { offset, rise: 0.59 });
+        bond(point(l + 0.017, 0.017), point(l + 0.017, 0.154), length - l);
+        bond(point(l, 0.137), point(r, 0.137), length - r);
+        bond(point(r - 0.017, 0.154), point(r - 0.017, 0.017), length - r - 0.137);
         band(a - 0.164, a + 0.164, 0.35, 0.59, 0.193, t.precast);
         band(a - 0.164, a + 0.164, 5.57, 5.76, 0.196, t.masonry[1]);
       }
@@ -589,7 +647,5 @@ export function postalPlinth(mass, { length, band, rect, panel }) {
     mass.loft(shoe(0.21, 0.45), shoe(0.148, 0.291), 0.06, 0.32, t.slate, { cap: true });
     band(x - 0.164, x + 0.324, 0, 0.079, 0.49, t.roofs[1]);
     band(x - 0.084, x + 0.244, 0.292, 0.39, 0.323, t.bronze);
-    panel(x - 0.174, x + 0.334, 5.55, 5.69, t.recess, 0.418);
-    band(x - 0.266, x + 0.426, 5.49, 5.55, 0.461, t.silver, 0.395);
   }
 }
