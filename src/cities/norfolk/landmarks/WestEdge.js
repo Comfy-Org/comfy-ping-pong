@@ -1,5 +1,7 @@
 import { roundBayHouse } from './RoundBayHouse.js';
-import { buteBayHouse, buteHouse, freemasonBay, freemasonPair, mansardHouse, yarmouthHouse } from './FreemasonStone.js';
+import {
+  buteBayHouse, buteCorner, buteHouse, freemasonBay, freemasonPair, mansardHouse, yarmouthHouse,
+} from './FreemasonStone.js';
 import { hunterHouse } from './HunterHouse.js';
 import { brambletonCourt } from './BrambletonCourt.js';
 import { dukeOutline, dukeWing } from './WestApartments.js';
@@ -67,7 +69,7 @@ const buteFronts = new Map([
 const houses = new Map([
   // edge, start, end, near, far, ridge rise
   [407401919, [1, 0.1, 28.3, 0, 7.7, 2.2]],
-  [407401926, [10, 0, 7.9, 0, 17.7, 2.5]],
+  [407401926, [10, -0.14, 9.73, 0, 11.24, 2.86]],
   [407401947, [14, 0.3, 14.4, 0, 22.2, 3.6]],
   [407403176, [3, 0.2, 44.4, 0, 14.1, 3.5]],
   [407401941, [7, 0.1, 12.6, 0, 9, 2.6]],
@@ -79,7 +81,7 @@ const houses = new Map([
 // The long fronts of the Freemason and Yarmouth rows have gabled
 // dormers. Index the street-facing slope on the hip, not the lot ring.
 const dormers = new Map([
-  [407401947, [0, 3]],
+  [407401926, [0, 1]], [407401947, [0, 3]],
   [407403176, [0, 10]], [407402941, [1, 3]], [407401933, [1, 10]],
 ]);
 
@@ -92,8 +94,8 @@ function houseRoof(mass, bricks, glass, wall, hip, id, eaves) {
   const lower = rect(l, r, -front, -back);
   const upper = rect(l + dx, r - dx, -front - dz, dz - back);
   mass.loft(lower, upper, eaves, eaves + rise, slate, { cap: true });
-  const terrace = id === 407403176;
-  if (terrace) terraceHip(mass, lower, dx, dz, eaves, rise);
+  const detailedHip = id === 407403176 || id === 407401926;
+  if (detailedHip) terraceHip(mass, lower, dx, dz, eaves, rise);
   const ridge = rect(l + dx - 0.06, r - dx + 0.06, -front - dz + 0.06, dz - back - 0.06);
   mass.block(ridge, { base: eaves + rise - 0.08, top: eaves + rise + 0.09, tone: bronze, edges: false });
 
@@ -105,7 +107,7 @@ function houseRoof(mass, bricks, glass, wall, hip, id, eaves) {
     const cap = eaves + rise + 0.78;
     const stack = (w, d) => rect(x - w, x + w, z + d, z - d);
     mass.block(stack(0.48, 0.32), { base: eaves, top: cap, tone: brown });
-    if (terrace) {
+    if (detailedHip) {
       // The last stack meets the end hip below the other three.
       const fraction = Math.min((x - l) / dx, (r - x) / dx, (-front - z) / dz);
       terraceStack(mass, bricks, stack, eaves + rise * fraction, cap);
@@ -128,12 +130,12 @@ function houseRoof(mass, bricks, glass, wall, hip, id, eaves) {
   for (let j = 0; j < n; j++) {
     const x = (j + 1) * slope.length / (n + 1);
     const box = slope.rect(x - 0.82, x + 0.82, -run * 0.24, -run * 0.7);
-    if (!terrace) mass.block(box, { base: sill, top: head, tone: lintel, edges: false });
+    if (!detailedHip) mass.block(box, { base: sill, top: head, tone: lintel, edges: false });
     const gable = face(mass, box[0], box[1]);
     // Count in from the outer hip on the clipped Yarmouth row.
     const detailed = id === 407401933 ? j >= 4 : yarmouthWall(id, side);
-    if (detailed) rowDormer(mass, gable, sill, head, terrace);
-    if (terrace) {
+    if (detailed) rowDormer(mass, gable, sill, head, detailedHip);
+    if (detailedHip) {
       dormerCheeks(mass, gable, run, eaves, rise, head);
       terraceDormer(mass, glass, gable, box, sill, head, j);
     } else {
@@ -255,6 +257,15 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
   const hall = id === 407401693;
   const studio = id === 407402585;
   const wall = i => face(mass, ring[i], ring[(i + 1) % ring.length]);
+  if (id === 407401926) {
+    // Keep the last Bute stoop on the axis of its brick path.
+    const front = wall(entrance);
+    const cuts = terraceCuts(mass, bricks, front, { id, top, tone, base, foot });
+    westWall(mass, glass, front, id, entrance, top, true, true, true);
+    buteCorner(mass, bricks, glass, decks, ring, cuts, top, tone);
+    houseRoof(mass, bricks, glass, wall, hip, id, top);
+    return true;
+  }
   const terrace = terraceWalls.get(id);
   const bay = id === 407401919;
   const outline = id === 1180514588 ? dukeOutline(ring)

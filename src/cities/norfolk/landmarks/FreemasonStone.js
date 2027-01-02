@@ -1,7 +1,7 @@
 import { FRONTAGE as t } from '../materials.js';
 import { curvedBands } from './BoulevardShops.js';
 import { dentils, flatArch, gableBrick, gableRakes, panelDoor, rainLeader } from './FreemasonJoinery.js';
-import { terraceHip, terraceStack } from './Yarmouth.js';
+import { basementGrille, terraceHip, terraceStack } from './Yarmouth.js';
 import { roofSheets } from './parts.js';
 import { bar } from './NorthTrim.js';
 import { brickFace, face, lights } from './StreetFront.js';
@@ -205,7 +205,7 @@ function mansardDoor(mass, glass, f, x) {
 
 // Cut the full height of each opening from the backing block, then
 // close the spandrels with the same brick courses as the piers.
-function houseWall(mass, bricks, glass, f, axes, top, doorX = null, tone = red) {
+function houseWall(mass, bricks, glass, f, axes, top, doorX = null, tone = red, lip = 0.15) {
   const street = doorX !== null;
   const { point, length: w, band } = f, cuts = [];
   const bond = (l, r, base, high) => brickFace(bricks, point(l), point(r), high, tone, base,
@@ -236,8 +236,8 @@ function houseWall(mass, bricks, glass, f, axes, top, doorX = null, tone = red) 
       fill(a, b, head, k ? top : split);
       band(a, b, sill, head, -0.254, t.recess, -depth);
       dividedSash(glass, f, x, half, sill, head, -0.224);
-      band(a - 0.084, b + 0.084, sill - 0.125, sill, 0.15, t.lintel, -0.31);
-      band(a - 0.126, b + 0.126, head, head + 0.186, 0.084, t.lintel, -0.31);
+      band(a - 0.084, b + 0.084, sill - 0.125, sill, lip, t.lintel, -0.31);
+      band(a - 0.126, b + 0.126, head, head + 0.186, Math.min(lip, 0.084), t.lintel, -0.31);
       if (!street) continue;
       for (const s of [-1, 1]) {
         const u = x + s * (half + 0.296);
@@ -250,14 +250,14 @@ function houseWall(mass, bricks, glass, f, axes, top, doorX = null, tone = red) 
   }
   bond(start, w, 0, top);
   const foot = (l, r) => {
-    band(l, r, 0, 0.4, 0.072, t.masonry[2]);
-    band(l, r, 0.4, 0.46, 0.092, t.cornice);
+    band(l, r, 0, 0.4, Math.min(lip, 0.072), t.masonry[2]);
+    band(l, r, 0.4, 0.46, Math.min(lip, 0.092), t.cornice);
   };
   if (street) {
     foot(0, doorX - 1.07);
     foot(doorX + 1.07, w);
   } else foot(0, w);
-  for (const h of [split + 0.028, split + 0.178]) band(0, w, h, h + 0.092, 0.088, t.masonry[2]);
+  for (const h of [split + 0.028, split + 0.178]) band(0, w, h, h + 0.092, Math.min(lip, 0.088), t.masonry[2]);
   return cuts;
 }
 
@@ -1034,4 +1034,56 @@ export function buteBayHouse(mass, bricks, glass, decks, ring) {
     [x + 0.037, z + 0.037], [x - 0.037, z + 0.037]];
   skirt.forEach((p, i) => mass.loft(seam(p), seam(crown[i]), eave + 0.14, eave + 2.46, t.bronze));
   mass.block(cap(0.2), { base: eave + 2.46, top: eave + 2.6, tone: t.bronze, edges: false });
+}
+
+// The two shoulders behind the last Bute stoop suggest a transverse
+// wing and a lower rear ell. Keep the surveyed jogs at both joins.
+// The sidewalk almost touches the gable, so keep its stonework flush.
+export function buteCorner(mass, bricks, glass, decks, ring, cuts, eave, tone) {
+  const middle = 6.14, rear = 5.32;
+  const wall = (a, b, top, axes, lip) => {
+    const f = face(mass, a, b);
+    const pockets = houseWall(mass, bricks, glass, f, axes, top, null, tone, lip);
+    f.band(0, f.length, top - 0.26, top - 0.14, 0.16, t.cornice);
+    f.band(0, f.length, top - 0.14, top, 0.23, t.lintel, -0.08);
+    if (top === eave) {
+      dentils(f, 0.12, f.length - 0.12, top - 0.39, 0.22, 0.39);
+      for (const x of axes) {
+        basementGrille(f, x);
+        for (const y of [eave / 2, eave]) flatArch(mass, f, x, y - 0.82, 0.57, 0.113);
+      }
+    }
+    return [a, ...pockets];
+  };
+  const block = (points, top) => mass.block(points, { top, tone, roof: t.slate, edges: false });
+  const heel = face(mass, ring[10], ring[9]).point(11.21);
+  block([ring[10], ...cuts, ...wall(ring[11], ring[12], eave, [1.86, 5.6, 9.34]),
+    ...wall(ring[12], ring[13], eave, []), ring[13],
+    ...wall(heel, ring[10], eave, [2.94, 6.25, 9.56])], eave);
+  brickFace(bricks, ring[13], heel, eave, tone, middle, { rise: middle });
+
+  // The short return beside the drive shelters the change of roof
+  // height. Carry the brick gable and attic light over the long side.
+  const end = face(mass, ring[7], ring[8]);
+  block([...wall(ring[13], ring[0], middle, [1.68, 4.93]),
+    ...wall(ring[0], ring[1], middle, [1.86]), ring[1], ring[2], ring[3], ring[6], ring[7],
+    ...houseWall(mass, bricks, glass, end, [1.57, 4.52, 7.47], middle, null, tone, 0.021),
+    ...wall(ring[8], ring[9], middle, []), ring[9], heel], middle);
+  for (const i of [1, 2, 6]) brickFace(bricks, ring[i], ring[i + 1], middle, tone, 0, { offset: 0 });
+  const span = 9.25;
+  gable(mass, bricks, decks, end, span, middle, 2.13, tone, true, white);
+  const lane = face(mass, end.point(end.length, -span), end.point(0, -span));
+  for (const gableEnd of [end, lane]) {
+    for (const x of [end.length / 2 - 0.51, end.length / 2 + 0.51]) {
+      roundLight(mass, glass, gableEnd, x, 0.29, middle + 0.27, middle + 0.89, 0.091);
+    }
+  }
+
+  // The rear walk flares into the drive crossing beside the last sill.
+  const yard = face(mass, ring[4], ring[5]);
+  block([...wall(ring[3], ring[4], rear, [1.54, 4.66]),
+    ...wall(ring[4], ring[5], rear, [1.02, 3.01]),
+    ...wall(ring[5], ring[6], rear, [1.54, 4.66], 0.084), ring[6]], rear);
+  gable(mass, bricks, decks, yard, 6.32, rear, 1.27, tone, false, white);
+  rainLeader(mass, yard, 0.19, rear, 0.17, t.bronze);
 }
