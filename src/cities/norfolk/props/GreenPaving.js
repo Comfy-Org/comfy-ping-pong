@@ -834,42 +834,54 @@ export class GreenPaving extends Flat {
   gallery([a, b], [c, d], shadows) {
     const distance = (p, q) => Math.hypot(q[0] - p[0], q[1] - p[1]);
     const length = distance(mix(a, b, 0.5), mix(c, d, 0.5));
-    const width = (distance(a, b) + distance(c, d)) / 2;
     const point = (s, t) => mix(mix(a, c, s / length), mix(b, d, s / length), t);
     const slab = (s, e, l, r, color, tone, bevel = 0.016) =>
       this.stone([point(s, l), point(s, r), point(e, r), point(e, l)], color, tone, bevel);
     const bays = Math.max(1, Math.round(length / 5.9)), pitch = length / bays;
-    const half = 0.19, edge = 0.11;
+    const half = 0.16, edge = 0.11;
     for (let j = 0; j < bays; j++) {
       const start = j * pitch, end = (j + 1) * pitch;
       const from = j ? start + half : start;
       const to = j + 1 < bays ? end - half : end;
 
-      // Carry the slate edge and limestone fillet through each key.
-      const cuts = Math.max(1, Math.round(pitch / 0.72));
-      for (let k = 0; k < cuts; k++) {
-        const s = start + k * pitch / cuts, e = start + (k + 1) * pitch / cuts;
-        for (const side of [0, 1]) {
-          const t = inset => side ? 1 - inset : inset;
-          const strip = (l, r, color, tone) =>
-            slab(s, e, Math.min(t(l), t(r)), Math.max(t(l), t(r)), color, tone, 0.009);
-          strip(0, 0.077, slate, 1.08 + 0.09 * Math.sin(j + k));
-          strip(0.077, edge, pale, 0.84);
-        }
-      }
+      // Return the garden's diamond course across the gallery. Alternate
+      // paired inlets with pale end keys. Measure across each actual joint
+      // so the grate frames stay square as the cinema walk widens.
       if (j) {
-        const pairs = Math.round(width * (1 - 2 * edge) / 0.24);
-        this.basket((i, k) => point(start - 0.12 + k * 0.24, edge + (1 - 2 * edge) * i / pairs), pairs, 1);
-        slab(start - half, start - 0.12, edge, 1 - edge, pale, 0.87, 0.009);
-        slab(start + 0.12, start + half, edge, 1 - edge, pale, 0.87, 0.009);
-        contact(shadows, point(start - half, edge), point(start - half, 1 - edge), 0.012, 0.12);
+        const span = distance(point(start, 0), point(start, 1));
+        const inlet = j % 2 === 1;
+        const at = (s, offset) => point(s, 0.5 - offset / span);
+        this.walkBand(at, start - half, inlet, shadows, span * (inlet ? 0.5 : 0.5 - edge));
+        if (!inlet) {
+          for (const l of [0, 1 - edge]) {
+            slab(start - half, from, l, l + edge, pale, 0.94, 0.012);
+            for (const s of [start - half, from]) {
+              contact(shadows, point(s, l), point(s, l + edge), 0.018, 0.12);
+            }
+          }
+        }
       }
       // Half bond on the straight stretches. On the bend the radial
       // cuts run right across, leaving a full stone at the short radius.
       const rows = Math.max(1, Math.round((to - from) / 1.29));
+      const step = (to - from) / rows, cuts = rows > 1 ? 2 * rows : 1;
+      const pitchSlate = (to - from) / cuts;
       for (const side of [0, 1]) {
         const l = side ? 0.5 : edge, r = side ? 1 - edge : 0.5;
-        const step = (to - from) / rows;
+        // Lay two slate lengths per flag and offset the limestone
+        // joints by half a flag on either side of the walking line.
+        const border = side ? 1 - edge : edge;
+        const fillet = side ? 1 - 0.077 : 0.077;
+        for (let k = 0; k < cuts; k++) {
+          const s = from + k * pitchSlate;
+          slab(s, s + pitchSlate, side ? fillet : 0, side ? 1 : fillet, slate,
+            1.08 + 0.09 * Math.sin(j + k), 0.009);
+        }
+        for (let k = !side && rows > 1 ? -0.5 : 0; k < rows; k++) {
+          slab(from + Math.max(0, k) * step, from + Math.min(k + 1, rows) * step,
+            Math.min(fillet, border), Math.max(fillet, border), pale, 0.84, 0.009);
+        }
+        contact(shadows, point(from, border), point(to, border), 0.014, 0.15);
         for (let k = side && rows > 1 ? -0.5 : 0; k < rows; k++) {
           slab(from + Math.max(0, k) * step, from + Math.min(k + 1, rows) * step, l, r,
             coping, 1 + 0.067 * Math.sin(j * 4.1 + k * 2.3 + side));
