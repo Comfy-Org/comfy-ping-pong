@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { indexStaticTriangles } from '../../shared/StaticTriangles.js';
 import { triangleRanges } from '../../shared/StaticRange.js';
 import { Parts } from '../landmarks/parts.js';
 import { STREET } from '../landmarks/Podium.js';
-import { indexedCasting } from './Casting.js';
+import { casting, indexedCasting, sidewalkFitting } from './Casting.js';
 import { brambletonMasts, masts } from './Signals.js';
 import { granite, stopLens, amberLens, goLens, fixedSignals, WALK_LENS, walkMetal, FRONTAGE } from '../materials.js';
 
@@ -57,7 +58,8 @@ function pedestrianHead() {
     box(0.043, 0.087, 0.057, -0.274, y, 0.495, silver);
     disc(0.233, y, 0.546, 0.012, 0.009, 0.011, silver);
   }
-  return indexedCasting(pieces);
+  // Reuse the button and hinge cap centres before instancing the head.
+  return indexStaticTriangles(casting(pieces), { wide: true });
 }
 
 // Pictograms in centimetres, centred in the opening under the visor.
@@ -100,18 +102,15 @@ export function buildSignals(shadows, height = 0) {
   // and each lane's head separately before merging the steel in order.
   const { sizes: spanSizes, finish: finishRange } = triangleRanges(steel.list);
   const circuits = new Map();
-  const heads = new THREE.InstancedMesh(pedestrianHead(), walkMetal(), masts.filter(m => m[5]).length);
-  heads.name = 'Saint Pauls pedestrian signals';
-  heads.castShadow = heads.receiveShadow = true;
+  const crossings = [];
   // Seat the flared feet against the jointed pavement at the eight corners.
   for (const [x, z] of brambletonMasts) shadows.disc(x, STREET, z, 0.34, 0.38, 0.71, 16);
-  let index = 0;
   for (const [x, z, degrees, lanes, through, target, circuit] of masts) {
     if (circuit && !circuits.has(circuit)) circuits.set(circuit, new Parts());
     if (target) {
       const [tx, tz, lit] = target;
       const angle = Math.atan2(tx - x, tz - z);
-      heads.setMatrixAt(index++, new THREE.Matrix4().makeRotationY(angle).setPosition(x, 0, z));
+      crossings.push([x, z, angle]);
       const px = x + 0.548 * Math.sin(angle), pz = z + 0.548 * Math.cos(angle);
       addLight(lit ? WALK_LENS : lenses.r.color, symbol(lit), px, 2.71, pz, angle);
       if (lit) addLight(WALK_LENS, new THREE.CircleGeometry(0.044, 12), px, 2.866, pz, angle);
@@ -148,6 +147,7 @@ export function buildSignals(shadows, height = 0) {
       finishRange();
     }
   }
+  const heads = sidewalkFitting(crossings, pedestrianHead(), walkMetal(), 'Saint Pauls pedestrian signals', 0);
   const spans = signalMesh(mergeGeometries(steel.list), granite(), 'Traffic signal spans');
   const geometry = indexedCasting(fixed.list.map((part, i) => [part, tints[i]]));
   const symbols = signalMesh(geometry, fixedSignals(), 'Fixed traffic and pedestrian signals');

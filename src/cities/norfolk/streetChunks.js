@@ -56,8 +56,6 @@ const loadDowntown = () => import('./DowntownLandmarks.js');
 const streetRows = { load: loadRoads, cullInstances: 'separate' };
 // Walks and low hardware go straight to wide corner reuse at 12 m, back at 4 m.
 const walkLOD = { ...rimLOD, farAt: rimLOD.midAt };
-// Verge fittings can take a final step at 20 m, back to far at 12 m.
-const fittingTiers = { ...walkLOD, distantAt: 16 };
 
 // All ground layers share one paint order. CityChunks
 // tests their world bounds instead of the often city-wide mesh sphere.
@@ -529,11 +527,11 @@ export function streetChunks(street, shadows, benches, mass) {
         group: bays.length ? parkInLots(mass, bays, shadows, street.colliders) : new Group(),
       }),
     },
-    // The four pedestrian heads share all matching corners at far.
+    // The four pedestrian heads share a single compact casting.
     {
       id: 'pedestrian-signals',
       bounds: chunkBounds(171, 217, 67, 113, STREET - 0.1, STREET + 3.1),
-      ...streetRows, instanceLOD: walkLOD,
+      ...streetRows,
       build: module => ({ group: junction(module).heads }),
     },
     {
@@ -866,20 +864,17 @@ export function streetChunks(street, shadows, benches, mass) {
       build: ({ boulevardTrees }, sites) => treeRow('Saint Pauls trees', sites, boulevardTrees),
     },
     // Keep the taller verge trees and court planting together, outside
-    // the long paved rows. Measure to the nearest submitted court well
-    // or grate, including height. Grates stop at far, courts at distant.
+    // the long paved rows. Each well uses its compact index at every height.
     {
       id: 'verge-saint-pauls', ...streetRows,
-      instanceLOD: { ...fittingTiers, filter: mesh => mesh.userData.lodLimit ?? false },
       bounds: chunkBounds(-90, 360, -105, 375, -2, 12),
       build: ({ vergeTrees }, sites) => treeRow('Saint Pauls verges', sites, vergeTrees),
     },
     // The low well hardware can leave both passes while the canopy is
-    // still visible. Compact the turned rims at 12 m, returning at 4 m.
+    // still visible.
     {
       id: 'wells-saint-pauls', ...streetRows,
       bounds: chunkBounds(-85, 420, -420, 420, STREET - 0.1, STREET + 1.2),
-      instanceLOD: walkLOD,
       build: ({ boulevardWells }, sites) => treeRow('Saint Pauls paved wells', sites, boulevardWells),
     },
     // Seal the shared gradients after the last tree row adds its discs.

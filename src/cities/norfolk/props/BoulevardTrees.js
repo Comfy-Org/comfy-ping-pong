@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { FRONTAGE, avenueLeafTips, flagColors, lampBrass, leafTints, walkMetal } from '../materials.js';
 import { Parts, casting as castBlock } from '../landmarks/parts.js';
-import { casting, indexedCasting } from './Casting.js';
+import { casting, indexedCasting, sidewalkFitting } from './Casting.js';
 import { tinted, tuft } from './MonticelloPlanters.js';
 import { treeRow } from './TreeRow.js';
 import { indexStaticTriangles } from '../../shared/StaticTriangles.js';
@@ -518,7 +518,7 @@ function brickApron() {
       parts.push([g, tone]);
     }
   }
-  return casting(parts);
+  return indexedCasting(parts);
 }
 
 // The city photo of the station shows a straight leader and tiers of
@@ -597,16 +597,19 @@ function openWell(length = 1, width = 1) {
   // Shallow four-sided flakes break up the soil without adding a
   // second draw. Turn the whole bed independently of the branches.
   const parts = [soil.scale(length, 1, width)], tones = [bronze, FRONTAGE.hotelGlass[0], FRONTAGE.masonry[2]];
-  const chip = new THREE.ConeGeometry(1, 1, 4, 1, true);
+  // Clone the finished buffers so each flake keeps its tint without
+  // rebuilding the cone or its colour attribute at every site.
+  const cone = new THREE.ConeGeometry(1, 1, 4, 1, true);
+  const chips = tones.map(tone => tinted(new THREE.BufferGeometry().copy(cone), tone));
   // Space the flakes by bed area and keep their grain at the same
   // scale on the short axis of the narrow court openings.
   const count = Math.round(196 * length * width);
   const spread = width < 1 ? 0.59 : 0.76;
   for (let i = 0; i < count; i++) {
     const a = 2.4 * i, r = Math.sqrt(0.067 + spread * i / count);
-    const piece = chip.clone().scale(0.014, 0.013, 0.041 + 0.018 * Math.sin(i * 1.76));
+    const piece = chips[i % chips.length].clone().scale(0.014, 0.013, 0.041 + 0.018 * Math.sin(i * 1.76));
     piece.rotateY(3.7 * i + Math.cos(a)).translate(length * r * Math.cos(a), height(r) + 0.002, width * r * Math.sin(a));
-    parts.push(tinted(piece, tones[i % 3]));
+    parts.push(piece);
   }
   return mergeGeometries(parts);
 }
@@ -683,11 +686,7 @@ function courtWell() {
   }
   // Preserve the shared corners of the soil and rolled edge when
   // merging the flat-shaded leaves into this one instanced draw.
-  for (const g of fans.list) {
-    g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
-    parts.push(g);
-  }
-  return mergeGeometries(parts);
+  return indexedCasting([...parts, ...fans.list].map(g => [g]));
 }
 
 // Leave the centre open to the root flare. Two low crescents of
@@ -724,8 +723,7 @@ function vergeGrate() {
   return mergeGeometries([casting(parts), ...fans.list]);
 }
 
-// Share exact corners even at pavement level. The turned rims can
-// still drop collapsed faces and share seam vertices at distance.
+// Pack the pavement geometry before sharing seams along the turned rims.
 const pack = geometry => indexStaticTriangles(geometry, { wide: true });
 
 export function vergeTrees(sites, groundAt, shadows) {
@@ -781,17 +779,11 @@ export function vergeTrees(sites, groundAt, shadows) {
         [contour(radius + 0.12, 0), 0]], 0.024);
     }
   });
-  const batch = (geometry, matrices, name) => {
-    const wells = new THREE.InstancedMesh(geometry, avenueLeafTips(), matrices.length);
-    wells.name = name;
-    matrices.forEach((m, i) => wells.setMatrixAt(i, m));
-    meshes.push(wells);
-    return wells;
-  };
-  if (round.length) batch(openWell(), round, 'Saint Pauls open tree wells');
-  // The folded court planting still shares corners beyond the grate's far tier.
-  if (court.length) batch(courtWell(), court, 'Saint Pauls court tree wells').userData.lodLimit = true;
-  if (grates.length) batch(pack(vergeGrate()), grates, 'Saint Pauls verge grates').userData.lodLimit = 'far';
+  // The mulch is already indexed. Only the folded court planting
+  // needs the wide search for matching corners.
+  if (round.length) meshes.push(sidewalkFitting(round, openWell(), avenueLeafTips(), 'Saint Pauls open tree wells', 0));
+  if (court.length) meshes.push(sidewalkFitting(court, courtWell(), avenueLeafTips(), 'Saint Pauls court tree wells'));
+  if (grates.length) meshes.push(sidewalkFitting(grates, pack(vergeGrate()), avenueLeafTips(), 'Saint Pauls verge grates', 2));
   return meshes;
 }
 
@@ -818,7 +810,7 @@ export function boulevardTrees(sites, groundAt, shadows) {
 
 export function boulevardWells(sites, groundAt, shadows) {
   const meshes = [];
-  const batches = new Map(), aprons = [], planting = [];
+  const batches = new Map(), aprons = [];
   let bay = 0;
   for (const { at: [x, z], boulevard: { turn, radius, apron, verge, court } } of sites) {
     if (court) continue;
@@ -830,9 +822,9 @@ export function boulevardWells(sites, groundAt, shadows) {
     if (!batches.has(radius)) {
       const rim = radius - (radius > 0.6 ? 0.15 : radius > 0.34 ? 0.088 : 0.068);
       const scale = radius > 0.6 ? 1 : radius > 0.34 ? 0.78 : 0.49;
-      batches.set(radius, { rim, scale, seam: rimShade(rim, scale), matrices: [] });
+      batches.set(radius, { rim, scale, seam: rimShade(rim, scale), matrices: [], planting: [] });
     }
-    const { seam, matrices } = batches.get(radius);
+    const { seam, matrices, planting } = batches.get(radius);
     const matrix = new THREE.Matrix4().makeRotationY(turn).setPosition(x, y, z);
     matrices.push(matrix);
     if (apron) {
@@ -854,23 +846,13 @@ export function boulevardWells(sites, groundAt, shadows) {
       shadows.patch(x + reach, y, z + 0.04, -0.12, guardFalloff, 0.039);
     } else shadows.patch(x, y, z, turn, crossingShade, 0.031);
   }
-  if (aprons.length) {
-    const mesh = new THREE.InstancedMesh(pack(brickApron()), walkMetal(), aprons.length);
-    aprons.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
-    mesh.name = 'Saint Pauls tree well borders';
-    meshes.push(mesh);
-  }
-  for (const [radius, { rim, scale, matrices }] of batches) {
-    const mesh = new THREE.InstancedMesh(pack(treeWell(radius, rim, scale)), walkMetal(), matrices.length);
-    matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
-    mesh.name = 'Saint Pauls tree wells';
-    meshes.push(mesh);
-    if (radius > 0.6) {
-      const plants = new THREE.InstancedMesh(pack(underplanting()), avenueLeafTips(), matrices.length);
-      plants.name = 'Saint Pauls tree well planting';
+  if (aprons.length) meshes.push(sidewalkFitting(aprons, brickApron(), walkMetal(), 'Saint Pauls tree well borders', 0));
+  for (const [radius, { rim, scale, matrices, planting }] of batches) {
+    const well = pack(treeWell(radius, rim, scale));
+    meshes.push(sidewalkFitting(matrices, well, walkMetal(), 'Saint Pauls tree wells', 2));
+    if (planting.length) {
       // Turn by whole bays so the roots stay between the same ribs.
-      planting.forEach((matrix, i) => plants.setMatrixAt(i, matrix));
-      meshes.push(plants);
+      meshes.push(sidewalkFitting(planting, pack(underplanting()), avenueLeafTips(), 'Saint Pauls tree well planting', 0));
     }
   }
   return meshes;
