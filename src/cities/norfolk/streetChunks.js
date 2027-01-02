@@ -20,9 +20,6 @@ import {
 import { building, plan, PLAZA, EPWORTH, ANDREWS } from './plan.js';
 import { arenaDrum, hallFront } from './ScopeLayout.js';
 
-// Turned rails and well rims keep their compact index from 12 m out to 4 m on return.
-const rimLOD = { midAt: 8, hysteresis: 4, returnHysteresis: 4, includeHeight: true };
-
 // Each row gives a fixed surface, grouping radius and optional triangle cap.
 // Measure the runs before sharing corners so camera and sun keep the same cuts.
 function venueRanges(surfaces, build) {
@@ -38,7 +35,8 @@ function venueRanges(surfaces, build) {
         // Test remaining small glass batches a pane at a time.
         const triangles = (geometry.index?.count ?? geometry.attributes.position.count) / 3;
         if (material.transparent && !castShadow) return triangles <= 512 ? 2 : 48;
-        return triangles <= 512 ? 12 : 192;
+        // Keep the indexed arcade paving in short runs across the two wings.
+        return triangles <= 512 ? 12 : 24;
       });
       return venue;
     },
@@ -201,7 +199,10 @@ export function streetChunks(street, shadows, benches, mass) {
     bounds: { minX, maxX, minZ, maxZ, minY: -2, maxY: 0 },
     ...streetRows,
     // Only the turned profiles have collapsed ends.
-    instanceLOD: { ...rimLOD, filter: mesh => mesh.userData.lodLimit ?? true },
+    instanceLOD: {
+      midAt: 8, hysteresis: 4, returnHysteresis: 4, includeHeight: true,
+      filter: mesh => mesh.userData.lodLimit ?? true,
+    },
     build: ({ railingSections }) => {
       buildRails ??= railingSections(shadows, street.colliders);
       return buildRails(section);
@@ -777,9 +778,6 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     hallFront && {
       id: 'hall',
-      // The drapes and lining find every match in the adjacent face.
-      // Hold the compact index from 12 m out to 4 m on return.
-      rangeLOD: rimLOD,
       // Cut within each colonnade bay so a camera below the gallery
       // can skip the roof beam while the light still sees it.
       ...venueRanges(() => [

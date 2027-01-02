@@ -1783,51 +1783,63 @@ test('hall drapes and lining reuse exact corners across camera and shadow revers
   stubStreetCanvas(t);
   const chunks = streetChunks({ group: new Group() }, new Shadows(), []);
   const hall = isolateChunk(chunks, 'hall');
-  assert.deepEqual(hall.rangeLOD, { midAt: 8, includeHeight: true, hysteresis: 4, returnHysteresis: 4 });
+  assert.equal(hall.rangeLOD, undefined);
   const names = ['Pool entrance stair drapes', 'Auditorium lining'];
   const measure = hall.rangeSize;
   const limits = new Map([['Chrysler roof decks', 48], ['Roof coping', 48], ['Pool and Charlotte foyer steps', 24]]);
   hall.rangeSize = mesh => {
     const size = measure(mesh);
     if (limits.has(mesh.name)) assert.ok(size.every(n => n <= limits.get(mesh.name)), mesh.name);
+    if (mesh.name === 'Chrysler Hall arcade paving') assert.equal(size, 24);
     if (names.includes(mesh.name)) {
-      // Compare the adjacent-face search with the old wide tier on each
-      // actual run before the camera starts overwriting its index.
-      const match = rangeMatcher(mesh.geometry, Uint32Array);
-      const count = mesh.geometry.attributes.position.count;
-      for (let i = 0; i < count; i += size * 3) {
-        const length = Math.min(size * 3, count - i);
-        assert.deepEqual(match(i, length, 1), match(i, length, 2));
+      // Retain at least as much reuse as the old wide search on every cut.
+      const { index, attributes } = mesh.geometry;
+      assert.ok(index.count > attributes.position.count, mesh.name);
+      const match = rangeMatcher(mesh.geometry.toNonIndexed(), Uint32Array);
+      for (let i = 0; i < index.count; i += size * 3) {
+        const length = Math.min(size * 3, index.count - i);
+        const far = match(i, length, 2);
+        if (far) assert.ok(new Set(index.array.subarray(i, i + length)).size <= new Set(far).size);
       }
     }
     return size;
   };
   const { group } = await chunks.preloadId('hall');
-  for (const name of names) {
+  const paving = group.getObjectByName('Chrysler Hall arcade paving');
+  const corner = paving.localToWorld(new Vector3().fromBufferAttribute(
+    paving.geometry.attributes.position, paving.geometry.index.getX(0)));
+  const patch = new Box3(corner.clone(), corner.clone()).expandByScalar(.05);
+  const originals = names.map(name => group.getObjectByName(name).geometry.index.array.slice());
+  // An arcade corner used to pull in at least one full 192-triangle run.
+  for (const [camera, sun] of [[patch, new Box3()], [new Box3(), patch]]) {
+    chunks.update(corner, camera, sun);
+    assert.ok(paving.visible && paving.geometry.drawRange.count > 0 && paving.geometry.drawRange.count < 192 * 3);
+  }
+  for (const [i, name] of names.entries()) {
     const mesh = group.getObjectByName(name);
     const { attributes, index, drawRange } = mesh.geometry;
     const view = new Box3().setFromObject(mesh);
-    const point = mesh.localToWorld(new Vector3().fromBufferAttribute(attributes.position, 0));
+    const point = mesh.localToWorld(new Vector3().fromBufferAttribute(attributes.position, originals[i][0]));
     const above = point.clone().setY(view.max.y + 30);
     chunks.update(above, view);
     assert.equal(drawRange.count, index.count, name);
     assert.ok(new Set(index.array).size < index.count, name);
-    checkOrderedCorners(attributes, index.array, Uint32Array.from({ length: index.count }, (_, i) => i));
+    assert.deepEqual(index.array, originals[i], name);
 
     const cut = new Box3(point.clone(), point.clone()).expandByScalar(.05);
     chunks.update(point, cut);
     assert.ok(drawRange.count > 0 && drawRange.count < index.count, name);
     const near = index.array.slice(0, drawRange.count);
-    chunks.update(point.clone().setY(point.y + 10), cut);
-    assert.deepEqual(index.array.slice(0, drawRange.count), near, name);
-    chunks.update(above, new Box3(), cut);
-    const far = index.array.slice(0, drawRange.count);
-    checkOrderedCorners(attributes, far, near);
-    assert.ok(new Set(far).size < new Set(near).size, name);
-    chunks.update(point.clone().setY(view.max.y + 6), cut);
-    assert.deepEqual(index.array.slice(0, drawRange.count), far, name);
-    chunks.update(point, cut);
-    assert.deepEqual(index.array.slice(0, drawRange.count), near, name);
+    // Keep one ordered index when the distance reverses and the sun takes over.
+    const version = index.version;
+    for (const y of [10, 13, 30, 8, 5, 3, 0]) {
+      const eye = point.clone().setY(point.y + y);
+      if (y > 10) chunks.update(eye, new Box3(), cut);
+      else chunks.update(eye, cut);
+      assert.ok(mesh.visible);
+      assert.deepEqual(index.array.subarray(0, drawRange.count), near, name);
+      assert.equal(index.version, version, name);
+    }
   }
 });
 
