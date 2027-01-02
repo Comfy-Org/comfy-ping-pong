@@ -2606,53 +2606,48 @@ test('low quality retains expanded translucent jets while the pool still compact
   assert.ok(pool.visible && pool.geometry.drawRange.count < pool.geometry.index.count);
 });
 
-test('lamp globes and Town Point mesh seats skip only identical LOD tiers', async () => {
-  const shadows = new Shadows();
-  const chunks = streetChunks({ group: new Group(), colliders: [] }, shadows, [], new Massing());
+test('Town Point and downtown fixtures use one compact index per surface', async () => {
+  const chunks = streetChunks({ group: new Group(), colliders: [] }, new Shadows(), [], new Massing());
   const ids = ['town-point-furniture', 'lamps-downtown'];
   await chunks.preloadIds(ids);
   for (const id of ids) {
     const { group } = chunks.get(id);
-    const { instanceLOD: lod } = chunks.chunks.get(id);
-    const skipped = group.children.filter(mesh => !lod.filter(mesh));
-    assert.equal(skipped.length, group === chunks.get('town-point-furniture').group ? 2 : 1);
-    for (const mesh of skipped) {
-      assert.ok(levelsThrough(mesh.geometry, lod.distantAt ? 3 : 2).every(g => g === mesh.geometry), mesh.name);
+    const { instanceLOD, separate } = chunks.chunks.get(id);
+    assert.equal(instanceLOD, undefined);
+    assert.equal(separate, true);
+    checkSidewalkIndices(group);
+    const [iron, other] = group.children;
+    assert.deepEqual(iron.instanceMatrix.array, other.instanceMatrix.array);
+    for (const mesh of group.children) {
+      assert.ok(mesh.castShadow && mesh.receiveShadow, mesh.name);
     }
   }
+});
 
-  const furniture = chunks.get('town-point-furniture');
-  const iron = furniture.group.getObjectByName('Town Point twin pendants');
-  const [near, mid, far, distant] = levelsThrough(iron.geometry, 3);
-  assert.equal(new Set([near, mid, far, distant]).size, 4);
-  assert.equal(isolateChunk(chunks, 'town-point-furniture').separate, true);
-  const view = new Box3().setFromObject(iron);
-  const pole = new Matrix4();
-  iron.getMatrixAt(0, pole);
-  const { x, z } = new Vector3().setFromMatrixPosition(pole);
-  for (const [offset, tier] of fittingSteps(near, far, distant)) {
-    chunks.update({ x, y: view.max.y + offset, z }, view);
-    assert.ok(iron.geometry === tier, `lamp tier at ${offset} m`);
+test('downtown lamp bands and opal globes stay aligned with the original shadow and collider sites', async t => {
+  const street = { group: new Group(), colliders: [] }, shadows = new Shadows();
+  const discs = t.mock.method(shadows, 'disc');
+  const chunks = streetChunks(street, shadows);
+  const { group } = await chunks.preloadId('lamps-downtown');
+  const iron = group.getObjectByName('Fluted iron standards');
+  const brass = group.getObjectByName('Lantern bands and anchors');
+  const glass = group.getObjectByName('Opal lanterns');
+  assert.equal(iron.count, street.colliders.length);
+  assert.equal(iron.count, discs.mock.callCount());
+  assert.deepEqual(iron.instanceMatrix.array, brass.instanceMatrix.array);
+  assert.deepEqual(iron.instanceMatrix.array, glass.instanceMatrix.array);
+  const m = new Matrix4();
+  for (const [i, { arguments: [x, y, z] }] of discs.mock.calls.entries()) {
+    assert.equal(y, STREET);
+    iron.getMatrixAt(i, m);
+    assert.deepEqual(m.elements.slice(12, 15), [x, STREET, z].map(Math.fround));
+    assert.deepEqual(street.colliders[i], {
+      name: 'lamp', minX: x - 0.2, maxX: x + 0.2, minZ: z - 0.2, maxZ: z + 0.2,
+    });
   }
 });
 
-test('downtown standards stop at mid while the adjacent lantern bands still gain a far tier', async () => {
-  const chunks = streetChunks({ group: new Group(), colliders: [] }, new Shadows());
-  await chunks.preloadIds(['lamps-downtown']);
-  const { filter } = chunks.chunks.get('lamps-downtown').instanceLOD;
-  const group = chunks.get('lamps-downtown').group;
-  const iron = group.getObjectByName('Fluted iron standards');
-  const brass = group.getObjectByName('Lantern bands and anchors');
-  assert.equal(filter(iron), 'mid');
-  assert.equal(filter(brass), true);
-  const [, mid, far] = levelsThrough(iron.geometry, 2);
-  assert.notEqual(mid, iron.geometry);
-  assert.equal(mid, far);
-  const [, bands, compact] = levelsThrough(brass.geometry, 2);
-  assert.notEqual(bands, compact);
-});
-
-test('Monticello lights preserve verge footprints and stop only at identical LOD tiers', async t => {
+test('Monticello lights preserve verge footprints and keep compact indices on camera reversals', async t => {
   const id = 'lamps-monticello';
   const shadows = new Shadows(), platform = { colliders: [] };
   const discs = t.mock.method(shadows, 'disc');
@@ -2667,22 +2662,19 @@ test('Monticello lights preserve verge footprints and stop only at identical LOD
   assert.equal(separate, true);
   const [twins, verge, pendants, globes] = group.children;
   assert.equal(globes.count, 6);
-  for (const [mesh, limit] of [[twins, 'far'], [verge, 'mid'], [pendants, 'mid'], [globes, false]]) {
+  assert.equal(instanceLOD, undefined);
+  checkSidewalkIndices(group);
+  for (const mesh of group.children) {
     mesh.computeBoundingBox();
     assert.ok(box.containsBox(mesh.boundingBox), mesh.name);
     assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count, mesh.name);
-    assert.equal(instanceLOD.filter(mesh), limit);
-    const [near, mid, far, distant] = levelsThrough(mesh.geometry, 3);
-    assert.equal(near === mid, limit === false);
-    assert.equal(mid === far, limit !== 'far');
-    assert.equal(far, distant);
   }
-  const [near, , far] = levelsThrough(twins.geometry, 2);
+  const packed = twins.geometry;
   const slice = z => new Box3(new Vector3(-87, -2, z - 1), new Vector3(-82, 4, z + 1));
-  for (const [offset, tier] of fittingSteps(near, far)) {
+  for (const offset of [0, 14, 22, 11, 3]) {
     chunks.update({ x: -86 + offset, z: 206 }, slice(206));
     assert.equal(twins.count, 1);
-    assert.equal(twins.geometry, tier);
+    assert.equal(twins.geometry, packed);
   }
   chunks.update({ x: -86, z: 206 }, slice(206), slice(260));
   assert.equal(twins.count, 2);
@@ -2965,24 +2957,18 @@ test('waterfront castings hold compact indices across small reversals and cull t
     const { group } = await chunks.preloadId(id);
     const { box } = isolateChunk(chunks, id);
     const [row, bands] = group.children;
-    const [near, mid, far] = levelsThrough(row.geometry, 2);
-    assert.ok(mid.index.count < near.index.count);
-    const compact = id === 'town-point-furniture' ? far : mid;
+    const [near, mid] = levelsThrough(row.geometry, 1);
+    if (railingIds.includes(id)) assert.ok(mid.index.count < near.index.count);
+    else assert.equal(mid, near);
+    const bandGeometry = bands.geometry;
     const matrix = new Matrix4();
     row.getMatrixAt(0, matrix);
     const { x, z } = new Vector3().setFromMatrixPosition(matrix);
     const top = near.boundingBox.max.y + matrix.elements[13];
-    const cuts = [[1, near], [11, near], [13, compact], [5, compact], [3, near]];
-    for (const [height, expected] of cuts) {
+    for (const [height, expected] of [[1, near], [11, near], [13, mid], [22, mid], [5, mid], [3, near]]) {
       chunks.update({ x, y: top + height, z }, box);
       assert.equal(row.geometry, expected, id);
-    }
-    if (id === 'lamps-downtown') {
-      const [original, , far] = levelsThrough(bands.geometry, 2);
-      for (const [height, expected] of fittingSteps(original, far)) {
-        chunks.update({ x, y: top + height, z }, box);
-        assert.equal(bands.geometry, expected);
-      }
+      if (id === 'lamps-downtown') assert.equal(bands.geometry, bandGeometry);
     }
 
     // View the first casting while the sun covers the opposite end.

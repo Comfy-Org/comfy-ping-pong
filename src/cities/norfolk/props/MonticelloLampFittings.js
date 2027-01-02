@@ -1,12 +1,13 @@
-import { BoxGeometry, Color, Group, InstancedMesh, LatheGeometry, Matrix4, Shape, Vector2 } from 'three';
+import { BoxGeometry, Color, Group, InstancedMesh, Matrix4, Shape } from 'three';
+import { levelsThrough } from '../../shared/DistanceLOD.js';
 import { FRONTAGE, lampGlass, walkMetal } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { indexedSection } from './BenchFittings.js';
 import { indexedCasting } from './Casting.js';
+import { lampProfile as turn } from './WatersideLamps.js';
 
 const { tires, paint, shop, precast, slate, silver } = FRONTAGE;
 const arm = 0.61;
-const turn = (points, sides = 16) => new LatheGeometry(points.map(p => new Vector2(...p)), sides);
 
 // A bowed web under each arm runs from the pole collar to the
 // lamp socket. Leave daylight between the web and the crossbar.
@@ -103,16 +104,15 @@ export function buildStationLamps({ guards, verge, pendants }) {
     [.219, .625], [.198, .69], [.153, .75], [.089, .79], [.078, .81]], 24);
   const globes = new InstancedMesh(opal, lampGlass(), 2 * guards.length + verge.length + pendants.length);
   globes.name = 'Monticello opal acorns';
-  globes.userData.lodLimit = false;
   const m = new Matrix4();
   let index = 0;
   for (const [sites, pair] of [[guards, true], [verge, false]]) {
     const { geometry, head } = standard(pair);
-    const posts = new InstancedMesh(geometry, walkMetal(), sites.length);
+    // Finish the shaft colours before sharing any corners. Only the twin
+    // brackets need adjacent reuse beyond the collapsed cap triangles.
+    const tier = pair ? 2 : 1;
+    const posts = new InstancedMesh(levelsThrough(geometry, tier)[tier], walkMetal(), sites.length);
     posts.name = pair ? 'Monticello twin ramp lights' : 'Monticello verge standards';
-    // Mid removes collapsed cap faces. Only the twin brackets still
-    // have adjacent corners to share at the far tier.
-    posts.userData.lodLimit = pair ? 'far' : 'mid';
     posts.castShadow = posts.receiveShadow = true;
     sites.forEach(([x, z, elevation = 0], i) => {
       const y = STREET + elevation;
@@ -123,9 +123,8 @@ export function buildStationLamps({ guards, verge, pendants }) {
     });
     group.add(posts);
   }
-  const hangers = new InstancedMesh(pendant(), walkMetal(), pendants.length);
+  const hangers = new InstancedMesh(levelsThrough(pendant(), 1)[1], walkMetal(), pendants.length);
   hangers.name = 'Monticello shelter pendants';
-  hangers.userData.lodLimit = 'mid';
   hangers.receiveShadow = true;
   pendants.forEach(([x, z, rise], i) => {
     const y = STREET + rise;

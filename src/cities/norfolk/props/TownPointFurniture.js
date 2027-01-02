@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { sidewalkFittings } from './Casting.js';
 import { FRONTAGE, lampIron, lampGlass } from '../materials.js';
 import { strips } from '../plan.js';
 import { edgeFrame } from '../landmarks/Frontage.js';
+import { lampProfile } from './WatersideLamps.js';
 
 // Twin hanging lanterns along the quay. The arms run parallel to
 // the river, with a short diagonal brace either side of the finial.
 function pendants() {
-  const turn = profile => new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 12);
+  const turn = profile => lampProfile(profile, 12);
   const iron = [
     turn([[0.23, 0], [0.23, 0.07], [0.17, 0.1], [0.12, 0.76], [0.15, 0.78],
       [0.15, 0.85], [0.085, 0.93], [0.056, 4.89], [0.09, 4.9], [0, 5.07]]),
@@ -109,17 +111,12 @@ export function parkFurniture({ group, mass, street, shadows, colliders }, { par
   row(esplanade, 6, 4.98, [6, 16], true);
   row(esplanade, 7, 4.98, [4, 15], true);
 
-  function repeat(geometry, material, poses, name) {
-    const mesh = new THREE.InstancedMesh(geometry, material, poses.length);
-    mesh.name = name;
-    mesh.castShadow = mesh.receiveShadow = true;
-    poses.forEach((pose, i) => mesh.setMatrixAt(i, pose));
-    group.add(mesh);
-    return mesh;
-  }
+  // Only the ironwork gains from the wide index. Keep the globes and
+  // mesh seats on their original buffers for both camera and sun.
   const [iron, glass] = pendants();
-  const hardware = repeat(iron, lampIron(), lights, 'Town Point twin pendants');
-  repeat(glass, lampGlass(), lights, 'Town Point lamp globes');
-  repeat(seat(), lampIron(), seats, 'Town Point mesh seats');
-  return hardware;
+  sidewalkFittings(group.name, 0, [
+    [lights, iron, lampIron(), 'Town Point twin pendants'],
+    [lights, glass, lampGlass(), 'Town Point lamp globes', 0],
+    [seats, seat(), lampIron(), 'Town Point mesh seats', 0],
+  ], group);
 }

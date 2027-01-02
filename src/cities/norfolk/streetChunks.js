@@ -12,18 +12,12 @@ import {
   aluminium, asphalt, avenuePaving, bayAsphalt, bowlLining, bronze, castStone, concrete, concreteDeep, coping, courtLimestone,
   domeSkin, entranceGlass, entranceInlay, entranceStone, entryTimber, epworthStone, flagCloth, foyerLight, freemasonStone,
   galleryMetal, galleryShrubs, garageConcrete, glazing, granbyPavers, granite, greenAggregate, greenFlags, greenTurf, groundPaint,
-  hallScreenStone, inlay, kerb, lampGlass, lampIron, land, lawn, limewash, lot, paint, park, parkingStripe, PAVER, planterFinish, plaza,
+  hallScreenStone, inlay, kerb, land, lawn, limewash, lot, paint, park, parkingStripe, PAVER, planterFinish, plaza,
   plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, sidewalk, stairStone,
   streetBrick, terraceBrick, transitAluminium, travertine, water, yellow,
 } from './materials.js';
 import { building, plan, PLAZA, EPWORTH, ANDREWS } from './plan.js';
 import { arenaDrum, hallFront } from './ScopeLayout.js';
-
-// The opal globes already share all reusable corners. Only the brass
-// bands gain vertex reuse beyond the iron standards' mid tier.
-const lampHardware = mesh => mesh.material === lampIron() ? 'mid' : mesh.material !== lampGlass();
-// Each casting can stop at its last useful tier, including on the railings.
-const castingLimit = mesh => mesh.userData.lodLimit ?? true;
 
 // Turned rails and well rims keep their compact index from 12 m out to 4 m on return.
 const rimLOD = { midAt: 8, hysteresis: 4, returnHysteresis: 4, includeHeight: true };
@@ -62,7 +56,7 @@ const loadDowntown = () => import('./DowntownLandmarks.js');
 const streetRows = { load: loadRoads, cullInstances: 'separate' };
 // Walks and low hardware go straight to wide corner reuse at 12 m, back at 4 m.
 const walkLOD = { ...rimLOD, farAt: rimLOD.midAt };
-// Park and verge fittings can take a final step at 20 m, back to far at 12 m.
+// Verge fittings can take a final step at 20 m, back to far at 12 m.
 const fittingTiers = { ...walkLOD, distantAt: 16 };
 
 // All ground layers share one paint order. CityChunks
@@ -178,7 +172,6 @@ function plazaGardens(shadows, benches) {
 export function streetChunks(street, shadows, benches, mass) {
   const church = building(EPWORTH);
   const school = building(ANDREWS);
-  let parkHardware;
   const parkSite = () => ({ mass, group: new Group(), colliders: street.colliders, shadows, street: STREET });
   // Each fountain's moving drops stay inside its eight-metre spray sphere.
   // Neither the water nor the spray casts a shadow.
@@ -211,7 +204,7 @@ export function streetChunks(street, shadows, benches, mass) {
     bounds: { minX, maxX, minZ, maxZ, minY: -2, maxY: 0 },
     ...streetRows,
     // Only the turned profiles have collapsed ends.
-    instanceLOD: { ...rimLOD, filter: castingLimit },
+    instanceLOD: { ...rimLOD, filter: mesh => mesh.userData.lodLimit ?? true },
     build: ({ railingSections }) => {
       buildRails ??= railingSections(shadows, street.colliders);
       return buildRails(section);
@@ -498,7 +491,7 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'lamps-monticello',
       bounds: chunkBounds(-87, -72, 191, 262, STREET - 0.1, STREET + 5.1),
-      ...streetRows, instanceLOD: { ...fittingTiers, filter: castingLimit },
+      ...streetRows,
       build: ({ buildStationLamps }, sites) => ({ group: buildStationLamps(sites) }),
     },
     // The two etched screens occupy just the central bays of the platform.
@@ -646,12 +639,10 @@ export function streetChunks(street, shadows, benches, mass) {
     {
       id: 'town-point-furniture',
       bounds: chunkBounds(-440, -70, 930, 1080, -2, 4),
-      // Only the pendants benefit from remapping. Seats and globes
-      // already share all reusable vertices at every distance.
-      ...streetRows, instanceLOD: { ...fittingTiers, filter: mesh => mesh === parkHardware },
+      ...streetRows,
       build: ({ parkFurniture, waterfront }) => {
         const site = parkSite();
-        parkHardware = parkFurniture(site, waterfront);
+        parkFurniture(site, waterfront);
         return { group: site.group };
       },
     },
@@ -825,7 +816,6 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'lamps-downtown',
       bounds: chunkBounds(-175, -5, 285, 405, -2, 3),
       ...streetRows,
-      instanceLOD: { ...walkLOD, filter: lampHardware },
       build: ({ buildWatersideLamps }) => {
         const result = buildWatersideLamps(shadows);
         street.colliders.push(...result.colliders);
