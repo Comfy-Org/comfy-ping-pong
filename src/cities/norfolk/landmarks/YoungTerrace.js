@@ -1,6 +1,6 @@
 import { PlaneGeometry } from 'three';
 import { FRONTAGE } from '../materials.js';
-import { courtTrim, lincolnFlight, rowDoors, stairGable } from './LincolnRows.js';
+import { courtTrim, lincolnFlank, lincolnFlight, rowDoors, stairGable } from './LincolnRows.js';
 import { brickFace, face } from './StreetFront.js';
 import { bar } from './NorthTrim.js';
 import { brickPanel } from './parts.js';
@@ -430,16 +430,21 @@ export function rowLayout({ ring, id }) {
 // A straight flight stands clear of the brick at the avenue end.
 // Cut both doors into the shell and carry the upper landing back to
 // the jambs. Everything stays within the original stair setback.
-function avenueEnd(mass, bricks, f, tone, dir, outline) {
+function avenueEnd(mass, bricks, f, tone, dir, outline, lincoln) {
   const { length: w, point, band, rect, panel } = f;
   const x = w / 2, l = x - 0.71, r = x + 0.71, back = -0.43;
-  outline.push(point(l), point(l, back), point(r, back), point(r));
   for (const [a, b] of [[0, l], [r, w]]) {
-    brickFace(bricks, point(a), point(b), eaves, tone, 0, { offset: a });
     band(a, b, 0, 0.19, 0.05, masonry[2]);
-    const mid = (a + b) / 2;
-    sash(f, mid, 4.1, 1.96, 1.22, windows[3]);
-    if ((mid - x) * dir > 0) sash(f, mid, 1.06, 1.96, 1.25, sky);
+    const mid = (a + b) / 2, lower = (mid - x) * dir > 0;
+    if (lincoln) {
+      lincolnFlank(f, { bricks, tone, outline, eaves }, a, b, lower);
+    } else {
+      brickFace(bricks, point(a), point(b), eaves, tone, 0, { offset: a });
+      sash(f, mid, 4.1, 1.96, 1.22, windows[3]);
+      if (lower) sash(f, mid, 1.06, 1.96, 1.25, sky);
+    }
+    // Insert the stacked doors between the two window cuts in wall order.
+    if (b === l) outline.push(point(l), point(l, back), point(r, back), point(r));
   }
   for (const y of [0, landing]) {
     const top = y ? eaves : landing;
@@ -514,8 +519,8 @@ export function youngTerrace(mass, bricks, shingles, building, glass = mass) {
   for (const [i, f] of sides.entries()) {
     outline.push(loop[i]);
     if (stairEnds.some(end => loop[i] === ring[end])) {
-      avenueEnd(mass, bricks, f, tone, direction, outline);
-      stairGable(mass, f, direction, glass);
+      avenueEnd(mass, bricks, f, tone, direction, outline, lincoln);
+      stairGable(mass, f, direction, glass, lincoln);
     } else if (i % 2) {
       loopEnd(mass, bricks, shingles, f, tone, outline, id);
     } else if (pairedLights || boulevard || lincoln) {
