@@ -385,13 +385,16 @@ function sideRamp({ landings, walks }, frame, offset, turn) {
   return [...warning, Math.atan2(toe[0] - warning[0], toe[1] - warning[1])];
 }
 
+// Both the garden path and the street slabs end on this bearing.
+export const saintPaulReturn = [[221.06, -577.74], [223.26, -558.25]];
+
 // Nicholson narrows at Saint Paul. The grass comes right up to the
 // pale paths in the Young Terrace photographs, with the worn soil
 // confined to the bases of the shade trees.
 export function saintPaulWalk(surfaces, mass, road, path, gardens) {
   const { downtown, grass, borders, crossingBed } = surfaces;
   const west = [...path(1304464023).slice(2, 4), [215.28, -549.83],
-    [219.74, -552.1], [223.26, -558.25], [221.06, -577.74]];
+    [219.74, -552.1], saintPaulReturn[1], saintPaulReturn[0]];
   const east = [...path(1304464026), [233.61, -569.92]];
   const first = downtown.length;
   panels(downtown, west, 2.4);
