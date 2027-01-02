@@ -2968,39 +2968,60 @@ test('quay sections can install in any order with one set of shadows and collisi
   assert.ok(!chunks.get('railings-marine').group.visible);
 });
 
-test('railing sections skip fully indexed castings and share all reusable corners by mid', async () => {
+test('railing sections share post indices and remove only collapsed triangles', async () => {
   const chunks = streetChunks({ group: new Group(), colliders: [] }, new Shadows());
+  const { railingSections } = await chunks.prefetchId('railings-granby');
+  const original = railingSections(new Shadows(), []);
   await chunks.preloadIds(railingIds);
+  const [street, quay] = railingIds.map(id => chunks.get(id).group.children);
+  assert.equal(street[0].geometry, quay[0].geometry);
+  assert.equal(street[1].geometry, quay[1].geometry);
+
+  const a = new Vector3(), b = new Vector3(), c = new Vector3();
   for (const id of railingIds) {
-    const { instanceLOD } = chunks.chunks.get(id);
-    assert.equal(instanceLOD.farAt, undefined);
-    for (const mesh of chunks.get(id).group.children) {
-      const [near, mid, far] = levelsThrough(mesh.geometry, 2);
-      assert.equal(instanceLOD.filter(mesh), near !== mid, mesh.name);
-      assert.equal(mid, far, mesh.name);
+    assert.equal(chunks.chunks.get(id).instanceLOD, undefined);
+    const source = original(id.slice('railings-'.length)).group;
+    const { group } = chunks.get(id);
+    assert.equal(group.children.length, source.children.length);
+    for (const [i, mesh] of group.children.entries()) {
+      const raw = source.children[i];
+      assert.deepEqual(mesh.instanceMatrix.array, raw.instanceMatrix.array, mesh.name);
+      const { index, attributes } = raw.geometry;
+      for (const [name, attr] of Object.entries(attributes)) {
+        assert.deepEqual(mesh.geometry.attributes[name].array, attr.array, mesh.name);
+      }
+      // Check every surviving face in its original winding and draw order.
+      const expected = [];
+      for (let j = 0; j < index.count; j += 3) {
+        a.fromBufferAttribute(attributes.position, index.getX(j));
+        b.fromBufferAttribute(attributes.position, index.getX(j + 1));
+        c.fromBufferAttribute(attributes.position, index.getX(j + 2));
+        if (!a.equals(b) && !b.equals(c) && !c.equals(a)) expected.push(...index.array.subarray(j, j + 3));
+      }
+      assert.equal(expected.length === index.count, raw.userData.lodLimit === false, mesh.name);
+      assert.deepEqual([...mesh.geometry.index.array], expected, mesh.name);
+      assert.ok(levelsThrough(mesh.geometry, 3).every(g => g === mesh.geometry), mesh.name);
     }
   }
 });
 
-test('waterfront castings hold compact indices across small reversals and cull the light independently', async () => {
+test('waterfront castings keep one index across distance reversals and cull the light independently', async () => {
   for (const id of [...railingIds, 'lamps-downtown', 'town-point-furniture']) {
     const scene = new Scene(), camera = new PerspectiveCamera(), light = new DirectionalLight();
     const chunks = streetChunks({ group: scene, colliders: [] }, new Shadows(), [], new Massing());
     const { group } = await chunks.preloadId(id);
     const { box } = isolateChunk(chunks, id);
     const [row, bands] = group.children;
-    const [near, mid] = levelsThrough(row.geometry, 1);
-    if (railingIds.includes(id)) assert.ok(mid.index.count < near.index.count);
-    else assert.equal(mid, near);
-    const bandGeometry = bands.geometry;
+    const geometry = row.geometry, bandGeometry = bands.geometry;
+    assert.equal(levelsThrough(geometry, 1)[1], geometry);
     const matrix = new Matrix4();
     row.getMatrixAt(0, matrix);
     const { x, z } = new Vector3().setFromMatrixPosition(matrix);
-    const top = near.boundingBox.max.y + matrix.elements[13];
-    for (const [height, expected] of [[1, near], [11, near], [13, mid], [22, mid], [5, mid], [3, near]]) {
+    const top = geometry.boundingBox.max.y + matrix.elements[13];
+    for (const height of [1, 11, 13, 22, 5, 3]) {
       chunks.update({ x, y: top + height, z }, box);
-      assert.equal(row.geometry, expected, id);
-      if (id === 'lamps-downtown') assert.equal(bands.geometry, bandGeometry);
+      assert.equal(row.geometry, geometry, id);
+      assert.equal(bands.geometry, bandGeometry, id);
     }
 
     // View the first casting while the sun covers the opposite end.

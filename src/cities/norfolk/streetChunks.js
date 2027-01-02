@@ -203,14 +203,15 @@ export function streetChunks(street, shadows, benches, mass) {
     id: `railings-${section}`,
     bounds: { minX, maxX, minZ, maxZ, minY: -2, maxY: 0 },
     ...streetRows,
-    // Only the turned profiles have collapsed ends.
-    instanceLOD: {
-      midAt: 8, hysteresis: 4, returnHysteresis: 4, includeHeight: true,
-      filter: mesh => mesh.userData.lodLimit ?? true,
-    },
     build: ({ railingSections }) => {
       buildRails ??= railingSections(shadows, street.colliders);
-      return buildRails(section);
+      const row = buildRails(section);
+      // Only collapsed faces at the turned ends disappear at mid.
+      // Use that index even up close, sharing the post profiles across rows.
+      for (const mesh of row.group.children) {
+        if (mesh.userData.lodLimit !== false) mesh.geometry = levelsThrough(mesh.geometry, 1)[1];
+      }
+      return row;
     },
   });
   // The street supplies the sites and the podium supplies their heights.
