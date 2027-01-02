@@ -530,14 +530,68 @@ function laneDoor(mass, glass, f, l, r, seed) {
   band(left, right, 0.028, 0.092, -0.472, tires, -0.64);
 }
 
+// Continue the Charlotte bond around the jambs of both tiers on
+// the lane. The brick panel's U axis runs back from its second end.
+function laneReveals(bricks, { point }, a, b, sill, head, back, right = 0) {
+  brickFace(bricks, point(a), point(a, back), head, masonry[0], sill, { offset: back - a, rise: sill });
+  brickFace(bricks, point(b, back), point(b, right), head, masonry[0], sill, { offset: -b, rise: sill });
+}
+
+// Three low windows flank the garage doors. The last has two lights
+// to leave room for the full depth of the shop wall around the corner.
+function laneWindow(mass, bricks, glass, f, brick, a, b, corner, seed) {
+  const { point, band, rect } = f;
+  const back = -0.43, stool = 0.82, sill = 0.93, head = 3;
+  const panes = b - a > 2.22 ? 3 : 2;
+  brick(a, b, 0.47, stool);
+  brick(a, b, head, 3.84);
+  band(a, b, stool, head, back, tires, -1.71);
+  laneReveals(bricks, f, a, b, stool, head, back, corner);
+  const inset = face(mass, point(a, back), point(b, back));
+  lights(glass, inset, 0, b - a, sill, head, panes, tires, seed);
+  for (let i = 0; i <= panes; i++) {
+    const x = (b - a) * i / panes;
+    inset.band(Math.max(0, x - 0.037), Math.min(b - a, x + 0.037), sill, head, 0.15, tires);
+  }
+  inset.band(0, b - a, head - 0.56, head - 0.48, 0.17, tires);
+  band(a, b, head - 0.065, head, -0.024, bronze, back);
+  // The stone stool slopes out under the frame. Only its two ears
+  // extend into the piers, staying behind the old leading edge.
+  band(a - 0.07, b + 0.07, stool, 0.88, 0.16, cornice, back);
+  mass.loft(rect(a - 0.07, b + 0.07, 0.18, back), rect(a - 0.07, b + 0.07, back + 0.16, back),
+    0.88, sill + 0.018, lintel, { cap: true, soffit: true });
+}
+
+// Capture the eight sloping blades in folded jamb channels. Only
+// the full screens need an intermediate stiffener.
+function laneScreen(mass, bricks, f, a, b, corner = 0) {
+  const { band, rect } = f;
+  laneReveals(bricks, f, a, b, 4.66, 7.02, -0.56, corner);
+  band(a, b, 4.48, 4.59, 0.16, cornice, -0.78);
+  mass.loft(rect(a, b, 0.18, -0.78), rect(a, b, -0.12, -0.78), 4.59, 4.66, precast, { cap: true, soffit: true });
+  band(a, b, 6.98, 7.02, -0.045, bronze, -0.59);
+  const posts = [a, b - 0.07];
+  if (b - a > 1.5) posts.push((a + b) / 2 - 0.035);
+  for (const x of posts) {
+    band(x, x + 0.07, 4.66, 6.98, -0.095, bronze, -0.57);
+    band(x + 0.009, x + 0.061, 4.66, 6.98, -0.072, slate, -0.095);
+  }
+  const blade = d => rect(a + 0.055, b - 0.055, d, d - 0.064);
+  for (let k = 0; k < 8; k++) {
+    const y = 4.72 + k * 0.29;
+    mass.loft(blade(-0.17), blade(-0.41), y, y + 0.186, roofs[1], { cap: true, soffit: true });
+  }
+}
+
 // Return the Charlotte glazing beneath the open deck. Behind the
 // horizontal blades the brick piers run back to a dark second wall.
 function lanePodium(mass, bricks, glass, f, podium) {
   const { band, point, length } = f;
   const { pitch, start, end } = laneGrid(length);
-  const brick = (l, r, y, h) => {
-    band(l, r, y, h, 0, masonry[0], -1.71);
-    brickFace(bricks, point(l), point(r), h, masonry[0], y, { offset: l, rise: y });
+  const rearJamb = length - 1.84;
+  const brick = (l, r, y, h, front = 0) => {
+    band(l, r, y, h, front, masonry[0], -1.71);
+    brickFace(bricks, point(l, front), point(r, front), h, masonry[0], y, { offset: -r, rise: y });
   };
   band(0, length, 3.84, 4.11, 0.28, slate, -1.72);
   band(0, length, 4.11, podium, -1.48, tires, -1.71);
@@ -547,6 +601,7 @@ function lanePodium(mass, bricks, glass, f, podium) {
   soffit(f, start, end, 1.33, -0.637, 3.44, 12);
   for (let j = 0; j < 10; j++) {
     const l = j * pitch, r = l + pitch, mid = (l + r) / 2;
+    const last = j === 9, corner = last ? 0.08 : 0;
     if (j < 3) {
       const entry = j === 1, depth = entry ? -1.29 : -0.39;
       // The last Charlotte pier turns 1.74 m into the lane. Wrap
@@ -565,33 +620,37 @@ function lanePodium(mass, bricks, glass, f, podium) {
       }
     } else if (l >= start && l < end) {
       laneDoor(mass, glass, f, l + 0.27, r - 0.27, j);
+      laneReveals(bricks, f, l + 0.27, r - 0.27, 0.52, 3.44, -0.64);
       for (const a of [l, r - 0.27]) {
         brick(a, a + 0.27, 0.52, 3.44);
-        const right = a === l, x = right ? a + 0.27 : a;
-        brickFace(bricks, point(x, right ? 0 : -0.64), point(x, right ? -0.64 : 0),
-          3.44, masonry[0], 0.52, { offset: right ? x : x - 0.64, rise: 0.52 });
         band(a, a + 0.27, 0, 0.52, 0.065, cornice, -1.73);
       }
     } else {
-      brick(l, r, 0.47, 3.84);
+      const a = mid - 1.37, b = last ? rearJamb : mid + 1.37;
+      brick(l, a, 0.47, 3.84);
+      brick(b, r, 0.47, 3.84, corner);
       band(l, r, 0, 0.47, 0.12, precast, -1.73);
-      lights(glass, f, mid - 1.37, mid + 1.37, 0.93, 3, 3, tires, j);
-      band(mid - 1.44, mid + 1.44, 0.82, 0.93, 0.18, lintel);
+      laneWindow(mass, bricks, glass, f, brick, a, b, corner, j);
     }
     // The perpendicular walls close the ends of the parking deck.
     // Shorten just the end screens so no blades run into the returns.
     const a = j === 0 ? 1.84 : mid - 1.74;
-    const b = j === 9 ? length - 1.84 : mid + 1.74;
-    brick(l, r, 4.11, 4.48);
+    const b = last ? rearJamb : mid + 1.74;
+    const edge = last ? b : r;
+    brick(l, edge, 4.11, 4.48);
     brick(l, a, 4.48, 7.02);
-    brick(b, r, 4.48, 7.02);
-    brick(l, r, 7.02, podium - 0.38);
-    band(a, b, 4.48, 4.66, 0.18, cornice, -0.78);
-    for (const x of [a, (a + b) / 2 - 0.035, b - 0.07]) band(x, x + 0.07, 4.66, 7.02, -0.095, bronze, -0.57);
-    const blade = d => f.rect(a + 0.055, b - 0.055, d, d - 0.064);
-    for (let k = 0; k < 8; k++) {
-      const y = 4.72 + k * 0.29;
-      mass.loft(blade(-0.17), blade(-0.41), y, y + 0.186, roofs[1], { cap: true, soffit: true });
+    brick(l, edge, 7.02, podium - 0.38);
+    if (last) {
+      // The rear deck pier crosses the last opening. Split the
+      // grille around its actual width and wrap the corner post.
+      const left = r - 3.21, right = r - 2.59;
+      brick(b, r, 4.11, podium - 0.38, corner);
+      band(left, right, 4.11, podium - 0.38, 0.11, precast, -0.71);
+      laneScreen(mass, bricks, f, a, left);
+      laneScreen(mass, bricks, f, right, b, corner);
+    } else {
+      brick(b, r, 4.48, 7.02);
+      laneScreen(mass, bricks, f, a, b);
     }
   }
   return pitch;
@@ -655,8 +714,7 @@ export function laneFront(mass, bricks, glass, f, podium, top) {
       band(a, b, podium, roof, depth, slate, -1.74);
       for (let k = 0; k < 4; k++) {
         const y = podium + k * rise, sill = y + 0.21, head = y + rise - 0.56;
-        lights(glass, pane, 0.54, pitch - 0.54, sill, head, 3, tires, first + j + k);
-        pane.band(0.54, pitch - 0.54, head - 0.59, head - 0.503, 0.126, tires);
+        charlotteSash(mass, glass, pane, sill, head, first + j + k);
         guard(mass, pane, sill, deep);
         if (wide && k === 2) band(a, b, y - 0.24, y, lip, lintel, depth);
       }
