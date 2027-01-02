@@ -128,6 +128,43 @@ function factoryHead({ band }, l, r, head, monitor, depth = 0) {
   }
 }
 
+// The Wilson and boulevard workshops use the same sloping stone
+// section at the upper windows and the shorter roof casements.
+function workshopLedge(mass, { rect, band }, l, r, foot, sill, depth) {
+  const ledge = out => rect(l - 0.118, r + 0.118, out, -depth);
+  band(l - 0.076, r + 0.076, sill - 0.19, sill - 0.135, 0.166, t.cornice);
+  band(l - 0.118, r + 0.118, sill - 0.135, foot, 0.224, t.lintel);
+  mass.loft(ledge(0.224), ledge(-depth + 0.097), foot, sill, t.lintel, { cap: true });
+}
+
+// The pitched monitors on Wilson and the boulevard have deeper
+// brick reveals than the low shed. Keep the tipped centre vent just
+// outside the brick line, between the projecting piers.
+export function monitorLight(mass, glass, bricks, f, x, width, base, top, tone, index) {
+  const { point, band, length } = f;
+  const depth = 0.3, sill = base + 0.34, head = top - 0.52;
+  const l = x - width / 2, r = x + width / 2;
+  const a = point(l, -depth), b = point(r, -depth);
+  const back = face(mass, a, b);
+  factorySash(mass, glass, back, width / 2, width, sill, head - sill, index, true);
+
+  // Turn the running bond from the pier cheeks into the jambs.
+  const margin = 0.14;
+  for (const u of [l - margin, r]) {
+    brickFace(bricks, point(u), point(u + margin), top, tone, base, { offset: length - u - margin });
+  }
+  brickFace(bricks, point(l, 0.017), a, head, tone, sill, { offset: length - l - depth, rise: 0.34 });
+  brickFace(bricks, b, point(r, 0.017), head, tone, sill, { offset: length - r - 0.017, rise: 0.34 });
+  for (const [low, high] of [[base, sill - 0.06], [head, top]]) {
+    band(l, r, low, high, 0, tone, -depth);
+    brickFace(bricks, point(l), point(r), high, tone, low, { offset: length - r, rise: low - base });
+  }
+  factoryHead(f, l, r, head, true, depth);
+  workshopLedge(mass, f, l, r, sill - 0.06, sill, depth);
+  back.band(0, width, sill - 0.012, sill + 0.067, 0.142, t.slate);
+  return [point(l), a, b, point(r)];
+}
+
 // The upper casements have a different rhythm from the shop below.
 // Finish the displays at the underside of the sloping stone, then
 // start a separate run of brick piers above the awnings.
@@ -145,7 +182,7 @@ export function workshopBlock(mass, bricks, glass, ring, top, tone, cuts, ground
       return;
     }
     const wall = face(mass, a, b);
-    const { length, point, band, rect } = wall;
+    const { length, point } = wall;
     const count = Math.round(length / 3.14), pitch = length / count;
     const width = pitch * 0.69;
     const back = face(mass, point(0, -depth), point(length, -depth));
@@ -165,11 +202,7 @@ export function workshopBlock(mass, bricks, glass, ring, top, tone, cuts, ground
       brickFace(bricks, right, point(r), head, tone, sill, { offset: length - r, rise: sill });
       factorySash(mass, glass, back, x, width, sill, head - sill, j, false);
 
-      // Slope the stone from the frame over the projecting drip edge.
-      const ledge = out => rect(l - 0.118, r + 0.118, out, -depth);
-      band(l - 0.076, r + 0.076, sill - 0.19, sill - 0.135, 0.166, t.cornice);
-      band(l - 0.118, r + 0.118, sill - 0.135, foot, 0.224, t.lintel);
-      mass.loft(ledge(0.224), ledge(-depth + 0.097), foot, sill, t.lintel, { cap: true });
+      workshopLedge(mass, wall, l, r, foot, sill, depth);
       back.band(l, r, sill - 0.012, sill + 0.067, 0.142, t.slate);
       factoryHead(wall, l, r, head, false, depth);
     }

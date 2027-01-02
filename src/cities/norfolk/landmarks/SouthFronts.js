@@ -1,5 +1,5 @@
 import { curvedBands, curvedDisplay, shopHead, shutter } from './BoulevardShops.js';
-import { endGable, factoryLight, shopJoinery, yardBay } from './BoulevardTrim.js';
+import { endGable, factoryLight, monitorLight, shopJoinery, yardBay } from './BoulevardTrim.js';
 import { FRONTAGE } from '../materials.js';
 import { distantFront, edgeFrame } from './Frontage.js';
 import { brickFace, canopy, face, lights, sash, windowBay } from './StreetFront.js';
@@ -395,7 +395,7 @@ export function southFronts(mass, glass, ring, id, top, row, entry) {
 
 // The five steel lights above the four shop bays sit between projecting
 // piers. Carry the running bond around the cheeks below the coping.
-export function shopMonitor(mass, glass, bricks, f, base, top, tone, count) {
+export function shopMonitor(mass, glass, bricks, f, base, top, tone, count, cuts) {
   const { point, band, length } = f;
   const pitch = length / count, depth = 0.21;
   for (let j = 0; j <= count; j++) {
@@ -406,14 +406,17 @@ export function shopMonitor(mass, glass, bricks, f, base, top, tone, count) {
     brickFace(bricks, a, b, top - 0.26, tone, base, { offset: length - r });
     brickFace(bricks, b, point(r), top - 0.26, tone, base, { offset: length - r - depth });
     band(l, r, base + 0.03, base + 0.18, 0.245, lintel);
-    if (j < count) factoryLight(mass, glass, f, u + pitch / 2, pitch - 0.76,
-      base + 0.34, top - base - 0.86, j, true);
+    if (j === count) break;
+    const x = u + pitch / 2, width = pitch - 0.76;
+    if (cuts) cuts.push(...monitorLight(mass, glass, bricks, f, x, width, base, top, tone, j));
+    else factoryLight(mass, glass, f, x, width, base + 0.34, top - base - 0.86, j, true);
   }
 }
 
-export function upperLights(mass, glass, ring, base, top, id, bricks, tone) {
-  const piers = id === 407402631 || id === 407402639 || id === 407401767;
+export function upperLights(mass, glass, ring, base, top, id, bricks, tone, cuts) {
+  const piers = !!cuts || id === 407402631 || id === 407401767;
   ring.forEach((p, i) => {
+    cuts?.push(p);
     const f = span(mass, p, ring[(i + 1) % ring.length])?.wall;
     if (!f) return;
     const { length: w, band } = f;
@@ -432,7 +435,7 @@ export function upperLights(mass, glass, ring, base, top, id, bricks, tone) {
     if (id !== 407402631) band(0, w, top, top + 0.15, 0.28, slate, -0.18);
     if (w < 2.4) return;
     const n = Math.max(1, Math.round(w / 3.89));
-    if (piers) return shopMonitor(mass, glass, bricks, f, base, top, tone, n);
+    if (piers) return shopMonitor(mass, glass, bricks, f, base, top, tone, n, cuts);
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * w / n, width = w / n - 0.56, h = top - base - 0.86;
       if (glazedWorkshops.has(id)) {
