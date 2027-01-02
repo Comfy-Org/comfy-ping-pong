@@ -1,7 +1,7 @@
 import { BufferAttribute, CircleGeometry, Group, Mesh } from 'three';
 import { quality } from '../../render/Quality.js';
 import { indexedCameraLayer, indexMaterialRanges } from '../shared/IndexedRanges.js';
-import { levelsThrough } from '../shared/DistanceLOD.js';
+import { levelsThrough, staticCornerIndices } from '../shared/DistanceLOD.js';
 import { indexStaticTriangles } from '../shared/StaticTriangles.js';
 import { chunkBounds, StagedCityChunks } from '../shared/CityChunks.js';
 import { connectedTriangleRanges, meshTriangleRanges, nearbySegmentRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
@@ -231,23 +231,24 @@ export function streetChunks(street, shadows, benches, mass) {
   const junction = ({ buildSignals }) => signals ??= buildSignals(shadows, STREET);
   // Mapped outlines can build their own layer at installation. The other
   // layers take the accumulated paint from their street or plaza builder.
-  // Scored slabs use per-run index reuse. Smooth layers can share
-  // corners across cuts immediately, before CityChunks measures them.
-  const pavingLayer = (load, y = STREET, rangeLOD) => (id, name, material, tile, bounds, rangeSize = 1, areas) => ({
+  const pavingLayer = (load, y = STREET) => (id, name, material, tile, bounds, rangeSize = 1, areas) => ({
     id, load, bounds: { minY: y, maxY: y, ...bounds },
-    cameraOnly: true, rangeLOD, rangeSize, cullRanges: 'compact',
+    cameraOnly: true, cullRanges: 'compact',
+    rangeSize: material === avenuePaving ? mesh => {
+      // Measure the scored walks before indexing. Adjacent faces meet
+      // along a gutter even when their normals or brick tints differ.
+      const sizes = rangeSize(mesh);
+      const indices = staticCornerIndices(mesh.geometry.attributes, Uint32Array, true, 3);
+      if (indices) mesh.geometry.setIndex(new BufferAttribute(indices, 1));
+      return sizes;
+    } : rangeSize,
     build: (module, flat) => {
       if (areas && !flat) flat = surveySurface(areas(module));
       const group = groundMesh(street, flat, material(), name, tile, y);
-      return { group: rangeLOD ? group : packSurface(group) };
+      return { group: material === avenuePaving ? group : packSurface(group) };
     },
   });
   const roadLayer = pavingLayer(loadRoads);
-  // Share matching slab corners past 8 m. Keep the 4 m return
-  // threshold so the entire nearby crossing releases together.
-  const scoredLayer = pavingLayer(loadRoads, STREET, {
-    midAt: 6, farAt: 6, hysteresis: 2, returnHysteresis: 2, includeHeight: true,
-  });
   const shopRanges = meshTriangleRanges(1.5, 12);
   // Split brick courses and scored gutters at disconnected stones.
   const courseRanges = panelRanges(4, 12);
@@ -352,7 +353,7 @@ export function streetChunks(street, shadows, benches, mass) {
     },
     // Stop at the next sidewalk bay instead of spanning a whole junction.
     // Keep up to 24 quads together along the same edge.
-    scoredLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
+    roadLayer('downtown-paving', 'Downtown sidewalk paving', avenuePaving, 1,
       chunkBounds(-609, 593, -618, 1082, STREET - 0.01), downtownRanges),
     // A rail groove can pass through several junctions. Clip each face
     // independently, including the folded divider and boarding paint.
@@ -390,7 +391,7 @@ export function streetChunks(street, shadows, benches, mass) {
       chunkBounds(-545, -412, 229, 366), panelRanges(2, 6)),
     roadLayer('brick-crossings', 'Brick crossings', promenadeBrick, PROMENADE_TILE,
       chunkBounds(-576, -66, 144, 753), courseRanges),
-    scoredLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
+    roadLayer('freemason-trim', 'Freemason gutters and brick headers', avenuePaving, 1,
       chunkBounds(-609, 256, 89, 600, STREET - 0.01), courseRanges),
     // The market apron clears both water surfaces and the Green. Keep
     // it last in the solid draw and clip each face independently.
@@ -621,12 +622,12 @@ export function streetChunks(street, shadows, benches, mass) {
       },
     },
     // A single fan can span several landings. Clip the hard surfaces by
-    // face. Keep the scored walks in longer runs for reuse across seams.
+    // face. Keep the scored walks in longer runs along each path.
     roadLayer('waterfront-drives', 'Waterfront drives', asphalt, 1,
       chunkBounds(-570, 41, 788, 1047)),
     roadLayer('river-walk', 'River walk', granbyPavers, 1.92,
       chunkBounds(-454, 148, 785, 1085)),
-    scoredLayer('garden-walks', 'Town Point garden walks', avenuePaving, 1,
+    roadLayer('garden-walks', 'Town Point garden walks', avenuePaving, 1,
       chunkBounds(-428, -62, 864, 1077, STREET - 0.02),
       meshTriangleRanges(3, 32)),
     roadLayer('quay-decks', 'Quays and piers', sidewalk, 3.6,
