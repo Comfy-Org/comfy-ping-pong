@@ -1,5 +1,5 @@
 import { Color, Float32BufferAttribute, Group, InstancedMesh, Matrix4, PlaneGeometry } from 'three';
-import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { indexStaticTriangles } from '../../shared/StaticTriangles.js';
 import { Massing } from '../geometry.js';
 import { FRONTAGE as tone, flagColors, parkingConcrete, walkMetal } from '../materials.js';
@@ -213,7 +213,7 @@ function islandCap() {
   }
   // The curb and planting share the same instance list and draw.
   for (const g of plants.list) g.deleteAttribute('uv');
-  return indexStaticTriangles(mergeGeometries([m.geometry(), ...plants.list]), { wide: true });
+  return mergeGeometries([m.geometry(), ...plants.list]);
 }
 
 const headOffset = 0.97;
@@ -288,12 +288,10 @@ function lampTrim() {
   return m.geometry();
 }
 
-// Share repeated corners on the rigid castings, including their normals
-// and colours. The mixed island above keeps exact foliage seams.
-const hardware = geometry => mergeVertices(geometry, 1e-7);
-
+// Pack the four fixed castings once before instancing. Match exact
+// attributes so the hardware keeps the same seams as the planted islands.
 function batch(name, geometry, material, matrices) {
-  const mesh = new InstancedMesh(geometry, material, matrices.length);
+  const mesh = new InstancedMesh(indexStaticTriangles(geometry, { wide: true }), material, matrices.length);
   mesh.name = name;
   mesh.receiveShadow = true;
   matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
@@ -324,15 +322,15 @@ export function lotFittings(stops, gates, beds, lamps, shadows, drains) {
   }
   if (blocks.length) {
     // Keep the finish consistent across a lot and both finishes in one draw.
-    const mesh = batch('Reflector stops', hardware(stopCasting()), parkingConcrete(), blocks);
+    const mesh = batch('Reflector stops', stopCasting(), parkingConcrete(), blocks);
     const stone = new Color(tone.precast), paint = new Color(tone.studioPaint[2]);
     const yellow = new Color(paint.r / stone.r, paint.g / stone.g, paint.b / stone.b);
     const plain = new Color();
     stops.forEach(({ lot }, i) => mesh.setColorAt(i, lot % 5 === 1 ? yellow : plain));
     group.add(mesh);
   }
-  if (grates.length) group.add(batch('Entrance channels', hardware(trenchCasting()), walkMetal(), grates));
+  if (grates.length) group.add(batch('Entrance channels', trenchCasting(), walkMetal(), grates));
   if (beds.length) group.add(batch('Island coping and sedges', islandCap(), parkingConcrete(), beds.map(pose)));
-  if (lamps.length) group.add(batch('Lamp fittings', hardware(lampTrim()), walkMetal(), lamps.map(pose)));
+  if (lamps.length) group.add(batch('Lamp fittings', lampTrim(), walkMetal(), lamps.map(pose)));
   return group;
 }

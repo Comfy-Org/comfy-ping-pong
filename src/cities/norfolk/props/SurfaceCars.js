@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { indexedCasting } from './Casting.js';
+import { indexStaticTriangles } from '../../shared/StaticTriangles.js';
+import { casting } from './Casting.js';
 import { FRONTAGE as tones, walkMetal } from '../materials.js';
 import { strips } from '../plan.js';
 import { STREET } from '../landmarks/Podium.js';
@@ -50,9 +51,10 @@ function wheelWells(mass, rect, base, w, axle, shoulder, paint) {
 function wheels(count) {
   const tire = new THREE.CylinderGeometry(0.32, 0.32, 0.21, 12).rotateZ(-Math.PI / 2);
   const face = (r, x) => new THREE.CircleGeometry(r, 12).rotateY(Math.PI / 2).translate(x, 0, 0);
-  const mesh = new THREE.InstancedMesh(indexedCasting([
+  const geometry = casting([
     [tire, tones.tires], [face(0.188, 0.107), tones.silver], [face(0.093, 0.109), tones.slate],
-  ]), walkMetal(), count * 4);
+  ]);
+  const mesh = new THREE.InstancedMesh(indexStaticTriangles(geometry, { wide: true }), walkMetal(), count * 4);
   mesh.name = 'Surface lot wheels';
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;

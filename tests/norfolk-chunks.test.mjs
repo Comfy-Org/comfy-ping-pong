@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import * as modules from 'node:module';
 import test from 'node:test';
-import { Box3, BoxGeometry, Color, DirectionalLight, DynamicDrawUsage, Group, IcosahedronGeometry, Matrix4, PerspectiveCamera, PlaneGeometry, Scene, StaticDrawUsage, Vector3 } from 'three';
+import { Box3, BoxGeometry, CircleGeometry, Color, CylinderGeometry, DirectionalLight, DynamicDrawUsage, Group, IcosahedronGeometry, Matrix4, PerspectiveCamera, PlaneGeometry, Scene, StaticDrawUsage, Vector3 } from 'three';
 import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { streetTrees } from '../src/cities/shared/StreetTrees.js';
 import { quality } from '../src/render/Quality.js';
@@ -28,7 +28,7 @@ import { stationSeats } from '../src/cities/norfolk/props/MonticelloSeats.js';
 import { stationRoof } from '../src/cities/norfolk/landmarks/MonticelloStation.js';
 import { monticelloPlanters } from '../src/cities/norfolk/props/MonticelloPlanters.js';
 import { buildSignals } from '../src/cities/norfolk/props/SignalFittings.js';
-import { asphalt, bark, goLens, kerb, land, lawn, leaf, lot, paint, park, PAVER, PROMENADE_TILE, stopLens, TONES, WALK_LENS, water as waterMaterial, yellow } from '../src/cities/norfolk/materials.js';
+import { asphalt, bark, FRONTAGE, goLens, kerb, land, lawn, leaf, lot, paint, park, PAVER, PROMENADE_TILE, stopLens, TONES, WALK_LENS, water as waterMaterial, yellow } from '../src/cities/norfolk/materials.js';
 import { streetChunks } from '../src/cities/norfolk/streetChunks.js';
 
 test('the street and entrance list leave each interior plan with its own lazy room', async t => {
@@ -2171,22 +2171,33 @@ test('surface cars share the parking download and keep wheel detail across camer
   wheels.computeBoundingBox();
   assert.ok(box.containsBox(wheels.boundingBox));
 
-  const [near, mid, far, distant] = levelsThrough(wheels.geometry, 3);
+  // The original cylinder repeats each cap centre. Keep its winding,
+  // UVs, colour and normal seams when packing the hub and both discs.
+  const face = (r, x) => new CircleGeometry(r, 12).rotateY(Math.PI / 2).translate(x, 0, 0);
+  const original = indexedCasting([
+    [new CylinderGeometry(0.32, 0.32, 0.21, 12).rotateZ(-Math.PI / 2), FRONTAGE.tires],
+    [face(0.188, 0.107), FRONTAGE.silver], [face(0.093, 0.109), FRONTAGE.slate],
+  ]);
+  const [near, mid, far, distant] = levelsThrough(original, 3);
+  assert.equal(chunks.chunks.get(id).instanceLOD, undefined);
+  assert.equal(wheels.geometry.attributes.position.count, new Set(far.index.array).size);
+  assert.ok(levelsThrough(wheels.geometry, 3).every(g => g === wheels.geometry));
   assert.equal(near, mid);
   assert.equal(far, distant);
   assert.ok(near.attributes.position.count < near.index.count / 2);
   assert.ok(new Set(far.index.array).size < new Set(near.index.array).size);
-  const a = near.toNonIndexed(), b = far.toNonIndexed();
+  const a = original.toNonIndexed(), b = wheels.geometry.toNonIndexed();
   for (const key of Object.keys(a.attributes)) {
     assert.deepEqual(a.attributes[key].array, b.attributes[key].array, key);
   }
 
   const lot = ({ x, z }) => new Box3(new Vector3(x - 3, -2, z - 3), new Vector3(x + 3, 1, z + 3));
   const west = lot(bays[0]), east = lot(bays[1]);
-  for (const [height, expected] of fittingSteps(near, far)) {
+  const packed = wheels.geometry;
+  for (const height of [0, 11, 14, 22, 6, 3]) {
     chunks.update({ ...bays[0], y: wheels.boundingBox.max.y + height }, west);
     assert.equal(wheels.count, 4);
-    assert.ok(wheels.geometry === expected, `wheel tier at ${height} m`);
+    assert.equal(wheels.geometry, packed);
   }
   chunks.update(bays[0], west, east);
   assert.equal(wheels.count, 8);
