@@ -22,7 +22,7 @@ import {
 } from './WestCivic.js';
 import { studioRoof } from './StudioRoof.js';
 import { studioSpan, studioTerrace } from './StudioTerrace.js';
-import { buteFlats, buteRow, deckFront, laneShop, laneStore, westUpper, westWall, yorkWorkshop } from './WestFront.js';
+import { belmontRoof, buteFlats, buteRow, deckFront, laneShop, laneStore, westUpper, westWall, yorkWorkshop } from './WestFront.js';
 import { buteHouseBay, terraceCuts, terraceDormer, terraceWalls } from './WestHouses.js';
 
 const { masonry, brick, slate, roofs, precast, lintel, bronze } = FRONTAGE;
@@ -270,6 +270,7 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
   const park = id === 407402823;
   if (park) buteShops(mass, bricks, glass, ring, top, tone);
   else if (wing) deckFront(mass, bricks, glass, ring, entrance, brickEnd, top);
+  else if (deck) belmontRoof(mass, glass, decks, ring, outline, top, tone);
   else if (!duke) mass.block(outline, { holes, top, tone, roof: hip ? slate : roofs[1] });
   const home = Boolean(hip) || b.kind === 'residential';
   const tower = id === 1180514589 && gardenTower(mass, bricks, glass, wall(3), wall(4), top);
@@ -311,7 +312,7 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
       westWall(mass, glass, f, id, i, top, front, home, inset);
     });
   }
-  if (!hip && !holes.length) roofSheets(decks, ring, top + 0.024, entrance);
+  if (!deck && !hip && !holes.length) roofSheets(decks, ring, top + 0.024, entrance);
   if (hip) houseRoof(mass, bricks, glass, wall, hip, id, top);
 
   // Separate the tall spans from their lower wings without filling
@@ -327,24 +328,6 @@ export function westEdge(mass, bricks, b, glass, decks, colliders) {
     case 407402823:
       plantScreen(mass, decks, wall(entrance).rect(9, 17, -12, -16), top, 1.28);
       break;
-    case 407401924: {
-      // The deck sits between two taller wings. Return the parapet
-      // along the free ends and keep a clear centre aisle on top.
-      const f = wall(0);
-      for (const i of [1, 4]) {
-        const { length, band } = wall(i);
-        band(0, length, top, top + 0.83, 0.085, precast, -0.2);
-        band(0, length, top + 0.83, top + 0.94, 0.14, lintel, -0.24);
-      }
-      for (const d of [1.2, 12.3, 19.7, 31.2]) {
-        for (let i = 0; i < 17; i++) {
-          const x = 4 + i * 2.82;
-          const line = f.rect(x - 0.043, x + 0.043, -d, -d - 5.1);
-          mass.block(line, { base: top + 0.025, top: top + 0.04, tone: lintel, roof: lintel, edges: false });
-        }
-      }
-      break;
-    }
     case 407401693: {
       // Only the face overlooking the pedestrian link and the near
       // strip of the court roof lie fully inside the west perimeter.

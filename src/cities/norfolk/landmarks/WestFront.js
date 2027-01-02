@@ -572,6 +572,113 @@ export function deckFront(mass, bricks, glass, ring, entrance, brickEnd, top) {
   mass.block(upper, { base: dy, top, tone: precast, soffit: true, edges: false });
 }
 
+// The glazed stair occupies the second of the five bays on the west
+// end. Carry its bronze divisions through the existing precast header.
+// The headroom and cap are inferred from the storey below.
+function belmontStair(mass, glass, decks, { band, rect }, x, top) {
+  const l = x - 2.7, r = x + 2.7;
+  const head = top + 3.03;
+  const tower = rect(l, r, -0.28, -5.15);
+  mass.block(tower, { base: top, top: head, tone: precast, edges: false });
+  const screen = face(mass, tower[0], tower[1]);
+  lights(glass, screen, 0.42, 4.98, top + 0.64, head, 4, bronze);
+  for (const a of [l, r - 0.42]) band(a, a + 0.42, top + 0.53, head, 0.21, precast, -0.31);
+  for (let j = -2; j <= 2; j++) {
+    const u = x + j * 1.14;
+    band(u - 0.047, u + 0.047, top + 0.64, head, 0.1, bronze, -0.24);
+  }
+  band(l + 0.42, r - 0.42, top + 2.12, top + 2.21, -0.11, bronze, -0.24);
+
+  // Return the high lights along both cheeks. The doors face the
+  // turning aisle, beneath a shallow hood clear of the parking row.
+  for (const i of [1, 3]) {
+    const side = face(mass, tower[i], tower[(i + 1) % 4]);
+    lights(glass, side, 0.57, side.length - 0.57, top + 1.83, top + 2.75, 3, bronze, i);
+    side.band(0, side.length, top + 1.69, top + 1.83, 0.16, lintel);
+    side.band(0, side.length, top, top + 0.32, 0.09, cornice);
+  }
+  const exit = face(mass, tower[2], tower[3]);
+  lights(glass, exit, 1.58, 3.82, top + 0.06, top + 2.42, 2, bronze);
+  for (const a of [1.32, 3.82]) exit.band(a, a + 0.26, top, top + 2.5, 0.24, cornice);
+  for (const u of [2.58, 2.82]) exit.band(u - 0.03, u + 0.03, top + 0.9, top + 1.53, 0.15, silver);
+  exit.band(1.15, 4.25, top + 2.42, top + 2.56, 1.02, bronze);
+  band(l - 0.14, r + 0.14, head, head + 0.24, 0.28, cornice, -5.31);
+  const cap = rect(l - 0.29, r + 0.29, 0.43, -5.46);
+  mass.block(cap, { base: head + 0.24, top: head + 0.39, tone: lintel, edges: false, soffit: true });
+  roofSheets(decks, cap, head + 0.41, 0);
+}
+
+// The apartment wings share the long walls. Keep the ramp between
+// the two cross aisles and one storey deep. Its low end continues
+// under the west landing. Only the slab above that floor is cut.
+export function belmontRoof(mass, glass, decks, ring, outline, top, tone) {
+  const { rect, band, point } = face(mass, ring[0], ring[1]);
+  const rise = top / 4, lower = top - rise;
+  const start = 11.2, end = 44.8, near = 12.8, far = 18.6;
+  const well = rect(start - 3, end, -near, -far);
+  mass.block(outline, { top: lower, tone, roof: recess });
+  mass.block(outline, { base: lower, top, holes: [well.reverse()], tone, roof: FRONTAGE.roofs[1], edges: false });
+  band(start - 3, start, top - 0.28, top, -near, slate, -far);
+
+  // The low end disappears into the shadow of the lower level.
+  const throat = face(mass, point(start - 3, -near), point(start - 3, -far));
+  throat.panel(0, throat.length, lower, top - 0.28, slate, 0.02, FRONTAGE.tires);
+  for (const v of [near + 1.38, far - 1.38]) {
+    band(start - 1.48, start - 1.32, top - 0.37, top - 0.28, 0.72 - v, lintel, -v - 0.72);
+  }
+
+  // Break the wearing surface at the opening, keeping the outer
+  // edges on the surveyed skew, including the short west return.
+  const [a, b, c, d] = rect(start, end, -near, -far);
+  const [x, z] = ring[0], [u, v] = point(0, -1);
+  const depthAt = ([a, b]) => (a - x) * (u - x) + (b - z) * (v - z);
+  const left = depth => ring[0].map((a, i) => a + (ring[4][i] - a) * depth / depthAt(ring[4]));
+  const right = depth => ring[1].map((a, i) => a + (ring[2][i] - a) * depth / depthAt(ring[2]));
+  roofSheets(decks, [ring[0], ring[1], right(near), left(near)], top + 0.012, 0);
+  roofSheets(decks, [b, right(near), right(far), c], top + 0.012, 0);
+  roofSheets(decks, [left(far), right(far), ...ring.slice(2)], top + 0.012, 0);
+  roofSheets(decks, [left(near), a, d, left(far)], top + 0.012, 0);
+  roofSheets(decks, [d, a, b, c], lower + 0.012, 0, 1.16, rise / (end - start));
+
+  // A low concrete upstand carries open rails along the drop.
+  for (const v of [near - 0.15, far + 0.15]) {
+    band(start, end, top, top + 0.26, 0.15 - v, precast, -v - 0.15);
+    for (let j = 0; j <= 12; j++) {
+      const u = start + 0.09 + (end - start - 0.18) * j / 12;
+      band(u - 0.069, u + 0.069, top + 0.26, top + 1.13, 0.069 - v, bronze, -v - 0.069);
+    }
+    for (const y of [0.48, 0.77, 1.05]) {
+      band(start, end, top + y, top + y + 0.08, 0.05 - v, silver, -v - 0.05);
+    }
+  }
+  band(start - 0.34, start, top, top + 0.94, 0.3 - near, precast, -far - 0.3);
+  band(start - 0.39, start + 0.05, top + 0.94, top + 1.07, 0.34 - near, lintel, -far - 0.34);
+
+  for (const i of [1, 4]) {
+    const wall = face(mass, ring[i], ring[(i + 1) % ring.length]);
+    const stair = wall.length * 1.5 / 5;
+    const spans = i === 4 ? [[0, stair - 2.7], [stair + 2.7, wall.length]] : [[0, wall.length]];
+    for (const [l, r] of spans) {
+      wall.band(l, r, top, top + 0.83, 0.085, precast, -0.2);
+      wall.band(l, r, top + 0.83, top + 0.94, 0.14, lintel, -0.24);
+    }
+    if (i === 4) belmontStair(mass, glass, decks, wall, stair, top);
+  }
+
+  // Retain the two outside rows. Pull the centre stalls back from
+  // the ramp mouth, leaving room to turn past the stair enclosure.
+  for (const [depth, first, last] of [[1.2, 1, 16], [19.7, 3, 14], [31.2, 1, 16]]) {
+    for (let i = first; i <= last; i++) {
+      const x = 4 + i * 2.82;
+      roofSheets(decks, rect(x - 0.052, x + 0.052, -depth, -depth - 5.1), top + 0.026, 0, 3.6);
+      if (i === last) continue;
+      const stop = depth + (depth > 30 ? 4.2 : 0.9);
+      const shoe = inset => rect(x + 0.52 + inset, x + 2.3 - inset, -stop + 0.15 - inset, -stop - 0.15 + inset);
+      mass.loft(shoe(0), shoe(0.066), top + 0.012, top + 0.16, precast, { cap: true });
+    }
+  }
+}
+
 // York has a three-storey podium under cream and tan upper bays.
 // Group the paired windows and dark Juliet rails vertically, including
 // the shorter companion wings across the street.
