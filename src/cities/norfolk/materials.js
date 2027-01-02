@@ -3,6 +3,9 @@ import * as THREE from 'three';
 export { groundShade } from '../../world/Materials.js';
 import { standard, shared, phong, basic } from '../../world/Materials.js';
 
+// The pavement gradient under articulated cars uses the cab instance matrices.
+export const trainShade = () => basic({ vertexColors: true, transparent: true, depthWrite: false }, 'instanced vertex alpha');
+
 /**
  * Norfolk's surfaces, each named once. Every one of them is a shared material from
  * world/Materials.js (read its header: what's shared is read-only), so asking here twice gives the
