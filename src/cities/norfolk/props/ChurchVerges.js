@@ -8,6 +8,7 @@ import { inletSeat } from './SaintPaulsCrossings.js';
 import { curbReturn, eastGutter, woodCrossings } from './EastCorners.js';
 import { inletApron } from './BoulevardFrontage.js';
 import { banks } from './WalkRuns.js';
+import { seat } from './DukeWalk.js';
 
 // The young trees along the flats have much smaller mulch rings than
 // the established trees between the postal walk and the parking aisle.
@@ -435,11 +436,32 @@ function woodBanks(avenues, { mass, paving, shadows, drains }, { pts, width }, s
 
   // The wider shop apron has three pockets between the door walks.
   // Keep the tree stakes parallel with the long run of flags.
-  const walk = edgeFrame(...shops.slice(-2));
+  const [start, end] = shops.slice(-2);
+  const walk = edgeFrame(start, end), turn = Math.atan2(start[1] - end[1], end[0] - start[0]);
   const at = (t, d) => walk.point(t, -d);
   for (const [i, t] of [2.28, 13.62, 26.08].entries()) {
     sapling(avenues, mass, paving, shadows, at, 4006962460 + i, t, -2.32, 0.41, 0.63);
+
+    // Follow the twelve sides of the mulch ring with jointed stone.
+    const centre = at(t, -2.32);
+    const inner = circle(centre, 0.64, 12), outer = circle(centre, 0.87, 12);
+    for (let j = 0; j < inner.length; j++) {
+      const next = (j + 1) % inner.length;
+      const a = edgeFrame(outer[j], outer[next]), b = edgeFrame(inner[j], inner[next]);
+      const stone = d => [a.point(d, -d), a.point(a.length - d, -d),
+        b.point(b.length - d, d), b.point(d, d)];
+      paving.loft(stone(0), stone(0.012), 0, 0.032, FRONTAGE.precast, { cap: true });
+    }
   }
+  // Seat the two wider pockets beside the trees. Keep the benches
+  // back from the walking line and the lamps off the door aprons.
+  for (const t of [15.97, 23.8]) {
+    avenues.landings.push({ width: 2.62, length: 2.04, at: (s, d) => walk.point(t - d, 0.99 + s) });
+    seat(mass, walk.point, t, 2.48);
+    const [x, z] = walk.point(t, 2.48);
+    shadows.pad(x, STREET, z, 1.88, 0.64, turn, 0.28, 0.55);
+  }
+  for (const t of [10.98, 21.99, 34.82]) woodLantern(mass, walk.point(t, 1.79));
   valveBox(paving, at, 9.86, -1.68);
   valveBox(paving, at, 29.15, -1.68);
   return ends;

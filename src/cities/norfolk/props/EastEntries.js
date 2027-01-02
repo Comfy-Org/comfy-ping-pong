@@ -174,10 +174,23 @@ export function woodShopWalk({ brick, landings }, ring, wood, side, flats, door)
       landing(d => wall.point(x - d, 0.08), pitch * 0.5 + 0.56, wood.at(-2), wood.at(-1), 0.99);
     }
   }
-  // The east entrance faces the bend. Keep its apron square to the door.
-  const east = edgeFrame(ring[5], ring[6]), west = edgeFrame(ring[11], ring[0]);
-  landing(d => east.point(east.length / 4 - d, 0.08), 2.9, side[4], side[6], 1.44);
-  landing(d => west.point(4.3, 1.55 - d), 2.8, wood.at(-3), wood.at(-2), 0.99);
+  // The Church walk turns twice opposite the east door. Taper the
+  // flags onto the short straight between the mitres, leaving the
+  // brick borders clear of the two adjoining corner cuts.
+  const east = edgeFrame(ring[5], ring[6]), bend = edgeFrame(side[4], side[5]);
+  const entry = d => east.point(east.length / 4 - d, 0.09);
+  const heel = d => bend.point(bend.length / 2 + d * (bend.length - 0.44) / 2.9, 1.2);
+  const length = edgeFrame(entry(0), heel(0)).length;
+  landings.push({ width: 2.9, length, at(t, d) {
+    const a = entry(d), b = heel(d);
+    return a.map((v, i) => v + (b[i] - v) * t / length);
+  } });
+
+  // Ease the west strip away from the threshold to clear the corner
+  // plinth before cutting the last course to the skew Wood flags.
+  const west = edgeFrame(ring[11], ring[0]);
+  landing(d => west.point(west.length / 4 + 1.4, 1.49 - d), 2.8,
+    wood.at(-3), wood.at(-2), 0.99, 2, west.point(-4, 1.79));
   // Opposite the shops the door sits between the piers at 14 and 20 m.
   // Reverse the sidewalk axis to face back across Wood Street.
   landing(d => door.point(17 - d, 0.06), 4.32, flats[1], flats[0], 1, 4);
