@@ -87,40 +87,28 @@ function stairs(f, parts, shadows, onTerrace) {
 // The two cheeks occupy the existing 44 cm retaining strips. Their sloping
 // caps meet the flat parapet at the head and level out on each landing.
 function cheek(f, offset, parts, shadows) {
-  const { walls, trim, rails } = parts;
-  const { profile, turn } = f;
+  const { trim, rails } = parts;
+  const { turn } = f;
   const [mx, mz] = f.at(f.end / 2, offset);
   shadows.pad(mx, STREET, mz, 0.4, f.end, turn, 0.84, 0.5);
   if (f.charlotte) return stairWing(parts, f, offset, STREET);
-  trim.box(0.44, 0.16, f.end, mx, STREET, mz, turn);
 
+  // Set the rake back one stone so the return into the bottom socket
+  // stands on a level end pier. Keep the centre rails and treads fixed.
+  const toe = 0.32;
+  const profile = f.profile.map(([t, h], i) => [i ? t - toe : t, h]);
+  profile.push([f.end, f.steps.at(-1).y]);
+  trim.box(0.36, 0.14, f.end, mx, STREET, mz, turn);
   for (let j = 1; j < profile.length; j++) {
     const [a, y0] = profile[j - 1], [b, y1] = profile[j];
-    const length = b - a, mid = (a + b) / 2;
-    const [x, z] = f.at(mid, offset);
-    // Vertical end cuts let consecutive courses meet without overlapping.
-    const course = (batch, width, bottom, top) => {
-      const g = new THREE.BoxGeometry(width, 1, length);
-      const p = g.attributes.position;
-      for (let i = 0; i < p.count; i++) {
-        const y = p.getZ(i) < 0 ? y0 : y1;
-        p.setY(i, p.getY(i) > 0 ? y + top : bottom === null ? STREET + 0.16 : y + bottom);
-      }
-      g.computeVertexNormals();
-      batch.add(g, x, 0, z, turn);
-    };
-    course(walls, 0.376, null, 0.332);
-    course(parts.stone, 0.434, 0.317, 0.39);
-    course(trim, 0.35, 0.39, 0.45);
-
-    // Two bronze tubes follow the break in pitch, with sockets set into
-    // the coping. Space the uprights by distance, including on the flats.
-    const first = j === 1, last = j === profile.length - 1;
+    const length = b - a, first = j === 1, last = j === profile.length - 1;
     const slope = (y1 - y0) / length;
     const n = Math.ceil(length / 1.55);
-    cheekStones(parts, f, offset, a, b, y0, slope, STREET + 0.16, n);
+    cheekStones(parts, f, offset, a, b, y0, slope, STREET, n);
     for (let i = 0; i <= n; i++) {
+      // The bent returns support the short end stones themselves.
       if (i === 0 && !first) continue;
+      if (i === n && (j === profile.length - 2 || (first && length < 0.5))) continue;
       const t = Math.max(0.12, Math.min(f.end - 0.12, a + i * length / n));
       const [px, pz] = f.at(t, offset);
       const y = y0 + slope * (t - a);

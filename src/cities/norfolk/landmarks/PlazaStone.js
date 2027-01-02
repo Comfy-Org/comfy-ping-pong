@@ -29,33 +29,58 @@ function cast(batch, x, y, z, turn, sections, slope = 0) {
   batch.add(g, x, y, z, turn);
 }
 
-// Individual coping units, flush with the original head of the cheek.
-// Joints end at the changes of pitch, directly under the bronze sockets.
-export function cheekStones({ cap, trim, stone }, f, offset, a, b, y, slope, base, n) {
-  const length = (b - a) / n;
-  // On the sidewalk face, break the fluting at the landings and
-  // every second cap joint. Shorten the ribs towards the lower end.
-  for (let i = 0; i <= n; i++) {
-    const last = i === n && b === f.end;
-    if (!last && (i === n || i % 2)) continue;
-    const t = Math.min(b - a - 0.16, Math.max(0.16, i * length));
-    const [x, z] = f.at(a + t, offset);
-    const h = y + slope * t + 0.32 - base;
-    cast(stone, x, base, z, f.turn, [
-      [0, 0.44, 0.26], [h * 0.62, 0.42, 0.18], [h, 0.44, 0.31],
-    ]);
+// The corrugated aggregate and precast coping wrap the secondary
+// entrances too (Virginia DHR 122-5968, section 7). Scale the flutes
+// by the length of each cast face rather than by the number of steps.
+function flutedWing(walls, sections, x, z, turn, street) {
+  const panel = casting(sections, 0.036);
+  const { position, uv } = panel.attributes;
+  for (let k = 0; k < uv.count; k++) {
+    uv.setXY(k, 0.5 + uv.getX(k) * 4 / 2.56, (position.getY(k) - street) / 2.5);
   }
+  walls.add(panel, x, 0, z, turn);
+}
+
+// On the narrow approaches the outer wall steps in above a granite
+// foot, then flares out under the sill. Keep the entire section inside
+// the two existing 44 cm strips, even at the shoulders of the piers.
+export function cheekStones({ cap, trim, stone, walls }, f, offset, a, b, y, slope, street, n) {
+  const span = b - a, pitch = span / n;
+  const [x, z] = f.at(a + span / 2, offset);
+  const centre = y + slope * span / 2;
+  const foot = b === f.end;
+  if (foot) {
+    stone.add(casting([
+      [street + 0.12, 0.414, span, 0, 0], [street + 0.22, 0.414, span, 0, 0],
+      [centre + 0.24, 0.34, span - 0.08, 0, -0.04], [centre + 0.41, 0.438, span, 0, 0],
+    ], 0.048), x, 0, z, f.turn);
+  } else {
+    // Recess the backing behind the open joints. The footing stays
+    // horizontal under both runs, the upper beam follows the rail.
+    const inside = -Math.sign(offset) * 0.048;
+    trim.add(casting([
+      [street + 0.13, 0.344, span, inside, 0], [centre + 0.32, 0.344, span, inside, 0, slope],
+    ], 0.006), x, 0, z, f.turn);
+    cast(stone, x, centre, z, f.turn, [
+      [0.294, 0.336, span], [0.355, 0.428, span], [0.41, 0.428, span],
+    ], slope);
+  }
+  cast(trim, x, centre, z, f.turn, [[0.41, 0.35, span], [0.49, 0.35, span]], slope);
   for (let i = 0; i < n; i++) {
-    const t = (i + 0.5) * length;
-    const [x, z] = f.at(a + t, offset);
-    const d = length - 0.014;
-    cast(cap, x, y + slope * t, z, f.turn, [
+    const t = (i + 0.5) * pitch, top = y + slope * t;
+    const [u, v] = f.at(a + t, offset);
+    const d = pitch - 0.018;
+    if (!foot) {
+      flutedWing(walls, [
+        [street + 0.14, 0.396, d, 0, 0],
+        [street + 0.21, 0.396, d, 0, 0],
+        [top + 0.18, 0.288, d, 0, 0, slope],
+        [top + 0.308, 0.362, d, 0, 0, slope],
+      ], u, v, f.turn, street);
+    }
+    cast(cap, u, top, v, f.turn, [
       [0.45, 0.37, d], [0.477, 0.44, d], [0.555, 0.44, d], [0.574, 0.402, d - 0.024],
     ], slope);
-    if (i) {
-      const u = i * length, [sx, sz] = f.at(a + u, offset);
-      cast(trim, sx, y + slope * u, sz, f.turn, [[0.447, 0.38, 0.015], [0.551, 0.38, 0.015]], slope);
-    }
   }
 }
 
@@ -102,18 +127,13 @@ export function stairWing({ walls, stone, cap, trim, rails }, f, offset, street)
       if (!foot) {
         // Tuck the foot under the wider upper panels. Scale the
         // vertical ribs by physical length, even on the short returns.
-        const panel = casting([
+        flutedWing(walls, [
           [street + 0.134, 0.32, depth, 0, 0],
           [street + 0.235, 0.32, depth, 0, 0],
           [top + 0.36, 0.344, depth, 0, 0, slope],
           [top + 0.49, 0.414, depth, 0, 0, slope],
           [top + 0.68, 0.414, depth, 0, 0, slope],
-        ], 0.036);
-        const { position, uv } = panel.attributes;
-        for (let k = 0; k < uv.count; k++) {
-          uv.setXY(k, 0.5 + uv.getX(k) * 4 / 2.56, (position.getY(k) - street) / 2.5);
-        }
-        walls.add(panel, u, 0, v, turn);
+        ], u, v, turn, street);
       }
       cast(cap, u, top, v, turn, [
         [0.72, 0.37, depth], [0.746, 0.44, depth], [0.825, 0.44, depth], [0.84, 0.41, depth - 0.018],

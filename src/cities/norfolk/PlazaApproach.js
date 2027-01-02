@@ -271,21 +271,35 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
     [-67.04, 125.07], [-67.5, 163.91], [-74.12, 164], [-74.7, 133]]);
   road.shape([[-78.4, 128.09], ...corner.map(p => p(0)), [-67.38, 118.74], [-78.4, 118.74]]);
   kerbs.ribbon(corner.map(p => p(0)), 0.72, false);
-  sidewalkCurb(mass, corner.slice(8, 18), 0.29);
-  borders.push({ stations: corner, width: 0.29 });
-  // Splay the scored flags across the full zebra head, stopping at
-  // the clay border. The inside cut meets the straight station walk.
-  const sill = corner.slice(2, 8).map(at => at(0.51));
-  const landing = (t, d) => {
-    const k = (1.6 - d) * (sill.length - 1) / 3.2;
-    const i = Math.min(Math.floor(k), sill.length - 2);
-    const [x, z] = sill[i], [u, v] = sill[i + 1];
-    const f = t / 4.2;
-    return [-71.04 * (1 - f) + (x + (u - x) * (k - i)) * f,
-      (125.17 + d) * (1 - f) + (z + (v - z) * (k - i)) * f];
+  // The two crossings share a rounded curb around the tree. Cut both
+  // ramps all the way to its road face and stop the brick header at
+  // each shoulder so it never runs through the flush granite sills.
+  const bow = corner.slice(7, 19);
+  sidewalkCurb(mass, corner.slice(0, 2), 0.29, false, true);
+  sidewalkCurb(mass, bow, 0.29);
+  stairGutter(mass, bow.slice().reverse());
+  for (const stations of [corner.slice(0, 2), bow]) borders.push({ stations, width: 0.29 });
+  const apronCorner = (lip, length, back) => {
+    const at = (t, d) => {
+      const k = Math.max(0, 0.5 + d / 3.2) * (lip.length - 1);
+      const i = Math.min(Math.floor(k), lip.length - 2);
+      const depth = Math.min(0.3, length - t);
+      const a = lip[i](depth), b = lip[i + 1](depth);
+      const u = Math.min(1, t / (length - 0.3));
+      return back(d).map((v, j) => v + (a[j] + (b[j] - a[j]) * (k - i) - v) * u);
+    };
+    walks.shape([...lip.map(p => p(0)), back(1.6), back(-1.6)]);
+    landings.push({ length, width: 3.2, files: 3, at });
   };
-  walks.shape([...sill, landing(0, -1.6), landing(0, 1.6)]);
-  landings.push({ length: 4.2, width: 3.2, at: landing });
+  // Meet the western edge of the station walk and the north edge
+  // of the Charlotte sidewalk on either side of their mapped mitre.
+  const sidewalk = plan.paths.find(p => p.id === 407973514);
+  const [, , , station, mitre, eastEnd] = sidewalk.pts;
+  const through = edgeFrame(mitre, eastEnd);
+  apronCorner(corner.slice(1, 8).reverse(), 4.7,
+    d => [station[0] - sidewalk.width / 2, station[1] + 0.34 + d]);
+  apronCorner(corner.slice(18, 24).reverse(), 1.1,
+    d => through.point(-d - 0.46, sidewalk.width / 2));
 
   // The turning pocket tapers out before the zebra crossing.
   white.ribbon(straight.slice(0, -1).map(at => at(-0.36)), 0.14, false);
@@ -345,6 +359,7 @@ function monticello({ brick, white, yellow, borders, walks, landings, bars }, ke
     mass.loft(section(0, 0), section(0.033, 0.008), 0.016, 0.132, FRONTAGE.cornice, { cap: true });
     mass.loft(section(0.18, 0.014), section(0.2, 0.02), 0.132, 0.15, FRONTAGE.precast, { cap: true });
   }
+  return corner.slice(23);
 }
 
 // Bute meets the grand stair obliquely. Follow the fan of the
@@ -889,7 +904,7 @@ function towerIsland(mass, road, start, end, section) {
 }
 
 export function plazaApproach(avenues, kerbs, road, mass) {
-  monticello(avenues, kerbs, road, mass);
+  const charlotteTurn = monticello(avenues, kerbs, road, mass);
   buteLanding(avenues, kerbs, road, mass);
   // Follow the two carriageways independently. The varying gap
   // between them opens up for two short crossovers by the lobby.
@@ -927,11 +942,21 @@ export function plazaApproach(avenues, kerbs, road, mass) {
     road.ribbon([[l, 112.5], [r, 112.5]], 3.4, false);
   }
   terraceLandings(avenues, kerbs, road, mass, north, level);
-  // Follow the south carriageway to the loading apron at 440. Keep the
-  // two crossing heads flush and drop the last stone at the driveway.
-  const bank = [-67, -32, -14.7].map(x => d => [x, level(south, x) + 3.75 + d]);
+  // Continue from the last ramp to the loading apron. Match the pan
+  // joints to the curb stones and ease both ends down to street level.
+  const bank = [...charlotteTurn];
+  for (const end of [-32, -14.7]) {
+    const [x, z] = bank.at(-1)(0);
+    const count = Math.round((end - x) / 1.55);
+    for (let j = 1; j <= count; j++) {
+      const t = j / count;
+      const u = x + (end - x) * t, v = z + (level(south, end) + 3.75 - z) * t;
+      bank.push(d => [u, v + d]);
+    }
+  }
   kerbs.ribbon(bank.map(at => at(0.15)), 0.7, false);
   sidewalkCurb(mass, bank, 0.3);
+  stairGutter(mass, bank.slice().reverse());
   avenues.borders.push({ stations: bank, width: 0.3 });
   // The brick crossing follows the slight skew between the two
   // surveyed carriageway nodes. Carry the same flush paving as the
