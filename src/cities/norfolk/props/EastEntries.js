@@ -27,7 +27,8 @@ function doorApron(landings) {
 // At the Wood bend, extend the two arms across the turning squares.
 // Neither the survey nodes nor the paint ends move. The short walk
 // across Wood itself fits against the side of the eastern square.
-export function reunionWalk({ downtown, landings, eastRamps, walks }, path, pave, ring, shops, flats) {
+export function reunionWalk(avenues, surfaces, { path, pave, ring, shops, flats, drive }) {
+  const { downtown, landings, eastRamps, walks } = avenues;
   const [west, east] = landings.filter(l => l.crossing === 1324813495);
   for (const ramp of [west, east]) {
     const { at, width } = ramp;
@@ -85,9 +86,32 @@ export function reunionWalk({ downtown, landings, eastRamps, walks }, path, pave
   const landing = doorApron(landings);
   const wood = edgeFrame(ring[0], ring[1]), back = edgeFrame(ring[4], ring[5]);
   landing(d => wood.point(20.24 - d, -0.89), 4.6, end, start, 1.2, 4);
-  // Project the last point of the existing apron onto the transit walk.
-  landing(d => back.point(21.86 - d, -0.89), 3.8, rear[4], rear[3], 1.2, 3, [374, 83.18]);
-  return front;
+
+  // The service curb in KindredStreet leaves a four metre opening.
+  // Give each bank its own granite joint so the skew door approach
+  // and the transit flags meet squarely across the drive.
+  const bank = edgeFrame([352, 82.65], [397.8, 68.37]);
+  const lane = edgeFrame(drive.pts[2], drive.pts[1]);
+  const far = (t, d = 0) => lane.point(t, -drive.width / 2 - d);
+  const nearCut = d => bank.point(20.63 + d);
+  const farCut = d => far(20.78 + d);
+  landing(d => back.point(21.86 - d, -0.89), 3.8, bank.point(0), bank.point(bank.length), 0, 3, nearCut(0));
+  landing(nearCut, 3.8, far(0), far(lane.length), 0, 3, farCut(0));
+  landing(farCut, 3.8, rear[4], rear[3], 1.2, 3, [374, 83.18]);
+
+  // Turn the opposite curb into the two planting strips. Leave the
+  // brick between each rounded nose and the through walk exposed.
+  const curb = courtCurb(avenues, surfaces);
+  for (const [l, r] of [[0.9, 18.28], [23.28, 46.24]]) {
+    const line = [far(l, 3.48), far(l, 1.2), far(l + 0.09, 0.74), far(l + 0.35, 0.35),
+      far(l + 0.74, 0.09), far(l + 1.2), far(r - 1.2), far(r - 0.74, 0.09),
+      far(r - 0.35, 0.35), far(r - 0.09, 0.74), far(r, 1.2), far(r, 3.48)];
+    const stations = curb(line, -1);
+    avenues.grass.shape(stations.map(at => at(0.31)));
+  }
+  // Keep the brick shoulder continuous up to the surveyed sidewalk.
+  avenues.brick.shape([...rear.slice(1).reverse(), far(47, 2), far(0, 2)]);
+  return { front, bank, nearCut, transit: edgeFrame(rear[4], rear[3]) };
 }
 
 // Wood and Posey. Strike each pour between two joints so the flags

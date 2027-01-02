@@ -426,10 +426,13 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   const woodWalk = [[387.3, -5.6], [396.4, -7.25], [406.7, -8.6], [418, -9.45], [428.3, -9.7], [438.15, -9.63], [483.5, -5.79]];
   const flatsWalk = [[430, 1.44], [460.8, 4.16], [481.4, 6.12]];
   const reunion = kindredFootprint(plan.buildings.find(b => b.id === 1390753082));
-  const frontageWalk = reunionWalk(avenues, path, pave, reunion, woodWalk[0], flatsWalk[0]);
+  const courtSurfaces = { mass, paving: mass, shadows, drains };
+  const reunionPaths = reunionWalk(avenues, courtSurfaces, {
+    path, pave, ring: reunion, shops: woodWalk[0], flats: flatsWalk[0], drive: roads.get(1283197111),
+  });
   // This side of Wood belongs to the street mesh. The crossing-stone
   // batch starts farther east at the shops and is culled separately.
-  reunionVerge(avenues, { mass, shadows, drains }, frontageWalk);
+  reunionVerge(avenues, courtSurfaces, reunionPaths);
   const churchWalk = path(1324828936);
   const curbWalk = [[501.33, 79.38], [508.23, 78.04], [511.04, 75.27], [505.13, 39.34], [495.83, 21.04], [494.25, 17.06]];
   // Both Wood walks turn into the wider Church flags. Use the
@@ -668,7 +671,7 @@ export function eastWalks(plan, avenues, mass, shrubs, shadows, drains, paving =
   eastLadders(avenues);
   eastCorners(avenues, mass, shrubs, shadows);
   eastPlanting(plan, mass, shrubs, shadows, lobby, chapelRing, gable, churchWall, frontage,
-    { reunion, garden, postalWall, trees, landings: avenues.landings });
+    { reunion, reunionPaths, garden, postalWall, trees, landings: avenues.landings });
   return crossingDetails(avenues, mass, plates);
 }
 
