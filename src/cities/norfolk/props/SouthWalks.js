@@ -42,7 +42,8 @@ function courtEdge(at, offset, turn, street) {
 function longCourt(walks, mass, ring, id, street) {
   const { walls, direction } = nicholsonPlan(ring, id);
   const court = [], ends = [];
-  const viaStair = longRows.get(id) === whitakerRows;
+  const rank = longRows.get(id);
+  const viaStair = rank === whitakerRows, nicholson = rank === nicholsonRows;
   const turn = setback + 3;
   for (const i of [1, 3]) {
     const { point, length } = edgeFrame(walls[i], walls[(i + 1) % 4]);
@@ -51,7 +52,15 @@ function longCourt(walks, mass, ring, id, street) {
     const at = (t, offset) => point(end + streetward * t, 4.6 + offset);
     const join = offset => courtEdge(at, offset, turn, viaStair ? null : street);
     const back = -length - 3;
-    walks.shape([at(back, -0.675), at(back, 0.675), join(0.675), join(-0.675)]);
+    const left = join(-0.675), right = join(0.675);
+    walks.shape([at(back, -0.675), at(back, 0.675), right, left]);
+    if (nicholson) {
+      // Keep the long files square to the porch pads. Only the
+      // section past the stair walk fans out to the street line.
+      const approach = (t, d) => at(t, -streetward * d);
+      const lips = streetward > 0 ? [right, left] : [left, right];
+      nicholsonApproach(mass, approach, turn, ...lips);
+    }
     court.push(at(back, 0));
     ends.push(at(turn, 0));
     // Match the split entrances and scored porch pads in courtTrim.
@@ -59,35 +68,44 @@ function longCourt(walks, mass, ring, id, street) {
     doorBranches(walks, point, pairs, split);
   }
   const porch = edgeFrame(walls[0], walls[1]);
-  walks.ribbon([porch.point(porch.length / 2), porch.point(porch.length / 2, 3)], 1.64, false);
+  const entry = [porch.point(porch.length / 2), porch.point(porch.length / 2, 3)];
+  walks.ribbon(entry, 1.64, false);
+  if (nicholson) courtFlags(mass, ...entry, 1.64, 0.16, 0.77);
   // Return the path around the foot of the cast stair and out to
   // both side walks, keeping the lawn open between it and the street.
   const stair = edgeFrame(walls[2], walls[3]);
   const foot = direction > 0 ? 0.82 : stair.length - 0.82;
-  // The side walks stop on the centreline. Carry the transverse
-  // flags a half width past it to close both outside corners.
+  // Close both outside corners where the Whitaker side walks end.
+  // On Nicholson the same transverse flags span both through paths.
   if (viaStair) {
     const across = edgeFrame(...ends);
     walks.ribbon([across.point(-0.675), across.point(across.length + 0.675)], 1.35, false);
-    courtFlags(mass, ...ends, 1.35, -0.675, -0.675);
   } else walks.ribbon(ends, 1.35, false);
   const at = (t, d) => stair.point(foot + d, t);
+  if (street) {
+    courtFlags(mass, ...ends, 1.35, -0.675, -0.675);
+    courtFlags(mass, at(viaStair ? 1.32 : 1.36, 0), at(turn, 0), 1.35, 0, 0.675);
+  }
   if (viaStair) {
     const join = d => courtEdge(at, d, turn, street);
     const left = join(-0.675), right = join(0.675);
     walks.shape([at(1.32, -0.675), at(1.32, 0.675), right, left]);
-    // Two separate pours leave the transverse path intact. Splay
-    // the outer joints to finish exactly on the street walk's skew.
-    courtFlags(mass, at(1.32, 0), at(turn, 0), 1.35, 0, 0.675);
-    const start = turn + 0.675;
-    const l = edgeFrame(at(start, -0.675), left).length;
-    const r = edgeFrame(at(start, 0.675), right).length;
-    const span = (l + r) / 2;
-    const skew = (l - r) / 1.35;
-    const point = (t, d) => at(start + t + skew * d * t / span, -d);
-    scoredFlags(mass, point, 1.35, 0, span);
+    nicholsonApproach(mass, at, turn, left, right);
   } else walks.ribbon([at(1.32, 0), at(turn, 0)], 1.35, false);
   return { court, ends, porch };
+}
+
+// Splay the last few joints to meet the back of the Nicholson
+// sidewalk. Both the paired walks and the single stair paths start
+// at the far edge of the transverse flags.
+function nicholsonApproach(mass, at, turn, left, right) {
+  const start = turn + 0.675;
+  const l = edgeFrame(at(start, -0.675), left).length;
+  const r = edgeFrame(at(start, 0.675), right).length;
+  const span = (l + r) / 2;
+  const skew = (l - r) / 1.35;
+  const point = (t, d) => at(start + t + skew * d * t / span, -d);
+  scoredFlags(mass, point, 1.35, 0, span);
 }
 
 // Use the same plain concrete and shallow joints as the paired door
@@ -106,6 +124,47 @@ function scoredFlags(mass, point, width, start, span) {
       return [point(l + d, w), point(r - d, w), point(r - d, -w), point(l + d, -w)];
     };
     mass.loft(rim(0.005), rim(0.017), 0, 0.014, FRONTAGE.precast, { cap: true });
+  }
+}
+
+// The four Nicholson courts share one walk behind the gable
+// porches. Mitre the short links as the rows turn, and stop the last
+// pour at the Whitaker sidewalk just before the ramp.
+function nicholsonPorches(mass, courts, stairs, street) {
+  const runs = [];
+  panels(runs, [...courts, street.at(-1)], 1.54);
+  const [bend, landing] = street.slice(-2);
+  const lane = Math.atan2(bend[1] - landing[1], landing[0] - bend[0]);
+  for (const [i, { length, at, turn }] of runs.entries()) {
+    const first = i === 0, last = i === runs.length - 1;
+    const previous = first ? turn : runs[i - 1].turn;
+    const start = first ? -0.675 : 0;
+    const a = Math.tan((turn - previous) / 2);
+    // Finish the diagonal on the inner edge of the Whitaker flags.
+    const end = last ? length - 1.2 / Math.sin(turn - lane) : length;
+    const b = last ? -1 / Math.tan(turn - lane) : Math.tan((turn - runs[i + 1].turn) / 2);
+    const point = (t, d) => {
+      const cut = a * Math.max(0, 1 - (t - start) / 1.5) + b * Math.max(0, 1 - (end - t) / 1.5);
+      return at(t + d * cut, d);
+    };
+    scoredFlags(mass, point, 1.54, start, end - start);
+
+    // Split the first slab at the mitre so each half meets its own
+    // edge of the porch walk. Resume square joints past the tee.
+    const porch = courts[i], stair = stairs[i];
+    const side = edgeFrame(porch, stair);
+    const heading = Math.atan2(porch[1] - stair[1], stair[0] - porch[0]);
+    const joint = 0.77 + 1.5;
+    const split = 0.77 * (Math.cos(heading - turn) - a * Math.sin(heading - turn));
+    for (const [l, r, angle] of [[-0.675, split, heading - turn], [split, 0.675, heading - previous]]) {
+      const tee = (t, offset) => {
+        const d = (l + r) / 2 + offset;
+        const cut = (0.77 - d * Math.cos(angle)) / Math.sin(angle);
+        return side.point(cut + t * (joint - cut) / 1.5, d);
+      };
+      scoredFlags(mass, tee, r - l, 0, 1.5);
+    }
+    scoredFlags(mass, side.point, 1.35, joint, side.length - joint - 0.675);
   }
 }
 
@@ -422,7 +481,7 @@ function avenueLinks(courts, { walks, grass, path, lane, mass }) {
 // extract stop the lawn and the footpath together, inside the map.
 function courts(buildings, grass, walks, mass, nicholson, eastWalk, path) {
   const ends = new Map(), diagonal = new Map(), opposite = {};
-  const salterEnds = { branches: [] };
+  const salterEnds = { branches: [] }, nicholsonStairs = [];
   let whitaker, eastGarden, smithWest;
   for (const b of buildings) {
     if (!southRows.has(b.id)) continue;
@@ -494,6 +553,13 @@ function courts(buildings, grass, walks, mass, nicholson, eastWalk, path) {
         for (const side of [0, 1]) courtFlags(mass, court[side], stairs[side], 1.35, 0.77, 0.675);
         courtFlags(mass, ...court, 1.54, 0, 0);
         if (rank !== whitakerRows) courtFlags(mass, ...stairs, 1.35, 0, 0);
+      } else {
+        const row = rank.indexOf(b.id);
+        nicholsonStairs[row] = layout.ends;
+        // Recess one bench in each shared lawn beside an existing
+        // shade tree. Measure from the stair end toward the porches.
+        const station = [15.6, 23.1, 36.7][row];
+        if (station) courtSeat(mass, layout.ends[1], layout.court[1], station);
       }
       if (rank === monticelloRows) diagonal.set(b.id, layout);
       ends.set(b.id, layout.court);
@@ -511,7 +577,8 @@ function courts(buildings, grass, walks, mass, nicholson, eastWalk, path) {
   link(monticelloRows);
   link([407247203]);
   link([407247186]);
-  link(nicholsonRows, [121.43, -470.92]);
+  const porches = link(nicholsonRows, [121.43, -470.92]);
+  nicholsonPorches(mass, porches, nicholsonStairs.flat(), nicholson);
   const boulevard = boulevardGardens(walks, mass, ends, buildings, path(1304464032));
   const south = link(saintPaulRows, [223.26, -558.25]);
   const crossWalk = link(whitakerRows);
@@ -815,10 +882,11 @@ export function southWalks(plan, { downtown, borders, landings, trees, walks, br
   for (const { at } of trees.slice(treeStart)) {
     const [x, z] = at;
     const diagonalCourt = x > -140 && x < -30 && z >= -510 && z < -430;
+    const nicholsonCourt = x > 20 && x < 90 && z >= -530 && z <= -475;
     const eastCourt = x > 145 && x < 315 && z > -530 && z < -475;
     const rearCourt = x > 20 && x < 90 && z < -548 - 0.27 * x && z > -554 - 0.27 * x;
     const forkLawn = x < -510 && z > -285 && z < -275;
-    if (diagonalCourt || eastCourt || rearCourt || forkLawn) turfWell(mass, shadows, at, 0.94);
+    if (diagonalCourt || nicholsonCourt || eastCourt || rearCourt || forkLawn) turfWell(mass, shadows, at, 0.94);
   }
   southCourts(plan, { mass, shrubs, shadows, pave, brick, grass, borders, landings, shopWalk });
   const refugePlates = salterWalk(roads, path, {
