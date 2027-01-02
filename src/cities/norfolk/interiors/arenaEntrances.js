@@ -32,51 +32,35 @@ export function arenaEntrances(footprint) {
   const facingIn = (angle) => Math.atan2(-Math.cos(angle), -Math.sin(angle));
   const facingAlong = (angle) => Math.atan2(-Math.sin(angle), Math.cos(angle));
 
-  // ---------------------------------------------------------------- the twenty-four bays
-
+  // Only the five banks of doors are needed on the street. Keep them
+  // in walking order around the drum, starting just east of the pool.
   const pool = BAYS / 4;
-  const bays = Array.from({ length: BAYS }, (_, i) => {
-    const door = i === pool || i % 6 === 4;
-    const dir = door ? 0 : i % 6 === 3 ? -1 : i % 6 === 5 ? 1 : 0;
-    return {
-      i,
-      a: i * step,
-      /** A bank of doors, a flight of stairs up to the gallery, or windows on the plaza. */
-      kind: door ? 'door' : dir ? 'stair' : 'window',
-      pool: i === pool,
-      /** How far the bank's outer doors stand in from the glass line. */
-      inset: door ? (i === pool ? DOORS.pool : DOORS.inset) : 0,
-      /** Which way its flight climbs along the wall (toward lower angles, +1, or higher, −1). */
-      dir,
-    };
-  });
-  const doorBays = bays.filter((b) => b.kind === 'door');
-  /** The inner row of a bank's doors, in from the glass line. */
-  const doorLine = (b) => b.inset + DOORS.inner;
-
-  // ---------------------------------------------------------------- the ways in
-
-  const names = { [pool]: 'plaza', 4: 'plaza-east', 10: 'monticello', 16: 'brambleton', 22: 'east' };
-  const outside = { 10: 'Step out to Monticello Avenue', 16: 'Step out to Brambleton Avenue' };
-  const portals = doorBays.map((b) => {
-    const line = doorLine(b);
+  const doorInset = i => i === pool ? DOORS.pool : DOORS.inset;
+  const portals = [
+    [4, 'plaza-east'],
+    [pool, 'plaza'],
+    [10, 'monticello', 'Step out to Monticello Avenue'],
+    [16, 'brambleton', 'Step out to Brambleton Avenue'],
+    [22, 'east'],
+  ].map(([bay, id, leave = 'Step out to the plaza']) => {
+    const angle = bay * step;
+    const line = doorInset(bay) + DOORS.inner;
     // Stood in the lane a little way round from the doors, looking along it: the bowl's wall is
     // only a few steps in from the doors, and the camera wants the length of the concourse behind you.
-    const round = b.a + 2.2 / (R - 6.9);
+    const round = angle + 2.2 / (R - 6.9);
     return {
-      id: names[b.i] ?? `bay-${b.i}`,
-      bay: b.i,
+      id, bay,
       // On the entrance paving, in front of the middle doors of the bank, facing them.
-      at: { ...at(b.a, -1.5), yaw: facingIn(b.a) },
-      inside: { ...at(b.a, line + 1.05), yaw: facingIn(b.a) },
+      at: { ...at(angle, -1.5), yaw: facingIn(angle) },
+      inside: { ...at(angle, line + 1.05), yaw: facingIn(angle) },
       arrive: { ...at(round, 6.9), yaw: facingAlong(round) },
-      mark: { ...at(b.a, -0.85), y: FLOOR },
+      mark: { ...at(angle, -0.85), y: FLOOR },
       // (A bank is six pairs of doors wide: F at any of the middle four.)
       r: 3.2,
       label: 'Enter Scope Arena',
-      leave: outside[b.i] ?? 'Step out to the plaza',
+      leave,
     };
   });
 
-  return { cx, cz, R, step, at, bays, doorBays, pool, doorLine, facingIn, facingAlong, portals };
+  return { cx, cz, R, step, at, pool, doorInset, facingIn, facingAlong, portals };
 }
