@@ -20,9 +20,16 @@ function encodeUnsigned(value) {
 // Read one value at a time, so paths and columns need no unpacked number arrays.
 function readUnsigned(text, cursor) {
   let digit = values[text.charCodeAt(cursor.i++)];
+  const low = cursor.low;
+  if (low?.splitAt) {
+    if (digit < low.splitAt) return digit;
+    // Only the escape head needs a variable-length extension. The last
+    // digit is always six data bits, even when its top bit is set.
+    if (digit === 63) digit += readUnsigned(low.text, low);
+    return low.splitAt + (digit - low.splitAt) * 64 + values[low.text.charCodeAt(low.i++)];
+  }
   if (digit < 32) return digit;
   let value = digit & 31;
-  const low = cursor.low;
   if (low) {
     // Split paths put the most significant digit first. In the low
     // stream bit 5 marks the final digit, including for point references.
@@ -307,7 +314,7 @@ export function featureRows(rows) {
       while (cursor.i < set.length) pairs.push(fields[readUnsigned(set, cursor)]);
       return Object.fromEntries(pairs);
     }) : rows.tags;
-    const low = rows.low && { text: rows.low, i: 0 };
+    const low = rows.low && { text: rows.low, i: 0, splitAt: rows.splitAt };
     const history = rows.linked ? { points: [], x: 0, z: 0, grid: rows.grid, corners: closed === 2, low } : null;
     const direct = deltas[0] === '+';
     const readStep = direct ? readUnsigned : readOffset;
@@ -338,9 +345,20 @@ export function featureRows(rows) {
 // The high digits of long steps repeat more often than their low bits.
 // Keep one digit per number alongside the path markers and move the
 // rest, most significant first, into one stream for the whole column.
-function splitDigits(column) {
+function splitDigits(column, splitAt) {
   let low = '';
   const heads = column.paths.replace(/[g-z0-9_-]+[A-Za-f]/g, number => {
+    if (splitAt) {
+      // Reserve the first splitAt symbols for small values. Each
+      // remaining head covers 64 more, with the last head escaping to
+      // an ordinary varint for long steps and distant point references.
+      const n = readUnsigned(number, { i: 0 });
+      if (n < splitAt) return digits[n];
+      const head = splitAt + ((n - splitAt) >>> 6);
+      if (head >= 63) low += encodeUnsigned(head - 63);
+      low += digits[(n - splitAt) & 63];
+      return digits[Math.min(head, 63)];
+    }
     for (let i = number.length - 2; i > 0; i--) low += digits[values[number.charCodeAt(i)] & 31];
     low += number[0];
     return digits[values[number.charCodeAt(number.length - 1)] | 32];
@@ -350,7 +368,7 @@ function splitDigits(column) {
   // symbols for a predictor at the end or a reference at the start.
   const paths = heads.replaceAll('^.', '/').replaceAll('~.', '*')
     .replaceAll('.@A', ':').replaceAll('.@', ',');
-  return { ...column, paths, low };
+  return { ...column, paths, low, splitAt };
 }
 
 // The zigzag digits A, B and C stand for 0 and ±1. Give these common
@@ -390,9 +408,19 @@ function packSource(source, { deltaIds, sharedPoints, omit, compressedSize }, co
   }
   const packed = JSON.stringify(data);
   if (!linked.length || !compressedSize) return packed;
-  for (const key of linked) data[key] = splitDigits(data[key]);
-  const split = JSON.stringify(data);
-  return compressedSize(split) < compressedSize(packed) ? split : packed;
+  // Try reserving half, two thirds or three quarters of the alphabet
+  // for short steps. Keep the original representation on a tie.
+  let best = packed, bytes = compressedSize(best);
+  for (const splitAt of [undefined, 32, 43, 48]) {
+    const candidate = { ...data };
+    for (const key of linked) candidate[key] = splitDigits(data[key], splitAt);
+    const split = JSON.stringify(candidate), size = compressedSize(split);
+    if (size < bytes) {
+      best = split;
+      bytes = size;
+    }
+  }
+  return best;
 }
 
 /**

@@ -445,6 +445,27 @@ test('split path digits keep full-width offsets and long references across featu
   assert.deepEqual(featureRows(packed.roads), roads, 'each read starts a fresh low-digit stream');
 });
 
+test('six-bit map tails preserve short steps, escape boundaries and distant shared points', () => {
+  for (const splitAt of [32, 43, 48]) {
+    const escape = splitAt + (63 - splitAt) * 64;
+    const codes = [splitAt - 1, splitAt, splitAt + 63, splitAt + 64,
+      escape - 1, escape, escape + 63, escape + 32 * 64, 0xfffffffe, 0xffffffff];
+    const roads = codes.map((code, id) => {
+      const step = (code >>> 1) ^ -(code & 1);
+      return { id, p: [[0, id], [step / 10, id]] };
+    });
+    // Repeat an entire path after enough points to escape on references too.
+    for (let i = 0; i < 1100; i++) roads.push({ id: roads.length, p: [[i, 100], [i + 1, 100]] });
+    roads.push({ id: roads.length, p: roads[codes.length - 1].p });
+    const source = JSON.stringify({ roads });
+    const packed = packShared(source, text => JSON.parse(text).roads.splitAt === splitAt ? 1 : 2);
+    assert.equal(packed.roads.splitAt, splitAt);
+    assert.ok(packed.roads.paths.endsWith(',_@_'), 'both references use the escape head');
+    assert.deepEqual(featureRows(packed.roads), roads);
+    assert.deepEqual(featureRows(packed.roads), roads, 'repeated reads reset both streams');
+  }
+});
+
 test('the full Norfolk map round-trips exactly, including holes and attribution', () => {
   const source = readFileSync(new URL('../src/cities/norfolk/osm-scope.json', import.meta.url), 'utf8');
   const original = JSON.parse(source), plain = packIds(source), shared = packShared(source);
