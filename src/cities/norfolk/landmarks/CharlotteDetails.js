@@ -83,7 +83,7 @@ export function garagePier(mass, stone, f, x, end) {
   const cap = out => f.rect(x, end, out, -1.98);
   mass.loft(cap(0.12), cap(0.21), head, 4.12, FRONTAGE.precast);
   f.band(x, end, 4.12, 4.21, 0.21, lintel, -1.98);
-  pierLight(f, (x + end) / 2, 0.12);
+  pierLight(mass, f, (x + end) / 2, 0.12);
 }
 
 export function arcadePier(mass, stone, f, x, end, lamp) {
@@ -93,14 +93,34 @@ export function arcadePier(mass, stone, f, x, end, lamp) {
   mass.loft(rect(x - 0.035, end + 0.035, 0.19, -2),
     rect(x - 0.12, end + 0.12, 0.48, -2.1), 4.86, 5.11, FRONTAGE.precast);
   band(x - 0.12, end + 0.12, 5.11, 5.21, 0.48, lintel, -2.1);
-  if (lamp) pierLight(f, (x + end) / 2, 0.12);
+  if (lamp) pierLight(mass, f, (x + end) / 2, 0.12);
 }
 
-export function pierLight({ band, panel }, c, back) {
-  band(c - 0.115, c + 0.115, 2.25, 2.97, 0.19, bronze, back);
-  band(c - 0.078, c + 0.078, 2.33, 2.89, 0.278, lintel, 0.19);
-  panel(c - 0.051, c + 0.051, 2.34, 2.88, shop, 0.286, lintel);
-  for (const y of [2.29, 2.89]) band(c - 0.102, c + 0.102, y, y + 0.05, 0.31, bronze, 0.19);
+// The arcade and fork share a half-round lantern. Sink the flat
+// back of each casting into the plate and return the two bronze
+// guards around the diffuser, inside the original lamp projection.
+export function pierLight(mass, { band, point }, c, back) {
+  const bow = r => Array.from({ length: 13 }, (_, i) => {
+    const a = (i - 6) * Math.PI / 12;
+    return point(c + r * Math.sin(a), 0.19 + r * Math.cos(a));
+  });
+  band(c - 0.115, c + 0.115, 2.25, 2.97, 0.17, bronze, back);
+  band(c - 0.104, c + 0.104, 2.274, 2.946, 0.193, slate, 0.17);
+  const glass = bow(0.086), rim = bow(0.112), collar = bow(0.096);
+  for (let i = 1; i < glass.length; i++) {
+    mass.panel(glass[i - 1], glass[i], 2.34, 2.88, shop, 0, lintel);
+  }
+  mass.loft(bow(0.071), rim, 2.286, 2.314, bronze, { soffit: true });
+  mass.loft(rim, rim, 2.314, 2.34, bronze, { cap: true });
+  mass.loft(rim, rim, 2.88, 2.906, bronze, { soffit: true });
+  mass.loft(rim, bow(0.071), 2.906, 2.944, bronze, { cap: true });
+  for (const y of [2.414, 2.79]) {
+    mass.loft(collar, collar, y, y + 0.016, bronze, { cap: true, soffit: true });
+  }
+  for (const sign of [-1, 1]) {
+    const x = c + sign * 0.073;
+    band(x - 0.008, x + 0.008, 2.34, 2.88, 0.247, bronze, 0.19);
+  }
 }
 
 // Continue the sidewalk joints through the recess. The centre flags
@@ -119,6 +139,29 @@ function arcadePaving({ band }, a, pitch, count, entry, floor, depth) {
   if (entry) {
     const mid = a + middle * pitch;
     band(mid - pitch, mid + pitch, floor, floor + 0.012, depth + 1.16, slate, depth);
+  }
+}
+
+// The four Charlotte entrance hoods bear on the stone returns.
+// Run folded seams back from the fascia to the transom flashing.
+function arcadeHood(mass, f, left, right) {
+  const { band, rect } = f;
+  const pitch = (right - left) / 5;
+  band(left, right, 3.57, 3.665, -1.674, slate, -1.754);
+  for (let i = 0; i < 5; i++) {
+    const u = left + i * pitch;
+    band(u + 0.009, u + pitch - 0.009, 3.358, 3.479, 0.666, bronze, 0.649);
+    if (i) band(u - 0.014, u + 0.014, 3.57, 3.606, 0.648, silver, -1.674);
+  }
+  for (const sign of [-1, 1]) {
+    const x = sign < 0 ? left + 0.08 : right - 0.08;
+    const plate = (half, end) => rect(x - half, x + half, end, -1.66);
+    // Taper the web from the wall plate into the outer lip. The
+    // wider shoe sits below the soffit, clear of the lamp trays.
+    band(x - 0.085, x + 0.085, 3.025, 3.29, 0.057, bronze, -1.67);
+    mass.loft(plate(0.038, 0.057), plate(0.038, 0.535), 3.025, 3.238, slate);
+    band(x - 0.073, x + 0.073, 3.238, 3.292, 0.557, silver, -1.68);
+    band(x - 0.078, x + 0.078, 3.57, 3.626, 0.67, silver, -1.68);
   }
 }
 
@@ -201,6 +244,7 @@ export function arcadeBay(mass, f, a, b, entry) {
     }
     slotDrain(f, a, b, 0.055);
   } else {
+    arcadeHood(mass, f, a, b);
     soffit(f, a, b, 0.65, -1.74, 3.32, 5);
     arcadeEntry(mass, f, a, pitch, 4, -1.85, 3.26, 0.055);
   }
