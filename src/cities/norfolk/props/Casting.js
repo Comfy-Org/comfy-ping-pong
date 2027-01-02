@@ -21,7 +21,7 @@ export function casting(pieces, { keepIndex = false } = {}) {
       }
       g.setIndex(sequential.get(count));
     }
-    // Repeated studs already carry the tints of both the cap and the skirt.
+    // Studs and court planting already carry their vertex colours.
     if (color === undefined) return g;
     const tint = new THREE.Color(color);
     const rgb = new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3), 3);
@@ -35,29 +35,28 @@ export function casting(pieces, { keepIndex = false } = {}) {
 const indexedOptions = { keepIndex: true };
 export const indexedCasting = pieces => casting(pieces, indexedOptions);
 
-// Each sidewalk chunk keeps its own instance lists, with the same site
-// coordinates and optional width scale used to lay out the pavement.
-// The last field selects the final useful index from DistanceLOD:
+// A single row can also join the boulevard trees or signal masts.
+// Use the last distinct DistanceLOD index for the whole solid casting:
 // 0 original, 1 collapsed faces removed, 2 adjacent reuse, 3 wide reuse.
+export function sidewalkFitting(sites, geometry, material, name, tier = 3) {
+  const surface = tier ? levelsThrough(geometry, tier)[tier] : geometry;
+  const mesh = new THREE.InstancedMesh(surface, material, sites.length);
+  const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
+  sites.forEach((site, i) => {
+    // Lamps and tree wells supply poses with street elevation baked in.
+    if (site.isMatrix4) return mesh.setMatrixAt(i, site);
+    const [x, z, turn, width = 1] = site;
+    matrix.makeRotationY(turn).scale(scale.set(width, 1, 1)).setPosition(x, 0, z);
+    mesh.setMatrixAt(i, matrix);
+  });
+  mesh.name = name;
+  mesh.castShadow = mesh.receiveShadow = true;
+  return mesh;
+}
+
 export function sidewalkFittings(label, height, batches, group = new THREE.Group()) {
   group.name = label;
   group.position.y = height;
-  const matrix = new THREE.Matrix4(), scale = new THREE.Vector3();
-  for (const [sites, geometry, material, name, tier = 3] of batches) {
-    // Every tier draws the same solid surfaces. Start at the last distinct
-    // index to skip collapsed ends and share matching corners even up close.
-    const surface = tier ? levelsThrough(geometry, tier)[tier] : geometry;
-    const mesh = new THREE.InstancedMesh(surface, material, sites.length);
-    sites.forEach((site, i) => {
-      // Lamp rows and the park supply poses with street elevation baked in.
-      if (site.isMatrix4) return mesh.setMatrixAt(i, site);
-      const [x, z, turn, width = 1] = site;
-      matrix.makeRotationY(turn).scale(scale.set(width, 1, 1)).setPosition(x, 0, z);
-      mesh.setMatrixAt(i, matrix);
-    });
-    mesh.name = name;
-    mesh.castShadow = mesh.receiveShadow = true;
-    group.add(mesh);
-  }
+  for (const batch of batches) group.add(sidewalkFitting(...batch));
   return group;
 }

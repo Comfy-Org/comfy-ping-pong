@@ -2293,39 +2293,6 @@ function checkPackedGeometry(mesh) {
   return packed;
 }
 
-// Move above the first site so the same instance sets the exact distance
-// on both sides of each boundary, even for wide, rotated planting beds.
-function checkPlantingTiers(chunks, mesh, view) {
-  const [near, mid, far, distant] = levelsThrough(mesh.geometry, 3);
-  assert.notEqual(far, mid);
-  assert.notEqual(distant, far);
-  assert.ok(new Set(distant.index.array).size < new Set(far.index.array).size);
-  // Once collapsed faces are gone, both remaps must reproduce every
-  // remaining vertex attribute in the original triangle order.
-  const baseline = mid.index ? mid.toNonIndexed() : mid;
-  for (const tier of [far, distant]) {
-    const expanded = tier.toNonIndexed();
-    for (const [name, attr] of Object.entries(baseline.attributes)) {
-      const actual = expanded.attributes[name].array;
-      assert.equal(actual.length, attr.array.length);
-      // The index matcher treats signed zeros as the same coordinate.
-      assert.ok(actual.every((value, i) => value === attr.array[i]), name);
-    }
-  }
-  const matrix = new Matrix4();
-  mesh.getMatrixAt(0, matrix);
-  const bounds = near.boundingBox.clone().applyMatrix4(matrix.premultiply(mesh.matrixWorld));
-  const { x, z } = bounds.getCenter(new Vector3());
-  for (const [height, expected] of [
-    [0, near], [11, near], [13, far], [19, far], [21, distant],
-    [13, distant], [11, far], [5, far], [3, near],
-  ]) {
-    chunks.update({ x, y: bounds.max.y + height, z }, view);
-    assert.equal(mesh.count, 1);
-    assert.ok(mesh.geometry === expected, `${mesh.name} at ${height} m`);
-  }
-}
-
 test('parking lots lay asphalt once and cull packed islands without distance switches', async t => {
   stubStreetCanvas(t);
   const id = 'parking-fittings';
@@ -3050,7 +3017,7 @@ test('staged contact shade skips a distant pad between overlapping discs without
   assert.deepEqual([...index.array.slice(0, drawRange.count)], shadows.indices.slice(48 * 3, (48 + 30) * 3));
 });
 
-test('staged traffic signals keep pedestrian LOD margins and all three indexed lens positions', async t => {
+test('staged traffic signals keep one pedestrian index and all three indexed lens positions', async t => {
   const shadows = new Shadows(), discs = t.mock.method(shadows, 'disc');
   const chunks = streetChunks({ group: new Group() }, shadows);
   const ids = ['pedestrian-signals', 'traffic-signals', 'signal-lenses'];
@@ -3078,13 +3045,17 @@ test('staged traffic signals keep pedestrian LOD margins and all three indexed l
   for (const id of ids) {
     assert.ok(chunks.chunks.get(id).box.containsBox(new Box3().setFromObject(chunks.get(id).group)), id);
   }
-  assert.ok(chunks.chunks.get('pedestrian-signals').separate);
-  const [near, , far] = levelsThrough(heads.geometry, 2);
+  const pedestrians = chunks.chunks.get('pedestrian-signals');
+  assert.ok(pedestrians.separate);
+  assert.equal(pedestrians.instanceLOD, undefined);
+  const packed = checkPackedGeometry(heads);
+  assert.equal(heads.count, 4);
+  assert.ok(heads.castShadow && heads.receiveShadow);
   const view = new Box3(new Vector3(171, -2, 81), new Vector3(173, 2, 83));
-  for (const [offset, expected] of fittingSteps(near, far)) {
+  for (const offset of [0, 14, 22, 11, 3]) {
     chunks.update({ x: 172 + offset, z: 82 }, view);
     assert.equal(heads.count, 1);
-    assert.equal(heads.geometry, expected);
+    assert.equal(heads.geometry, packed);
     assert.equal(lights.visible, false);
   }
 
@@ -3139,9 +3110,8 @@ test('traffic signal steel skips gaps between junctions and keeps pole, arm and 
 test('fixed signals share a draw but trim each light and pedestrian symbol for camera and sun', () => {
   const { group, rangeSize, lights, show, heads } = buildSignals({ disc() {} });
   const fixed = group.getObjectByName('Fixed traffic and pedestrian signals');
-  const levels = levelsThrough(heads.geometry, 3);
-  assert.notEqual(levels[0], levels[2]);
-  assert.equal(levels[2], levels[3]);
+  const head = checkPackedGeometry(heads);
+  const headIndex = head.index.array.slice();
   assert.equal(fixed.material.vertexColors, true);
   assert.equal(rangeSize(fixed).reduce((sum, n) => sum + n, 0) * 3, fixed.geometry.index.count);
   const chunks = new CityChunks(new Group(), []);
@@ -3154,6 +3124,8 @@ test('fixed signals share a draw but trim each light and pedestrian symbol for c
 
   // A circuit change must leave the fixed lights and their colours alone.
   show({ brambleton: 'g', saintPauls: 'r' });
+  assert.equal(heads.geometry, head);
+  assert.deepEqual(head.index.array, headIndex);
   assert.deepEqual(lights.children.map(m => m.material), [goLens(), stopLens()]);
   const symbol = box(215.7, 2.7, 81.6), lens = box(174, 6.5, 85);
   const { index, drawRange, attributes } = fixed.geometry;
@@ -3621,16 +3593,23 @@ test('Saint Pauls separates the verge and low wells without disturbing the tree 
   assert.deepEqual([...trunks(trees)], [150, 190]);
   assert.deepEqual([...trunks(verge)], [170, 130]); // Court sites come after ordinary verges.
   const grate = verge.getObjectByName('Saint Pauls verge grates');
-  const { instanceLOD } = chunks.chunks.get('verge-saint-pauls');
-  assert.equal(instanceLOD.filter(grate), 'far');
   const court = verge.getObjectByName('Saint Pauls court tree wells');
-  assert.equal(instanceLOD.filter(court), true);
-  for (const mesh of verge.children) {
-    if (mesh !== grate && mesh !== court) assert.equal(instanceLOD.filter(mesh), false, mesh.name);
+  for (const id of ['verge-saint-pauls', 'wells-saint-pauls']) {
+    const { separate, instanceLOD } = chunks.chunks.get(id);
+    assert.equal(separate, true);
+    assert.equal(instanceLOD, undefined);
+    checkSidewalkIndices(chunks.get(id).group);
   }
   const crown = checkPackedGeometry(verge.children[1]);
-  checkPlantingTiers(chunks, court, new Box3().setFromObject(court));
-  assert.equal(verge.children[1].geometry, crown);
+  const original = [court.geometry, grate.geometry];
+  const view = new Box3().setFromObject(court), sun = new Box3().setFromObject(grate);
+  for (const height of [0, 11, 13, 19, 21, 13, 11, 5, 3]) {
+    chunks.update({ x: 130, y: view.max.y + height, z: 0 }, view, sun);
+    assert.ok(court.visible && grate.visible);
+    assert.equal(court.geometry, original[0]);
+    assert.equal(grate.geometry, original[1]);
+    assert.equal(verge.children[1].geometry, crown);
+  }
   for (const mesh of [...wells.children, grate]) {
     assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count, mesh.name);
   }
@@ -3642,27 +3621,35 @@ test('Saint Pauls separates the verge and low wells without disturbing the tree 
   assert.ok(wells.visible);
 });
 
-test('packed tree wells compact collapsed faces and reuse rim seams across zoom reversals', async t => {
+test('packed tree wells keep each planting row on its own sites through camera reversals', async t => {
   stubStreetCanvas(t);
   const id = 'wells-saint-pauls';
-  const boulevard = [{ id: 1, at: [130, 0], size: 1, boulevard: { turn: 0, radius: 0.45 } }];
-  const street = { group: new Group(), podium: { groundAt: () => STREET } };
+  // Include two planted sizes interleaved with a narrow well. Only the
+  // first size repeats, so an extra planting instance cannot hide in a row.
+  const boulevard = [0.94, 0.45, 0.72, 0.94].map((radius, i) => ({
+    id: i, at: [130 + 10 * i, 0], size: 1, boulevard: { turn: i / 10, radius },
+  }));
+  const street = { group: new Group(), podium: { groundAt: x => STREET + (x - 130) / 100 } };
   const chunks = streetChunks(street, new Shadows());
   const { group } = await chunks.preloadId(id, boulevard);
-  const { box } = isolateChunk(chunks, id);
-  const well = group.getObjectByName('Saint Pauls tree wells');
-  const [near, mid, far, distant] = levelsThrough(well.geometry, 3);
-  assert.ok(mid.index.count < near.index.count);
-  assert.ok(new Set(far.index.array).size < new Set(mid.index.array).size);
-  assert.equal(far, distant);
-  const expanded = far.toNonIndexed();
-  for (const [name, attr] of Object.entries(mid.toNonIndexed().attributes)) {
-    assert.ok(attr.array.every((v, i) => v === expanded.attributes[name].array[i]), name);
-  }
-  const top = new Box3().setFromObject(well).max.y;
-  for (const [height, expected] of fittingSteps(near, far)) {
-    chunks.update({ x: 130, y: top + height, z: 0 }, box);
-    assert.ok(well.geometry === expected, `well tier at ${height} m`);
+  const { box, instanceLOD } = isolateChunk(chunks, id);
+  assert.equal(instanceLOD, undefined);
+  checkSidewalkIndices(group);
+  const rows = group.children.filter(m => m.name === 'Saint Pauls tree well planting');
+  const positions = rows.map(mesh => {
+    const matrix = new Matrix4();
+    return Array.from({ length: mesh.count }, (_, i) => {
+      mesh.getMatrixAt(i, matrix);
+      const [x, y] = matrix.elements.slice(12, 14);
+      assert.equal(y, Math.fround(street.podium.groundAt(x)));
+      return x;
+    });
+  });
+  assert.deepEqual(positions, [[130, 160], [150]]);
+  const packed = group.children.map(m => m.geometry);
+  for (const height of [0, 14, 22, 11, 3]) {
+    chunks.update({ x: 130, y: box.max.y + height, z: 0 }, box);
+    group.children.forEach((mesh, i) => assert.equal(mesh.geometry, packed[i]));
   }
 });
 
