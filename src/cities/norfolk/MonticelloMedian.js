@@ -6,6 +6,7 @@ import { makeTide } from './TideTrains.js';
 import { assemblyDrive, at, first, half, last, rise, run, warehouseDrive, websterReturn } from './MonticelloLayout.js';
 import { towerEntries } from './landmarks/PlazaTower.js';
 import { officeDoor } from './landmarks/MonticelloRow.js';
+import { arcadeEnds } from './landmarks/MonticelloArcade.js';
 import { lanternEntry, stationEntries } from './landmarks/MonticelloApartments.js';
 import { stationWindbreak } from './landmarks/MonticelloWindbreak.js';
 import { anchorGardens, courtPlanter } from './props/MonticelloGardens.js';
@@ -1235,11 +1236,78 @@ function civicCourt({ brick, downtown, landings, walks, grass }, mass, shrubs, s
   }
 }
 
+// The flanking doors are square to the arcade. End each flush
+// threshold at the inside edge of its own leg of the skew walk.
+function arcadeLandings(landings) {
+  const [{ a, b, axes }] = arcadeEnds(building(407403026).ring);
+  const { point } = edgeFrame(a, b);
+  const { pts, width } = plan.paths.find(p => p.id === 392769159);
+  for (const [bay, leg] of [[0, 1], [6, 2]]) {
+    const x = (axes[bay] + axes[bay + 1]) / 2;
+    const walk = edgeFrame(pts[leg], pts[leg + 1]);
+    const [u, v] = walk.point(0, -width / 2);
+    const [p, q] = point(x), [r, s] = point(x, 1);
+    const nz = (pts[leg][0] - pts[leg + 1][0]) / walk.length;
+    const cosine = walk.nx * (r - p) + nz * (s - q);
+    const depth = d => {
+      const [px, pz] = point(x - d);
+      return ((u - px) * walk.nx + (v - pz) * nz) / cosine;
+    };
+    const length = depth(0);
+    landings.push({ length, width: 2.24, files: 2, at: (t, d) => point(x - d, t * depth(d) / length) });
+  }
+}
+
+// The eastbound road loses a lane opposite the arcade. Carry its
+// wide outer edge past the crosswalk, then feather it onto the narrow
+// carriageway instead of ending the asphalt in a round cap.
+function arcadeApproach(wide, link, narrow, roadway, kerbs, mass, white) {
+  const avenue = edgeFrame(link.pts[0], link.pts[1]);
+  const west = edgeFrame(wide.pts[0], wide.pts.at(-1));
+  const east = edgeFrame(narrow.pts[0], narrow.pts[1]);
+  const half = wide.width / 2;
+  // Tie into the raised stone runs on either side of the dropped
+  // landing. The diagonal fan from the doors spans the whole gap.
+  const lip = edgeFrame([-85.01, 662.43], [-91.3, 663.41]);
+  const sill = [-2.26, -1.13, 0, 1.13, 2.26].map(d => lip.point(-d));
+  stationReturn(mass, sill, sill.map(([x, z]) => [x + 0.035, z + 0.227]), -1);
+  for (const [f, start, end] of [[west, -0.83, west.length - 5.6], [avenue, -1.86, avenue.length]]) {
+    const count = Math.ceil((end - start) / 1.65);
+    const bank = Array.from({ length: count + 1 }, (_, j) =>
+      d => f.point(start + (end - start) * j / count, -half - d));
+    stationGutter(bank, mass);
+    white.ribbon(bank.map(at => at(-0.38)), 0.135, false);
+  }
+
+  // The first chord is tangent to the existing curb. Finish flush
+  // alongside the mapped sidewalk where the verge narrows.
+  const run = Array.from({ length: 13 }, (_, j) => {
+    const u = j / 12, taper = u * u * (3 - 2 * u);
+    const width = half + (narrow.width / 2 - half) * taper;
+    return d => east.point(18 * u, -width - d);
+  });
+  const line = run.map(at => at(0));
+  roadway.shape([...line, east.point(18), east.point(0)]);
+  kerbs.ribbon(line, 0.52, false);
+  stationReturn(mass, line, run.map(at => at(0.23)), -1);
+  white.ribbon(run.map(at => at(-0.38)), 0.135, false);
+  // A transverse stop bar comes before the ladder. Resume two lanes
+  // beyond the crossing, clear of the turning rail bed.
+  const stop = west.length - 8.5;
+  white.ribbon([west.point(stop, 4.86), west.point(stop, -4.92)], 0.34, false);
+  white.ribbon([avenue.point(0), avenue.point(3.1)], 0.14, false);
+  white.ribbon([avenue.point(8.6), east.point(1.25)], 0.14, false);
+  white.ribbon([east.point(7.15), east.point(10.25)], 0.14, false);
+}
+
 // Short westbound turn pocket at the end of the tracks. Fit the
 // taper to the two different carriageway slopes. Stop the nose
 // before the continuous north-south crossing.
-function civicTurn(roads, { walks, borders, yellow, white }, kerbs, roadway, mass, west) {
-  const road = id => roads.find(r => r.id === id).pts;
+function civicTurn(roads, { walks, borders, yellow, white, landings }, kerbs, roadway, mass, west) {
+  arcadeLandings(landings);
+  const way = id => roads.find(r => r.id === id);
+  arcadeApproach(way(1492977174), way(1492977183), way(690929537), roadway, kerbs, mass, white);
+  const road = id => way(id).pts;
   const near = [...road(1492977180), road(1492977179)[1]].reverse();
   const far = [...road(1492977173), ...road(1492977174).slice(1)];
   const height = (line, x) => {
@@ -1305,7 +1373,7 @@ function civicTurn(roads, { walks, borders, yellow, white }, kerbs, roadway, mas
   roadway.shape([...bend, [-91.4, 645.6], [-84, 645.6], [-84, 637.4]]);
 
   white.ribbon(stations.map(at => at(-0.41)), 0.14, false);
-  white.ribbon(strip(far, 5.08).slice(0, -1), 0.14, false);
+  white.ribbon(strip(far, 5.08).slice(0, 5), 0.14, false);
   // Cap the short divider beyond the crossing where the through
   // lanes converge on the track bed.
   roadway.shape([[-85.4, 649.12], [-73.2, 647.1], [-73, 650.3], [-85, 652.42]]);
