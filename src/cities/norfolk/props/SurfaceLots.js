@@ -4,12 +4,13 @@ import { FRONTAGE as tone } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
 import { lotPlan } from './LotPlan.js';
-import { LotPaving, accessPairs } from './LotPaving.js';
+import { LotPaving, accessPairs, accessible } from './LotPaving.js';
 import { lotFittings, courtIsland, plantedIsland, stopBase, lampCrown } from './LotFittings.js';
 
 // The Market Street court keeps its own approach and original bays.
 const marketCourt = 1195338300;
 const brambletonLot = 400696237;
+const murrayLot = 400696242;
 const festivalLot = 407837888;
 const parishWest = 407837881, parishEast = 407837879;
 
@@ -92,7 +93,8 @@ function island(bay, lamp, turf, shrubs, mass, shadows, colliders, trees) {
   else if (trees) trees.push({ id: seed, at: [x, z], size: 0.68, clearance: 2.65 });
   for (const side of [-1, 1]) {
     const [a, b] = at(0, side * 1.3);
-    shadows.disc(a, STREET, b, 0.51, 1.08, 0.56);
+    // The shallow Murray row has no verge between the nose and drive.
+    shadows.disc(a, STREET, b, 0.51, bay.lot === murrayLot ? 0.72 : 1.08, 0.56);
     if (bay.lot !== marketCourt) {
       for (const direction of [-1, 1]) islandShrub(shrubs, bay, side, direction);
       continue;
@@ -589,8 +591,74 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
   }
   festivalCourt();
 
-  // Keep the gap opposite the cross drive open. Short planting islands
-  // replace full-height trees next to the walls and at the turning ends.
+  // The narrow lot behind the centre follows the long brick wall.
+  // Keep the four islands in their original bays and leave the gap
+  // opposite the cross drive open all the way to the building walk.
+  function murrayCourt() {
+    const pitch = 2.8, door = 60.4, half = 3.2;
+    const first = 1.75, turn = first + 16 * pitch;
+    const pair = door - half - 2 * pitch, single = door + half;
+    const row = edge(murrayLot, 0, 0, 0);
+    // Only the pan lies in this lot. Place its back edge 4 cm
+    // inside the boundary shared with the existing sidewalk.
+    const pan = edge(murrayLot, 0, 0, 0.04 - 0.197);
+    const head = 0.54, toe = 4.97;
+    // Stop the pans at the island noses. Roll the wheel stops
+    // forward of the grates, clear of the stripe across each head.
+    const runs = [[first + pitch, 7], [first + 9 * pitch, 6], [pair, 2, 1], [single, 1, 0]];
+    for (const [start, count, access] of runs) {
+      const end = start + count * pitch;
+      const split = start + Math.min(count, 3) * pitch;
+      pan.gutter(start, split, false);
+      if (count > 3) pan.gutter(split, end, false);
+      row.stripe(start, head + 0.05, end, head + 0.05);
+      for (let i = 0; i <= count; i++) {
+        const t = start + i * pitch;
+        row.stripe(t, head, t, toe);
+        row.stripe(t - (i ? 0.38 : 0), toe - 0.05, t + (i < count ? 0.38 : 0), toe - 0.05);
+        if (i === count) continue;
+        const bay = row.site(t + pitch / 2, (head + toe) / 2);
+        paving.bay(bay, i === access ? accessible : undefined, pitch, toe - head);
+        stops.push(bay);
+      }
+    }
+    // Keep the original planting seeds local to each rank.
+    const south = edge(murrayLot, 0, first, 0.23);
+    for (const i of [0, 8, 15]) south.plant(south.site((i + 0.5) * pitch, 2.37));
+    const north = edge(murrayLot, 0, single, 0.23);
+    north.plant(north.site(1.5 * pitch, 2.37));
+
+    // Continue the drainage across the turning head, but end the
+    // paint at the island's shoulder, well short of the lane.
+    pan.gutter(turn, pair, false);
+    row.stripe(turn, head + 0.05, pair, head + 0.05);
+    row.stripe(turn, head, turn, toe);
+    row.stripe(turn, toe - 0.05, turn + 1.21, toe - 0.05);
+    row.stripe(turn + 1.21, toe - 0.05, turn, 3.21);
+    row.stripe(turn + 0.63, toe - 0.05, turn, 4.04);
+
+    // The paired access bays face the same canopy. Keep both transfer
+    // strips flush and turn their hatching towards the central flags.
+    const approach = edge(murrayLot, 0, door, 0);
+    const { at } = approach.site(0, 0);
+    for (const sign of [-1, 1]) {
+      const inside = sign * 1.56, outside = sign * half;
+      approach.stripe(inside, 0.23, inside, toe);
+      approach.stripe(outside, 0.23, outside, head);
+      approach.stripe(inside, 0.28, outside, 0.28);
+      for (let i = 0; i < 5; i++) {
+        const d = 0.34 + i * 0.88;
+        approach.stripe(inside, d, outside, d + 1.06);
+      }
+    }
+    // Use the sidewalk layer for the brick-edged flags so the
+    // building batch's depth bias cannot hide them across the lane.
+    avenues.landings.push({ width: 3, length: 5.38, at: (t, d) => at(d, 0.03 + t) });
+  }
+  murrayCourt();
+
+  // Short planting islands replace full-height trees next to the
+  // walls and at the turning ends.
   function rank(run, count, islands, depth = 4.74) {
     const { site, stripe, plant, street } = run;
     for (let i = 0; i < count; i++) {
@@ -606,16 +674,6 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
       if (!street) paving.bay(bay, undefined, 2.8, depth);
       stops.push(bay);
     }
-  }
-  rank(edge(400696242, 0, 1.75, 0.23), 16, [0, 8, 15]);
-  rank(edge(400696242, 0, 51.6, 0.23), 2, []);
-  rank(edge(400696242, 0, 63.6, 0.23), 2, [1]);
-  // Keep a straight, unbroken route to the side entrance. Hatch
-  // the shoulders only, leaving a clear three-metre central walk.
-  const { stripe } = edge(400696242, 0, 60.4, 0.23);
-  for (const sign of [-1, 1]) {
-    stripe(sign * 1.5, 0, sign * 1.5, 4.74);
-    for (let i = 0; i < 5; i++) stripe(sign * 1.5, i * 0.86, sign * 3.2, i * 0.86 + 1.27);
   }
   rank(edge(408624622, 1, 0.55, 0.2), 7, [0, 6]);
   rank(edge(407837883, 3, 3.3, 0.56), 3, []);
