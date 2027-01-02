@@ -1,7 +1,7 @@
 import { museumSteps, myersGardenPorch, myersSteps } from './FreemasonSteps.js';
 import { bar } from './NorthTrim.js';
 import { fanBars, landingRail, vaultedHood } from './FreemasonPortico.js';
-import { cellar, dentils, flatArch, gableBrick, gableRakes, panelDoor, rainLeader, shingleHip, shingleRoof } from './FreemasonJoinery.js';
+import { cellar, dentils, flatArch, gableBrick, gableRakes, jackArch, panelDoor, rainLeader, shingleHip, shingleRoof } from './FreemasonJoinery.js';
 import { FRONTAGE } from '../materials.js';
 import { around, brickBlock, brickFace, face } from './StreetFront.js';
 
@@ -169,22 +169,18 @@ function shutter(mass, { band, rect }, x, sill, head) {
 
 // The upper sash runs in front of the lower one. Stop each set of
 // glazing bars at the meeting rail and return the casing to the brick.
-function myersWindow(mass, glass, f, x, upper, seed, shutters) {
+function myersSash(glass, f, x, sill, head, seed, rows) {
   const { band, panel, point } = f;
-  const [sill, head] = upper ? [6.39, 8.51] : [1.81, 4.28];
   const mid = (sill + head) / 2;
   panel(x - 0.74, x + 0.74, sill, head, recess, 0.044);
-  flatArch(mass, f, x, head, 0.734, 0.166);
   for (const s of [-1, 1]) {
     const u = x + s * 0.68;
     band(u - 0.058, u + 0.058, sill, head, 0.137, lintel, 0.03);
     band(u - 0.022, u + 0.022, sill, head, 0.157, FRONTAGE.precast, 0.136);
-    if (shutters) shutter(mass, f, x + s * 1.085, sill, head);
   }
   for (const [a, b, d] of [[sill + 0.09, mid - 0.042, 0.065], [mid + 0.042, head - 0.08, 0.1]]) {
     glass.panel(point(x - 0.625), point(x + 0.625), a, b, windows[seed % 3], d, FRONTAGE.sky);
     for (const t of [x - 0.208, x + 0.208]) panel(t - 0.016, t + 0.016, a, b, lintel, d + 0.019);
-    const rows = upper ? 2 : 3;
     for (let i = 1; i < rows; i++) {
       const y = a + (b - a) * i / rows;
       panel(x - 0.623, x + 0.623, y - 0.016, y + 0.016, lintel, d + 0.023);
@@ -193,8 +189,70 @@ function myersWindow(mass, glass, f, x, upper, seed, shutters) {
   band(x - 0.625, x + 0.625, mid - 0.043, mid + 0.043, 0.14, lintel, 0.05);
   band(x - 0.625, x + 0.625, sill, sill + 0.09, 0.109, lintel, 0.05);
   band(x - 0.625, x + 0.625, head - 0.08, head, 0.134, lintel, 0.05);
-  band(x - 0.795, x + 0.795, sill - 0.146, sill - 0.06, 0.152, FRONTAGE.precast);
-  band(x - 0.824, x + 0.824, sill - 0.06, sill, 0.208, lintel);
+}
+
+function myersWindow(mass, glass, f, x, upper, seed, shutters) {
+  const [sill, head] = upper ? [6.39, 8.51] : [1.81, 4.28];
+  myersSash(glass, f, x, sill, head, seed, upper ? 2 : 3);
+  flatArch(mass, f, x, head, 0.734, 0.166);
+  if (shutters) {
+    for (const s of [-1, 1]) shutter(mass, f, x + s * 1.085, sill, head);
+  }
+  f.band(x - 0.795, x + 0.795, sill - 0.146, sill - 0.06, 0.152, FRONTAGE.precast);
+  f.band(x - 0.824, x + 0.824, sill - 0.06, sill, 0.208, lintel);
+}
+
+// The three canted faces and the garden elevation share the tall
+// hall sashes. The lower kitchen wing has shorter six-over-six lights
+// with brick heads. Cut each pair into the plan and close the masonry
+// between floors, keeping the bond aligned around the jambs.
+function myersGardenWall(mass, bricks, glass, outline, f, centres, seed, { top, kitchen, porch }) {
+  const { band, rect, point } = f;
+  const half = 0.76, depth = kitchen ? 0.255 : 0.32;
+  const tone = kitchen ? masonry[2] : masonry[0];
+  const skin = (l, r, y, h) => brickFace(bricks, point(l), point(r), h, tone, y, { offset: l, rise: y });
+  let start = 0;
+  for (const [j, x] of centres.entries()) {
+    const l = x - half, r = x + half;
+    skin(start, l, 0, top);
+    const a = point(l, -depth), b = point(r, -depth);
+    outline.push(point(l), a, b, point(r));
+    const back = face(mass, a, b);
+    let base = 0;
+    const fill = high => {
+      band(l, r, base, high, 0, tone, -depth);
+      skin(l, r, base, high);
+    };
+    const sash = (sill, head, rows) => {
+      fill(sill - 0.065);
+      brickFace(bricks, point(l, 0.017), a, head, tone, sill, { offset: l, rise: sill });
+      brickFace(bricks, b, point(r, 0.017), head, tone, sill, { offset: r - depth, rise: sill });
+      myersSash(glass, back, half, sill, head, kitchen ? seed : seed + j, rows);
+
+      // Run the sloped stone from the sash to a projecting drip edge.
+      const lip = d => rect(l - 0.04, r + 0.04, d, -depth);
+      band(l - 0.04, r + 0.04, sill - 0.14, sill - 0.065, 0.151, FRONTAGE.precast);
+      mass.loft(lip(0.18), lip(0.18), sill - 0.065, sill - 0.035, lintel, { soffit: true });
+      mass.loft(lip(0.18), lip(-0.083), sill - 0.035, sill, lintel, { cap: true });
+      if (kitchen) {
+        jackArch(mass, f, x, half, head, depth, tone);
+        base = head + 0.245;
+      } else {
+        flatArch(mass, f, x, head, half, 0.128);
+        base = head;
+      }
+    };
+    // The garden porch occupies the first lower opening.
+    if (!porch || j > 0) {
+      if (kitchen) sash(0.92, 2.56, 2);
+      else sash(1.81, 4.28, 3);
+    }
+    if (kitchen) sash(3.93, 5.57, 2);
+    else sash(6.39, 8.51, 2);
+    fill(top);
+    start = r;
+  }
+  skin(start, f.length, 0, top);
 }
 
 // Both flues open through the projecting courses of the brick stack.
@@ -224,36 +282,37 @@ export function myersHouse(mass, bricks, glass, shingles, { ring: r }) {
   const hall = [r[0], corner, r[10], r[15], east.point(7.36, -15.8), ...r.slice(21)];
   // Recess the side entrance into the plan, clear of the tight north walk.
   const entry = north.rect(9.35, 14.55, 0, -1.31);
-  const lower = [r[0], entry[0], entry[3], entry[2], entry[1], ...hall.slice(1)];
-  mass.block(lower, { top: 5.63, tone });
-  mass.block(hall, { base: 5.63, top: eave, tone, soffit: true });
+  const outline = [];
   // Meet the two brick skins at the exposed corner, including the
   // lower return where the side door steps back from the frontage.
   const joint = north.point(run + 0.017);
   around(mass, hall, (f, i) => {
     const w = f.length;
+    outline.push(hall[i]);
+    f.band(0, w, 5.64, 5.82, 0.12, lintel);
+    f.band(-0.08, w + 0.08, eave - 0.38, eave - 0.19, 0.23, cornice);
+    f.band(-0.14, w + 0.14, eave - 0.19, eave, 0.4, lintel, -0.2);
+    if (i === 2 || i >= 5) {
+      const centres = i === 2 ? [2.6, 6.41, 10.25, 13.83] : [w / 2];
+      myersGardenWall(mass, bricks, glass, outline, f, centres, i, { top: eave, porch: i === 2 });
+      return;
+    }
     const base = i === 0 ? 5.63 : 0;
     const a = i === 1 ? east.point(-0.017) : hall[i];
     const b = i === 0 ? joint : hall[(i + 1) % hall.length];
     brickFace(bricks, a, b, eave, tone, base, { rise: base });
-    f.band(0, w, 5.64, 5.82, 0.12, lintel);
-    f.band(-0.08, w + 0.08, eave - 0.38, eave - 0.19, 0.23, cornice);
-    f.band(-0.14, w + 0.14, eave - 0.19, eave, 0.4, lintel, -0.2);
     if (i === 3 || i === 4) return;
-    const centres = i === 0 ? [2.03, 5.42, 8.57, 11.95, 15.46, 18.8] :
-      i === 1 ? [2.38, mid, w - 2.38] : i === 2 ? [2.6, 6.41, 10.25, 13.83] : [w / 2];
-    if (i < 2) dentils(f, 0, w, eave - 0.32, 0.368);
+    const centres = i === 0 ? [2.03, 5.42, 8.57, 11.95, 15.46, 18.8] : [2.38, mid, w - 2.38];
+    dentils(f, 0, w, eave - 0.32, 0.368);
     for (const [j, x] of centres.entries()) {
-      if (i < 2) {
-        const shutters = i === 0 && j < 2;
-        if (j !== (i ? 1 : 3)) myersWindow(mass, glass, f, x, false, i + j, shutters);
-        myersWindow(mass, glass, f, x, true, i + j, shutters);
-      } else {
-        if (i !== 2 || j !== 0) bay(glass, f, x, 1.81, 2.47, i + j);
-        bay(glass, f, x, 6.39, 2.12, i + j + 3);
-      }
+      const shutters = i === 0 && j < 2;
+      if (j !== (i ? 1 : 3)) myersWindow(mass, glass, f, x, false, i + j, shutters);
+      myersWindow(mass, glass, f, x, true, i + j, shutters);
     }
   });
+  const lower = [r[0], entry[0], entry[3], entry[2], entry[1], ...outline.slice(1)];
+  mass.block(lower, { top: 5.63, tone });
+  mass.block(outline, { base: 5.63, top: eave, tone, soffit: true });
   for (let i = 0; i < 5; i++) brickFace(bricks, lower[i], i === 4 ? joint : lower[i + 1], 5.63, tone, 0, {});
   // The cellar grilles and bricked-in opening sit under the
   // shuttered end. Keep the main corner as uninterrupted running bond.
@@ -287,19 +346,20 @@ export function myersHouse(mass, bricks, glass, shingles, { ring: r }) {
   for (const x of [2.37, 14.67]) stack(mass, bricks, north, x, eave, tone);
 
   const kitchen = [r[18], north.point(4.51, -7.83), r[16], r[17]];
-  brickBlock(mass, bricks, kitchen, 6.52, masonry[2]);
+  const wing = [], kitchenEave = 6.52;
   around(mass, kitchen, (f, i) => {
     const w = f.length;
-    f.band(-0.08, w + 0.08, 6.31, 6.52, 0.24, lintel);
-    if (!i) return;
-    for (const x of i === 1 ? [w - 2.35] : i === 2 ? [1.71, w - 1.71] : [1.87, 5.67, 9.4]) {
-      for (const y of [0.92, 3.93]) bay(glass, f, x, y, 1.64, i);
-    }
+    wing.push(kitchen[i]);
+    f.band(-0.08, w + 0.08, 6.31, kitchenEave, 0.24, lintel);
+    if (!i) return brickFace(bricks, kitchen[0], kitchen[1], kitchenEave, masonry[2]);
+    const centres = i === 1 ? [w - 2.35] : i === 2 ? [1.71, w - 1.71] : [1.87, 5.67, 9.4];
+    myersGardenWall(mass, bricks, glass, wing, f, centres, i, { top: kitchenEave, kitchen: true });
   });
+  mass.block(wing, { top: kitchenEave, tone: masonry[2], roof: FRONTAGE.roofs[1] });
   const k = face(mass, r[16], r[17]);
   const skirt = k.rect(-.27, k.length + .27, .28, -11.67), ridge = k.rect(3.25, 3.37, -2.89, -8.81);
-  mass.loft(skirt, ridge, 6.52, 8.92, slate, { cap: true, soffit: true });
-  shingleHip(shingles, skirt, ridge, 6.52, 8.92);
+  mass.loft(skirt, ridge, kitchenEave, 8.92, slate, { cap: true, soffit: true });
+  shingleHip(shingles, skirt, ridge, kitchenEave, 8.92);
 }
 
 // The column pairs share a beam, with narrow round necks below

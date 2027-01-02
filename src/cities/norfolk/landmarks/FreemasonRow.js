@@ -1,6 +1,6 @@
 import { FRONTAGE } from '../materials.js';
 import { face, brickFace, lights } from './StreetFront.js';
-import { dentils, gableBrick, gableRakes, panelDoor, rainLeader, shingleRoof } from './FreemasonJoinery.js';
+import { dentils, gableBrick, gableRakes, jackArch, panelDoor, rainLeader, shingleRoof } from './FreemasonJoinery.js';
 import { bar } from './NorthTrim.js';
 import { flight } from './FreemasonSteps.js';
 
@@ -63,20 +63,6 @@ function transom(mass, glass, f, half) {
     bar(mass, f, ...spoke(0.087), ...spoke(0.644), 0.024, 0.176, lintel);
   }
   band(0, half * 2, 3.974, 4.018, 0.206, lintel, 0.088);
-}
-
-// The red brick heads flare above the opening. Turn the last course
-// back to the sash and keep the joints visible against the mortar.
-function jackArch(mass, f, x, half, head, depth, tone) {
-  f.band(x - half, x + half, head, head + 0.245, 0.028, cornice, -depth);
-  const count = Math.round(half / 0.106) * 2 + 1;
-  const accent = tone === masonry[0] ? masonry[2] : masonry[0];
-  for (let j = 0; j < count; j++) {
-    const cut = r => f.rect(x - r + (j + 0.045) * 2 * r / count,
-      x - r + (j + 0.955) * 2 * r / count, 0.064, 0.012);
-    mass.loft(cut(half), cut(half + 0.105), head, head + 0.25,
-      j % 3 ? tone : accent, { cap: true, soffit: true });
-  }
 }
 
 // Each tall slot goes back to the sash plane. Close just the

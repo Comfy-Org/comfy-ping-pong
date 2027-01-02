@@ -2,7 +2,7 @@ import { PlaneGeometry } from 'three';
 import { brickPanel } from './parts.js';
 import { FRONTAGE } from '../materials.js';
 
-const { lintel, precast, cornice, bronze, recess, slate, tires, shop } = FRONTAGE;
+const { masonry, lintel, precast, cornice, bronze, recess, slate, tires, shop } = FRONTAGE;
 
 // Match the shingle gauge from the large pediments down to the door hoods.
 export function shingleRoof(shingles, f, centre, half, front, rear, base, high) {
@@ -67,6 +67,20 @@ export function gableBrick(bricks, f, x, half, eave, rise, tone, depth = 0.21) {
   uv.setX(0, uv.getX(3) / 2);
   const [u, v] = f.point(x, depth), [a, b] = f.point(x + 1, depth);
   bricks.add(wall, u, eave + rise / 2, v, Math.atan2(b - v, u - a));
+}
+
+// The red brick heads flare above the opening. Turn the last course
+// back to the sash and keep the joints visible against the mortar.
+export function jackArch(mass, f, x, half, head, depth, tone) {
+  f.band(x - half, x + half, head, head + 0.245, 0.028, cornice, -depth);
+  const count = Math.round(half / 0.106) * 2 + 1;
+  const accent = tone === masonry[0] ? masonry[2] : masonry[0];
+  for (let j = 0; j < count; j++) {
+    const cut = r => f.rect(x - r + (j + 0.045) * 2 * r / count,
+      x - r + (j + 0.955) * 2 * r / count, 0.064, 0.012);
+    mass.loft(cut(half), cut(half + 0.105), head, head + 0.25,
+      j % 3 ? tone : accent, { cap: true, soffit: true });
+  }
 }
 
 // Five wedge stones, with a proud central key. Keep the narrow bed
