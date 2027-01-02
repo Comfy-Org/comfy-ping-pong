@@ -5,7 +5,7 @@ import { bar } from './NorthTrim.js';
 import { flight } from './FreemasonSteps.js';
 
 const { masonry, lintel, cornice, slate, bronze, tires, recess, roofs } = FRONTAGE;
-const eave = 8.73, landing = 1.44;
+const eave = 8.73, landing = 1.44, bed = landing - 0.11;
 
 // The district inventory records four attached homes between Duke
 // and the bend. Keep the garden openings on the same axes as the stairs.
@@ -23,24 +23,46 @@ export function rowFront(length) {
 
 // The doors share the same shallow fanlight, even where the stairs
 // mirror one another. Keep the glass and spokes behind the timber lip.
-function transom(mass, f, half) {
-  const { band, rect } = f;
+function transom(mass, glass, f, half) {
+  const { band, point, rect } = f;
   band(0, 2 * half, 4, 4.52, 0.096, lintel);
-  const cut = (a, radius, depth) => {
-    const w = Math.max(0.003, radius * Math.cos(a));
-    return rect(half - w, half + w, depth, 0.09);
-  };
-  for (const [radius, depth, tone] of [[0.7, 0.126, cornice], [0.63, 0.139, slate]]) {
-    for (let i = 0; i < 8; i++) {
-      const a = i * Math.PI / 16, b = (i + 1) * Math.PI / 16;
-      const y = t => 4 + radius * 0.66 * Math.sin(t);
-      mass.loft(cut(a, radius, depth), cut(b, radius, depth), y(a), y(b), tone);
+  // Step the outer casing up to the narrow bead. The reflected
+  // half-ellipse sits behind that bead, on the same cuts as the rim.
+  const angle = j => j * Math.PI / 24;
+  const chord = j => Math.max(0.003, Math.cos(angle(j)));
+  const rise = (j, radius) => 4 + radius * 0.66 * Math.sin(angle(j));
+  const ellipse = (radius, depth, tone) => {
+    const slice = j => rect(half - radius * chord(j), half + radius * chord(j), depth, 0.09);
+    for (let j = 0; j < 12; j++) {
+      mass.loft(slice(j), slice(j + 1), rise(j, radius), rise(j + 1, radius), tone);
     }
+  };
+  ellipse(0.744, 0.125, cornice);
+  ellipse(0.704, 0.141, FRONTAGE.precast);
+  // At each glass chord, cut the outside of the bead at the same
+  // elevation. Bridge the crown with a single strip above the glass.
+  const pane = j => [point(half - 0.63 * chord(j), 0.153), point(half + 0.63 * chord(j), 0.153)];
+  const outer = h => Math.sqrt(Math.max(0.000004, 0.666 ** 2 - h ** 2));
+  const bead = (j, side) => {
+    const u = half + side * 0.63 * chord(j), v = half + side * outer(0.63 * Math.sin(angle(j)));
+    return rect(Math.min(u, v), Math.max(u, v), 0.195, 0.14);
+  };
+  for (let j = 0; j < 12; j++) {
+    const low = rise(j, 0.63), high = rise(j + 1, 0.63);
+    glass.loft(pane(j), pane(j + 1), low, high, FRONTAGE.windows[0]);
+    for (const side of [-1, 1]) mass.loft(bead(j, side), bead(j + 1, side), low, high, lintel);
   }
+  const crown = h => rect(half - outer(h), half + outer(h), 0.195, 0.14);
+  for (const h of [0.63, 0.642, 0.654]) {
+    mass.loft(crown(h), crown(h + 0.012), 4 + 0.66 * h, 4 + 0.66 * (h + 0.012), lintel);
+  }
+  ellipse(0.105, 0.192, lintel);
   for (let i = 1; i < 6; i++) {
     const a = i * Math.PI / 6;
-    bar(mass, f, half, 4, half + 0.63 * Math.cos(a), 4 + 0.416 * Math.sin(a), 0.028, 0.16, lintel);
+    const spoke = r => [half + r * Math.cos(a), 4 + r * 0.66 * Math.sin(a)];
+    bar(mass, f, ...spoke(0.087), ...spoke(0.644), 0.024, 0.176, lintel);
   }
+  band(0, half * 2, 3.974, 4.018, 0.206, lintel, 0.088);
 }
 
 // The red brick heads flare above the opening. Turn the last course
@@ -88,13 +110,13 @@ function brickWall(mass, bricks, glass, outline, f, bays, tone, offset = null) {
     };
     let y = 0;
     if (door) {
-      fill(0, landing);
+      fill(0, bed);
       panelDoor(mass, back, half, 0.565, landing, 3.89, 0.08, bronze);
       for (const u of [0.12, 2 * half - 0.12]) {
         back.band(u - 0.117, u + 0.117, landing, 3.96, 0.157, lintel);
       }
       back.band(0, half * 2, 3.89, 4, 0.16, lintel);
-      transom(mass, back, half);
+      transom(mass, glass, back, half);
       y = 4.52;
     }
     const sash = (sill, head, panes) => {
@@ -140,25 +162,65 @@ function brickWall(mass, bricks, glass, outline, f, bays, tone, offset = null) {
   band(-0.077, length + 0.077, eave - 0.15, eave, 0.29, lintel);
 }
 
+// Run the bond around both cheeks under the cap. Stop the brick and
+// the backing at the bedding course so neither shows through the flags.
+function porchLanding(mass, bricks, { point, band, rect }, x, tone) {
+  const l = x - 1.18, r = x + 1.18;
+  band(l, r, 0, bed, 1.05, tone);
+  brickFace(bricks, point(l), point(l, 1.05), bed, tone, 0, { offset: -1.05 });
+  brickFace(bricks, point(l, 1.05), point(r, 1.05), bed, tone, 0, { offset: 0 });
+  brickFace(bricks, point(r, 1.05), point(r), bed, tone, 0, { offset: r - l });
+  // The top step ends 1.04 m from the wall. Bring the two outer
+  // stones past that line to support the piers without covering it.
+  band(l - 0.025, r + 0.025, bed, landing - 0.022, 1.04, roofs[1], -0.46);
+  const cuts = [-1.228, -0.86, 0, 0.86, 1.228];
+  for (let i = 1; i < cuts.length; i++) {
+    const front = i === 1 || i === 4 ? 1.08 : 1.04;
+    const slab = gap => rect(x + cuts[i - 1] + gap, x + cuts[i] - gap, front - gap, -0.46);
+    mass.loft(slab(0.003), slab(0.003), bed + 0.03, landing - 0.014, cornice, { soffit: true });
+    mass.loft(slab(0.003), slab(0.012), landing - 0.014, landing, FRONTAGE.precast, { cap: true });
+  }
+}
+
+// The painted square posts bear on sloped pier caps. Recess the long
+// panels between the corner stiles and return the neck under the beam.
+function porchPost(mass, { rect, band }, t) {
+  const square = w => rect(t - w, t + w, 0.86 + w, 0.86 - w);
+  const course = (lo, hi, a, b, tone) => mass.loft(square(a), square(b), lo, hi, tone);
+  mass.loft(square(0.18), square(0.18), 2.53, 2.591, cornice, { soffit: true });
+  course(2.591, 2.64, 0.18, 0.144, FRONTAGE.precast);
+  course(2.64, 2.733, 0.144, 0.144, lintel);
+  course(2.733, 2.781, 0.144, 0.107, FRONTAGE.precast);
+  for (const u of [t - 0.107, t + 0.068]) {
+    for (const d of [0.792, 0.967]) band(u, u + 0.039, 2.847, 4.515, d, lintel, d - 0.039);
+  }
+  const rail = square(0.107);
+  mass.loft(rail, rail, 2.781, 2.847, lintel, { cap: true });
+  course(2.847, 4.515, 0.092, 0.092, FRONTAGE.precast);
+  mass.loft(rail, rail, 4.515, 4.581, lintel, { soffit: true });
+  course(4.581, 4.613, 0.107, 0.123, cornice);
+  course(4.613, 4.662, 0.123, 0.123, lintel);
+  course(4.662, 4.718, 0.123, 0.144, FRONTAGE.precast);
+  course(4.718, 4.76, 0.144, 0.144, lintel);
+}
+
 // Square porch piers rise from the brick cheeks. Keep the lowest
 // tread behind the through walk even at its narrowest (western) end.
 function porch(mass, bricks, f, x, tone) {
   const { point, band } = f;
   const l = x - 1.18, r = x + 1.18;
-  band(l, r, 0, landing, 1.05, tone);
-  brickFace(bricks, point(l, 1.05), point(r, 1.05), landing, tone);
-  band(l - 0.048, r + 0.048, landing - 0.11, landing, 1.08, cornice, -0.46);
+  porchLanding(mass, bricks, f, x, tone);
   flight(mass, f, x, 0.86, 3.04, 0.25, 8, landing / 8, [masonry[2], roofs[1], cornice]);
   for (const t of [x - 1.02, x + 1.02]) {
     band(t - 0.15, t + 0.15, landing, 2.53, 1.02, tone, 0.7);
-    for (const [a, b] of [[1.02, 0.7], [0.7, 1.02]]) {
-      const u = a > b ? t + 0.15 : t - 0.15;
-      brickFace(bricks, point(u, a), point(u, b), 2.53, tone, landing, { rise: landing });
+    const pier = f.rect(t - 0.15, t + 0.15, 1.02, 0.7);
+    let offset = 0;
+    for (const [i, a] of pier.entries()) {
+      const b = pier[(i + 1) % pier.length];
+      brickFace(bricks, a, b, 2.53, tone, landing, { rise: landing, offset });
+      offset += Math.hypot(b[0] - a[0], b[1] - a[1]);
     }
-    brickFace(bricks, point(t - 0.15, 1.02), point(t + 0.15, 1.02), 2.53, tone, landing, { rise: landing });
-    band(t - 0.18, t + 0.18, 2.53, 2.64, 1.05, cornice, 0.67);
-    band(t - 0.107, t + 0.107, 2.64, 4.76, 0.965, lintel, 0.75);
-    for (const y of [2.64, 4.62]) band(t - 0.144, t + 0.144, y, y + 0.14, 1, lintel, 0.715);
+    porchPost(mass, f, t);
     for (const y of [1.56, 2.4]) band(t - 0.031, t + 0.031, y, y + 0.053, 0.71, tires);
     for (let i = 1; i < 6; i++) {
       const d = i * 0.123;
@@ -167,6 +229,9 @@ function porch(mass, bricks, f, x, tone) {
   }
   band(l, r, 4.76, 5.06, 1.14, lintel);
   dentils(f, l, r, 4.93, 1.213, 0.165);
+  for (const side of [face(mass, point(l), point(l, 1.14)), face(mass, point(r, 1.14), point(r))]) {
+    dentils(side, 0, side.length, 4.93, 0.073, 0.165);
+  }
   const crown = d => f.rect(l - d, r + d, 1.14 + d, 0);
   mass.loft(crown(0.034), crown(0.108), 5.06, 5.19, cornice, { soffit: true });
   band(l - 0.12, r + 0.12, 5.19, 5.26, 1.26, slate);
