@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { castStone, concrete, concreteDeep, coping, travertine, hallDrape, hallScreenStone, granite, bowlLining, landingStone, stairStone } from '../materials.js';
-import { hallLobbyPlan } from '../interiors/hallLobbyPlan.js';
+import { hallFrontage, hallStairs } from '../interiors/hallFrontage.js';
 import { Parts, casting, roofSheets } from './parts.js';
 import { STREET } from './Podium.js';
 import { stairSlab } from './PlazaSteps.js';
@@ -1548,7 +1548,8 @@ export function buildChryslerHall(footprint, shadows, benches) {
   hallRoof(structure, { ...plan, stageInset }, shadows);
   group.add(panels.mesh(travertine(), 'Travertine screens and ticket windows'));
   foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback, bearings.plazaPitch, lights);
-  stairScreens(group, hallLobbyPlan({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 }));
+  const frontage = hallFrontage({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 });
+  stairScreens(group, hallStairs(frontage));
   group.add(hallRailings(facade, shadows, {
     x0, x1, z0, z1, inset, floor: FLOOR, gallery: GALLERY, rail, span, west: wing, bearings,
   }, {

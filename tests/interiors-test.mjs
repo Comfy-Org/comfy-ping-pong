@@ -109,10 +109,9 @@ const settled = (page, inside, timeout = 20000) =>
     return it && !it.busy && !game.explore.cinematic && (it.state.inside !== null) === want;
   }, inside, { timeout }).then(() => true, () => false);
 
-const HALL = /HallLobby/;
+// Watch both the separate development plans and their production chunks.
+const HALL = /\/(HallLobby|hallLobbyPlan)[.-]/;
 const ID = 'chrysler-hall-foyer';
-// Only the entrance layout belongs in the street download. Watch both
-// the separate development modules and their production chunk.
 const CONCOURSE = /\/(ArenaConcourse|arenaConcoursePlan)[.-]/;
 const AID = 'scope-arena-concourse';
 /** What the manager says of one interior. */
