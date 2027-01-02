@@ -3310,29 +3310,7 @@ test('Charlotte, Bank and Market share the court download and keep each paving r
 test('Market court installs once before sidewalk fittings and trims real sites for camera and sun', async () => {
   const id = 'market-court', drains = [];
   const chunks = streetChunks({ group: new Group() }, new Shadows(), [], new Massing());
-  // Check the actual site cuts on the unindexed geometry, before installation.
-  const chunk = chunks.chunks.get(id);
-  const measure = chunk.rangeSize;
-  chunk.rangeSize = (mesh, result) => {
-    const sizes = measure(mesh, result);
-    const match = rangeMatcher(mesh.geometry, Uint32Array);
-    const cuts = new Set();
-    let first = 0;
-    for (const count of sizes) {
-      assert.ok(count <= 64);
-      assert.deepEqual(match(first, count * 3, 1), match(first, count * 3, 2));
-      first += count * 3;
-      cuts.add(first);
-    }
-    assert.equal(first, mesh.geometry.attributes.position.count);
-    // The proximity rule must still separate every original site.
-    let end = 0;
-    for (const site of result.rangeSizes) {
-      end += site * 3;
-      assert.ok(cuts.has(end));
-    }
-    return sizes;
-  };
+  const { rangeSize, rangeLOD } = chunks.chunks.get(id);
   const result = await chunks.preloadId(id, {
     avenues: boulevards(plan, PLAZA), kerbs: new Flat(), roadway: new Flat(), turf: new Flat(), shrubs: new Parts(), drains,
   });
@@ -3343,7 +3321,32 @@ test('Market court installs once before sidewalk fittings and trims real sites f
   const { box } = isolateChunk(chunks, id);
   const { group: mesh, rangeSizes } = result;
   assert.ok(box.containsBox(new Box3().setFromObject(mesh)));
-  assert.equal(rangeSizes.reduce((sum, size) => sum + size, 0) * 3, mesh.geometry.attributes.position.count);
+  assert.equal(rangeLOD, undefined);
+  const { index, drawRange, groups, attributes } = mesh.geometry;
+  const source = index.array.slice();
+  assert.ok(attributes.position.count < index.count);
+  // The dense index must keep every one-metre cut and every site boundary.
+  const sizes = rangeSize(mesh);
+  const expanded = mesh.geometry.toNonIndexed();
+  assert.deepEqual(sizes, rangeSize({ geometry: expanded }));
+  const match = rangeMatcher(expanded, Uint32Array);
+  const cuts = new Set();
+  let first = 0;
+  for (const count of sizes) {
+    assert.ok(count <= 64);
+    const length = count * 3;
+    const mid = match(first, length, 1);
+    if (mid) assert.ok(new Set(source.subarray(first, first + length)).size <= new Set(mid).size);
+    first += length;
+    cuts.add(first);
+  }
+  let boundary = 0;
+  for (const size of rangeSizes) {
+    boundary += size * 3;
+    assert.ok(cuts.has(boundary));
+  }
+  assert.equal(first, index.count);
+  assert.equal(boundary, index.count);
   const view = z => new Box3(new Vector3(246, -2, z - 0.5), new Vector3(248, 0, z + 0.5));
   const position = { x: 247, z: 342 }, drain = view(342.1), gap = view(345.7);
   chunks.update(position, gap, gap);
@@ -3351,35 +3354,28 @@ test('Market court installs once before sidewalk fittings and trims real sites f
   // A view clipping the fan no longer submits the entire inlay.
   const tip = mesh.localToWorld(new Vector3().fromBufferAttribute(mesh.geometry.attributes.position, 0));
   const patch = new Box3(tip.clone(), tip.clone()).expandByScalar(0.01);
-  const { index, drawRange, groups } = mesh.geometry;
   const draw = (camera, sun) => {
     chunks.update(position, camera, sun);
     assert.ok(mesh.visible && drawRange.start === 0 && drawRange.count > 0);
     return index.array.slice(0, drawRange.count);
   };
-  assert.equal(chunk.rangeLOD.farAt, undefined);
-  const atHeight = y => {
-    chunks.update({ x: tip.x, y: tip.y + y, z: tip.z }, patch);
-    return index.array.slice(0, drawRange.count);
-  };
-  const near = atHeight(0);
-  assert.deepEqual(atHeight(11), near);
-  const mid = atHeight(13);
-  assert.ok(new Set(mid).size < new Set(near).size);
-  checkOrderedCorners(mesh.geometry.attributes, mid, near);
-  assert.deepEqual(atHeight(100), mid);
-  assert.deepEqual(atHeight(5), mid);
-  assert.deepEqual(atHeight(3), near);
   const fan = draw(patch, gap);
+  // Neither reversal through the former 12 m / 4 m band needs an index upload.
+  const version = index.version;
+  for (const y of [0, 11, 13, 100, 5, 3]) {
+    chunks.update({ x: tip.x, y: tip.y + y, z: tip.z }, patch);
+    assert.deepEqual(index.array.subarray(0, drawRange.count), fan);
+    assert.equal(index.version, version);
+  }
   assert.ok(fan[0] === 0 && fan.length < rangeSizes[0] * 3);
   assert.ok(new Set(fan).size < fan.length);
   assert.deepEqual(draw(gap, patch), fan);
   // Opposite ends of the court share a single draw in source order.
   const positions = mesh.geometry.attributes.position;
-  const end = mesh.localToWorld(new Vector3().fromBufferAttribute(positions, positions.count - 1));
+  const end = mesh.localToWorld(new Vector3().fromBufferAttribute(positions, source.at(-1)));
   const bed = new Box3(end.clone(), end.clone()).expandByScalar(0.01);
   const last = draw(gap, bed);
-  assert.ok(last[0] >= positions.count - rangeSizes.at(-1) * 3);
+  assert.ok(source.subarray(-rangeSizes.at(-1) * 3).includes(last[0]));
   const both = draw(patch, bed);
   assert.equal(groups.length, 0);
   assert.deepEqual(both.slice(0, fan.length), fan);
@@ -3390,7 +3386,7 @@ test('Market court installs once before sidewalk fittings and trims real sites f
   for (const [camera, sun] of [[drain, gap], [gap, drain]]) {
     const trench = draw(camera, sun);
     assert.equal(trench.length, rangeSizes[4] * 3);
-    assert.ok(trench.every((vertex, i) => vertex === start + i));
+    assert.deepEqual(trench, source.subarray(start, start + trench.length));
   }
   // Each end drops the opposite bars. The two passes together must
   // submit the whole drain once, including its continuous frame.
