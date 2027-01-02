@@ -6,7 +6,7 @@ import { face } from './landmarks/StreetFront.js';
 import { marketPortal } from './landmarks/MarketPortal.js';
 import { marketGate } from './landmarks/MacArthur.js';
 import { marketPorch, shopAprons, shopLandings, shopParapet } from './landmarks/MarketShops.js';
-import { marketDetails, marketFork, medianEnds, roundedEnd } from './props/MarketCourt.js';
+import { marketDetails, marketFork, medianEnds, medianHedge, roundedEnd } from './props/MarketCourt.js';
 import { eastGutter, sillStones } from './props/EastCorners.js';
 import { paintLadder } from './props/SaintPaulsCrossings.js';
 import { courtRim, serviceLink } from './MarketLayout.js';
@@ -304,23 +304,36 @@ function seatBay(mass, { street, shadows }, bed, edge, fraction) {
   bed.splice(edge + 1, 0, at(-2.08, 0), at(-1.96, -1.86), at(1.96, -1.86), at(2.08, 0));
   const { band, rect } = face(mass, at(-1, 0), at(1, 0));
   const { lintel, precast, cornice, bronze, slate } = FRONTAGE;
-  // Three paving flags sit flush with the brick. Project the seat
-  // over two inset legs and pitch its front edge down to a drip.
+  // Recess the joint bed and ease the edges of the three flags
+  // into the brick. The two plinths sit squarely on the outer flags.
+  band(-0.418, 2.418, 0, 0.008, -0.043, slate, -1.452);
   for (let j = 0; j < 3; j++) {
     const x = j * 0.95 - 0.425;
-    band(x + 0.007, x + 0.943, 0, 0.018, -0.035, cornice, -1.46);
+    const flag = d => rect(x + d, x + 0.95 - d, -0.035 - d, -1.46 + d);
+    mass.loft(flag(0.007), flag(0.019), 0.008, 0.018, cornice, { cap: true });
   }
   for (const t of [-0.72, 0.72]) {
     const [x, z] = at(t, -1.08);
     shadows.disc(x, street + 0.018, z, 0.16, 0.45, 0.68);
-    band(1 + t - 0.16, 1 + t + 0.16, 0.018, 0.09, -0.876, slate, -1.284);
-    const leg = w => rect(1 + t - w, 1 + t + w, -1.01 + w, -1.15 - w);
-    mass.loft(leg(0.118), leg(0.176), 0.09, 0.35, precast);
+    const leg = (w, r) => rect(1 + t - w, 1 + t + w, -1.08 + r, -1.08 - r);
+    band(1 + t - 0.16, 1 + t + 0.16, 0.018, 0.055, -0.876, slate, -1.284);
+    mass.loft(leg(0.16, 0.204), leg(0.12, 0.166), 0.055, 0.094, bronze, { cap: true });
+    mass.loft(leg(0.108, 0.15), leg(0.16, 0.226), 0.094, 0.31, precast);
+    mass.loft(leg(0.16, 0.226), leg(0.182, 0.244), 0.31, 0.35, lintel, { soffit: true });
   }
-  band(-0.04, 2.04, 0.35, 0.398, -0.83, bronze, -1.33);
-  band(-0.07, 2.07, 0.398, 0.494, -0.773, precast, -1.387);
-  mass.loft(rect(-0.07, 2.07, -0.773, -1.387), rect(-0.044, 2.044, -0.8, -1.36),
-    0.494, 0.522, lintel, { cap: true });
+  // Return the bronze reveal around the clipped ends. The stone
+  // rolls over the front and back in two slopes above the drip.
+  const seat = (w, r, cut) => [
+    [-w + cut, r], [w - cut, r], [w, r - cut], [w, cut - r],
+    [w - cut, -r], [cut - w, -r], [-w, cut - r], [-w, r - cut],
+  ].map(([u, v]) => at(u, v - 1.08));
+  const rail = seat(1.034, 0.262, 0.046), edgeCut = seat(1.07, 0.307, 0.064);
+  const shoulder = seat(1.058, 0.295, 0.057);
+  mass.loft(rail, rail, 0.35, 0.386, bronze, { soffit: true });
+  mass.loft(rail, edgeCut, 0.386, 0.411, precast);
+  mass.loft(edgeCut, edgeCut, 0.411, 0.482, precast);
+  mass.loft(edgeCut, shoulder, 0.482, 0.508, lintel);
+  mass.loft(shoulder, seat(1.03, 0.267, 0.042), 0.508, 0.522, lintel, { cap: true });
   const [x, z] = at(0, -1.08), [a, b] = at(1, -1.08);
   shadows.pad(x, street + 0.018, z, 2.13, 0.58, Math.atan2(z - b, a - x), 0.42, 0.48);
 }
@@ -777,8 +790,7 @@ export function marketStreet({ roads, paths, buildings }, avenues, kerbs, asphal
   // Share the bends with the mulch bed. Set the hedge back at each
   // bend for a low drift of flowers, and taper it towards the noses.
   // Each centre carries the half-width clear of the brick edging.
-  const hedge = [[263.14, 334.65, 0.57], [269.12, 338.62, 1.03],
-    [279.97, 348.03, 0.78], [294.1, 361.46, 0.5]];
+  const hedge = medianHedge;
   for (const [i, radius] of [0.63, 0.69, 0.62].entries()) {
     const { point, length } = edgeFrame(hedge[i], hedge[i + 1]);
     planting(garden, point(i ? 1.12 : 0.54), point(length - (i === 2 ? 0.79 : 1.12)), radius);
