@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { indexStaticTriangles } from '../../shared/StaticTriangles.js';
 import { avenueBark, avenueLeaf, avenueLeafTips, leafTints } from '../materials.js';
 import { CORE } from '../frame.js';
 
@@ -117,7 +118,10 @@ export function treeRow(sites, groundAt, shadows, name, draw) {
   }
   const tips = foliageTips();
   draw(limb, cluster, underBranch, tips.shoot);
-  const trunk = mergeGeometries(wood), crown = mergeGeometries(leaves);
+  const trunk = mergeGeometries(wood);
+  // Brambleton, Saint Pauls and the plaza use the same small leaf clusters.
+  // Share all matching corners once, including normals, tints and UVs.
+  const crown = indexStaticTriangles(mergeGeometries(leaves), { wide: true });
 
   const stems = new THREE.InstancedMesh(trunk, avenueBark(), sites.length);
   const crowns = new THREE.InstancedMesh(crown, avenueLeaf(), sites.length);

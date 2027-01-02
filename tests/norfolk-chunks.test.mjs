@@ -2214,9 +2214,20 @@ test('parking surface layers preserve lot boundaries, textured bays and stripe o
   assert.deepEqual(base.geometry.index.array, originalIndex);
 });
 
+// The packed crowns and island tops should reuse at least as many corners
+// as the old distant tier without any geometry swaps on a camera reversal.
+function checkPackedPlanting(mesh) {
+  const packed = mesh.geometry;
+  assert.ok(packed.index.count > packed.attributes.position.count, mesh.name);
+  const distant = levelsThrough(packed.toNonIndexed(), 3)[3];
+  assert.ok(packed.attributes.position.count <= new Set(distant.index.array).size, mesh.name);
+  assert.ok(levelsThrough(packed, 3).every(g => g === packed), mesh.name);
+  return packed;
+}
+
 // Move above the first site so the same instance sets the exact distance
 // on both sides of each boundary, even for wide, rotated planting beds.
-function checkPlantingTiers(chunks, mesh, view, shadow, count = 1) {
+function checkPlantingTiers(chunks, mesh, view) {
   const [near, mid, far, distant] = levelsThrough(mesh.geometry, 3);
   assert.notEqual(far, mid);
   assert.notEqual(distant, far);
@@ -2241,13 +2252,13 @@ function checkPlantingTiers(chunks, mesh, view, shadow, count = 1) {
     [0, near], [11, near], [13, far], [19, far], [21, distant],
     [13, distant], [11, far], [5, far], [3, near],
   ]) {
-    chunks.update({ x, y: bounds.max.y + height, z }, view, shadow);
-    assert.equal(mesh.count, count);
+    chunks.update({ x, y: bounds.max.y + height, z }, view);
+    assert.equal(mesh.count, 1);
     assert.ok(mesh.geometry === expected, `${mesh.name} at ${height} m`);
   }
 }
 
-test('parking lots lay asphalt once and only planted islands need instance tiers', async t => {
+test('parking lots lay asphalt once and cull packed islands without distance switches', async t => {
   stubStreetCanvas(t);
   const id = 'parking-fittings';
   const street = { group: new Group(), colliders: [] };
@@ -2274,15 +2285,19 @@ test('parking lots lay asphalt once and only planted islands need instance tiers
   for (const mesh of [stops, channels, islands, lamps]) {
     mesh.computeBoundingBox();
     assert.ok(box.containsBox(mesh.boundingBox), mesh.name);
-    assert.equal(instanceLOD.filter(mesh), mesh === islands, mesh.name);
-    if (mesh === islands) continue;
     assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count, mesh.name);
     assert.ok(levelsThrough(mesh.geometry, 3).every(g => g === mesh.geometry), mesh.name);
   }
   islands.getMatrixAt(0, matrix);
   const { x, z } = new Vector3().setFromMatrixPosition(matrix);
   const view = new Box3(new Vector3(x - 1, -2, z - 1), new Vector3(x + 1, 1, z + 1));
-  checkPlantingTiers(chunks, islands, view, box);
+  assert.equal(instanceLOD, undefined);
+  const packed = checkPackedPlanting(islands);
+  for (const y of [0, 14, 24, 0]) {
+    chunks.update({ x, y, z }, view, box);
+    assert.equal(islands.count, 1);
+    assert.equal(islands.geometry, packed);
+  }
 });
 
 test('Saint Pauls fittings load as a separate sidewalk chunk and only skip duplicate tiers', async () => {
@@ -3487,7 +3502,7 @@ test('downtown trunks, crowns and lobes submit only trees inside the light', asy
   stop();
 });
 
-test('the plaza grove keeps its tiers while downtown crowns reuse exact corners at all distances', async t => {
+test('the plaza grove and downtown crowns reuse exact corners at all distances', async t => {
   stubStreetCanvas(t);
   const sites = [
     { id: 1, at: [-100, 0] },
@@ -3506,8 +3521,13 @@ test('the plaza grove keeps its tiers while downtown crowns reuse exact corners 
   for (const id of chunks.chunks.keys()) {
     if (!['trees-downtown', 'trees-plaza'].includes(id)) chunks.chunks.delete(id);
   }
-  const crown = grove.children.find(m => !m.geometry.index);
-  checkPlantingTiers(chunks, crown, box, undefined, 3);
+  const crown = checkPackedPlanting(grove.children[1]);
+  assert.equal(chunks.chunks.get('trees-plaza').instanceLOD, undefined);
+  for (const y of [5, 19, 32, 5]) {
+    chunks.update({ x: 32, y, z: 47 }, box);
+    assert.equal(grove.children[1].count, 3);
+    assert.equal(grove.children[1].geometry, crown);
+  }
   const far = new Box3().setFromObject(downtown);
   const first = new Box3(new Vector3(-108, -3, -8), new Vector3(-92, 16, 8));
   const source = streetTrees([sites[0], sites[2]], { bark, leaf });
@@ -3559,7 +3579,14 @@ test('Saint Pauls separates the verge and low wells without disturbing the tree 
   const grate = verge.getObjectByName('Saint Pauls verge grates');
   const { instanceLOD } = chunks.chunks.get('verge-saint-pauls');
   assert.equal(instanceLOD.filter(grate), 'far');
-  assert.equal(instanceLOD.filter(verge.children[0]), false);
+  const court = verge.getObjectByName('Saint Pauls court tree wells');
+  assert.equal(instanceLOD.filter(court), true);
+  for (const mesh of verge.children) {
+    if (mesh !== grate && mesh !== court) assert.equal(instanceLOD.filter(mesh), false, mesh.name);
+  }
+  const crown = checkPackedPlanting(verge.children[1]);
+  checkPlantingTiers(chunks, court, new Box3().setFromObject(court));
+  assert.equal(verge.children[1].geometry, crown);
   for (const mesh of [...wells.children, grate]) {
     assert.ok(mesh.geometry.index.count > mesh.geometry.attributes.position.count, mesh.name);
   }
@@ -3640,10 +3667,9 @@ test('avenue crowns and shoots keep their own colors as the camera and sun move 
     const leaves = group.children.filter(mesh => mesh.instanceColor);
     assert.equal(leaves.length, 2);
     const colors = leaves[0].instanceColor.array.slice();
-    if (id === 'trees-saint-pauls') {
-      const view = new Box3(new Vector3(125, -2, -105), new Vector3(135, 16, -95));
-      checkPlantingTiers(chunks, leaves.find(mesh => !mesh.geometry.index), view);
-    } else assert.ok(leaves.every(mesh => mesh.geometry.index));
+    assert.ok(leaves.every(mesh => mesh.geometry.index));
+    assert.equal(chunks.chunks.get(id).instanceLOD, undefined);
+    checkPackedPlanting(leaves[0]);
     const stop = chunks.watch(scene, camera, light);
     light.castShadow = true;
     const frame = (eye, sun) => {

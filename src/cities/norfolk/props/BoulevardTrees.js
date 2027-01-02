@@ -789,7 +789,8 @@ export function vergeTrees(sites, groundAt, shadows) {
     return wells;
   };
   if (round.length) batch(openWell(), round, 'Saint Pauls open tree wells');
-  if (court.length) batch(courtWell(), court, 'Saint Pauls court tree wells');
+  // The folded court planting still shares corners beyond the grate's far tier.
+  if (court.length) batch(courtWell(), court, 'Saint Pauls court tree wells').userData.lodLimit = true;
   if (grates.length) batch(pack(vergeGrate()), grates, 'Saint Pauls verge grates').userData.lodLimit = 'far';
   return meshes;
 }

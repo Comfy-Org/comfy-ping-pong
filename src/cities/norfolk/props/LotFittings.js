@@ -1,5 +1,6 @@
 import { Color, Float32BufferAttribute, Group, InstancedMesh, Matrix4, PlaneGeometry } from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { indexStaticTriangles } from '../../shared/StaticTriangles.js';
 import { Massing } from '../geometry.js';
 import { FRONTAGE as tone, flagColors, parkingConcrete, walkMetal } from '../materials.js';
 import { Parts } from '../landmarks/parts.js';
@@ -212,7 +213,7 @@ function islandCap() {
   }
   // The curb and planting share the same instance list and draw.
   for (const g of plants.list) g.deleteAttribute('uv');
-  return mergeGeometries([m.geometry(), ...plants.list]);
+  return indexStaticTriangles(mergeGeometries([m.geometry(), ...plants.list]), { wide: true });
 }
 
 const headOffset = 0.97;
@@ -288,7 +289,7 @@ function lampTrim() {
 }
 
 // Share repeated corners on the rigid castings, including their normals
-// and colours. Leave the mostly unique foliage to the distance tiers.
+// and colours. The mixed island above keeps exact foliage seams.
 const hardware = geometry => mergeVertices(geometry, 1e-7);
 
 function batch(name, geometry, material, matrices) {
