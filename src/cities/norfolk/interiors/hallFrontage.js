@@ -30,7 +30,7 @@ export function hallFrontage(footprint) {
   const sideBay = (w - 2 * INSET) / 9;
   const westDoors = [-2, -1, 1, 2].map((i) => cz + i * bay);
   const sideDoors = [-1, 1].map((i) => cx + i * sideBay);
-  return { x0, x1, z0, z1, cx, cz, west, north, south, foyerW, foyerD, bay, sideBay, westDoors, sideDoors };
+  return { box: footprint, x0, x1, z0, z1, cx, cz, west, north, south, foyerW, foyerD, bay, sideBay, westDoors, sideDoors };
 }
 
 export function hallPortals({ x0, z1, west, south, westDoors, sideDoors }) {

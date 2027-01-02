@@ -6,7 +6,7 @@ import { CityChunks } from '../src/cities/shared/CityChunks.js';
 import { quality } from '../src/render/Quality.js';
 import { meshTriangleRanges, nearbyTriangleRanges } from '../src/cities/shared/StaticRange.js';
 import { levelsThrough, rangeMatcher } from '../src/cities/shared/DistanceLOD.js';
-import { building, plan, PLAZA } from '../src/cities/norfolk/plan.js';
+import { building, plan, PLAZA, CHRYSLER_HALL, SCOPE_ARENA } from '../src/cities/norfolk/plan.js';
 import { boulevards } from '../src/cities/norfolk/Boulevards.js';
 import { splitLanePaint, trackLayers } from '../src/cities/norfolk/RoadBuild.js';
 import { streetShelterId, transitIslandId } from '../src/cities/norfolk/TransitLayout.js';
@@ -44,6 +44,7 @@ test('the street and entrance list leave each interior plan with its own lazy ro
 
   // The exterior drapes follow the foyer stairs even before the doors load.
   await import('../src/cities/norfolk/landmarks/ChryslerHall.js');
+  await import('../src/cities/norfolk/landmarks/ScopeArena.js');
   assert.equal(loaded.size, 0);
   const { interiors } = await import('../src/cities/norfolk/interiors/index.js');
   const hall = interiors.find(room => room.kind === 'foyer');
@@ -1782,6 +1783,16 @@ test('Scope stages the podium and paving in order while all stair heights surviv
   const arena = await chunks.preloadId('arena');
   assert.equal(chunks.get('hall'), undefined);
   const hall = await chunks.preloadId('hall');
+  // Inspect the arguments the deferred rooms receive without building either room.
+  const { interiors } = await import('../src/cities/norfolk/interiors/index.js');
+  const roomInput = kind => interiors.find(room => room.kind === kind);
+  const box = roomInput('foyer').build({ buildHallLobby: footprint => footprint });
+  const drum = roomInput('concourse').build({ buildArenaConcourse: footprint => footprint });
+  assert.equal(box, building(CHRYSLER_HALL).box);
+  assert.equal(hall.box, box);
+  const { circle } = await import('../src/cities/norfolk/interiors/arenaEntrances.js');
+  assert.deepEqual(drum, circle(building(SCOPE_ARENA).ring));
+  assert.deepEqual(drum, { ...arena.centre, r: arena.radius });
   assert.equal(chunks.get('plaza-podium'), undefined);
   const podium = await chunks.preloadId('plaza-podium', hall.box);
   const bounds = chunks.chunks.get('plaza-podium').box;
