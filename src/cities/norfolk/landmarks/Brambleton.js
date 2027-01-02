@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FRONTAGE, granbyBrick, terraceShingles } from '../materials.js';
+import { tube } from './NauticusSteel.js';
 import { brickFace } from './StreetFront.js';
 import { terraceStairs, terraceHeight } from './BrambletonTerrace.js';
 import { edge, edgeFrame } from './Frontage.js';
@@ -25,29 +26,6 @@ function wall(mass, a, b) {
 
 function around(mass, loop, fn) {
   loop.forEach((p, i) => fn(wall(mass, p, loop[(i + 1) % loop.length]), i));
-}
-
-// Double doors and sidelights below a floating metal hood.
-function entry({ band, panel, point }, x, span, { mass, hooded = true } = {}) {
-  const a = x - span / 2, b = x + span / 2;
-  band(a, b, 0, 3.34, 0.13, recess);
-  for (const s of [-1, 1]) {
-    const t = x + s * 0.59;
-    panel(t - 0.52, t + 0.52, 0.14, 2.57, windows[2], 0.16, shop);
-    panel(t - s * 0.41 - 0.04, t - s * 0.41 + 0.04, 0.87, 1.46, lintel, 0.2);
-    const side = x + s * (span / 4 + 0.56), half = span / 4 - 0.68;
-    panel(side - half, side + half, 0.36, 2.57, recess, 0.16, sky);
-  }
-  panel(a + 0.12, b - 0.12, 2.67, 3.22, windows[1], 0.16, sky);
-  if (!hooded) return;
-  if (mass) {
-    const hood = (d) => [point(a - 0.65, d), point(b + 0.65, d), point(b + 0.65), point(a - 0.65)];
-    mass.loft(hood(2.45), hood(0.18), 3.14, 4.22, slate, { cap: true, soffit: true });
-    band(a - 0.65, b + 0.65, 2.98, 3.14, 2.45, recess, 2.31);
-    return;
-  }
-  band(a - 0.35, b + 0.35, 3.26, 3.48, 2.28, slate);
-  band(a - 0.38, b + 0.38, 3.48, 3.56, 2.31, lintel);
 }
 
 /** The Monticello hotel. Two angled room wings sit well back from the
@@ -239,6 +217,99 @@ function hotel(mass, { ring, top }, formwork, brick, panes, decks) {
   for (let i = 1; i <= lights; i++) {
     galleryBay(wall(mass, bow[i - 1], bow[i]), i);
   }
+  // Carry the arrival court's bronze framing around the smaller
+  // entrances. The drive has a lower concrete beam over its recess.
+  const avenueSoffit = 3.48;
+  function entry({ band, point, panel }, x, span, hood = 'flat') {
+    const left = x - span / 2, right = x + span / 2;
+    const head = { drive: plinth, avenue: avenueSoffit, shed: 3.14, flat: 3.26 }[hood];
+    const panelAt = (l, r, d, back) => [point(l, d), point(r, d), point(r, back), point(l, back)];
+    band(left, right, 0, head, 0.098, darkBronze);
+    band(left, right, 2.55, 2.675, 0.18, bronze, 0.098);
+    band(left, right, head - 0.075, head, 0.178, darkBronze, 0.098);
+    panel(left, right, 2.636, 2.653, champagne, 0.181);
+    band(x - 0.042, x + 0.042, 2.675, head, 0.153, bronze, 0.098);
+    const saddle = d => panelAt(x - 1.16, x + 1.16, d, 0.08);
+    mass.loft(saddle(0.2), saddle(0.157), 0, 0.032, silver, { cap: true });
+    for (const sign of [-1, 1]) {
+      const at = t => x + sign * t;
+      const post = (t, half, y, high, d) =>
+        band(at(t) - half, at(t) + half, y, high, d, bronze, 0.098);
+      const glassPair = (l, r, low, tone) => {
+        panes.panel(point(l), point(r), low, 2.542, FRONTAGE.lancet, 0.116, tone);
+        panes.panel(point(l), point(r), 2.683, head - 0.083, windows[2], 0.116, silver);
+      };
+      const outer = span / 2 - 0.06;
+      post(outer, 0.06, 0, head, 0.195);
+      post(1.18, 0.051, 0, head, 0.179);
+      // Split the wider fixed lights. Slope the continuous stone sill
+      // back to the glass and return its underside over the plinth.
+      const a = sign < 0 ? left + 0.12 : x + 1.231;
+      const b = sign < 0 ? x - 1.231 : right - 0.12;
+      const lights = b - a > 1.62 ? 2 : 1;
+      for (let j = 0; j < lights; j++) {
+        const pitch = (b - a) / lights, l = a + j * pitch;
+        glassPair(l + 0.015, l + pitch - 0.015, 0.379, sky);
+      }
+      if (lights === 2) band((a + b) / 2 - 0.032, (a + b) / 2 + 0.032, 0.37, head, 0.153, bronze, 0.098);
+      band(a, b, 0, 0.285, 0.153, cornice, 0.098);
+      band(a, b, 0.285, 0.334, 0.194, precast, 0.098);
+      mass.loft(panelAt(a, b, 0.194, 0.098), panelAt(a, b, 0.127, 0.098), 0.334, 0.37, lintel, { cap: true });
+
+      // Twin glazed leaves with a shadow joint between the meeting
+      // stiles. The pulls return onto the bronze, clear of the glass.
+      const l = at(0.567) - 0.556, r = l + 1.112;
+      glassPair(l + 0.08, r - 0.08, 0.202, shop);
+      for (const edge of [l, r - 0.07]) band(edge, edge + 0.07, 0.032, 2.55, 0.145, bronze, 0.098);
+      band(l + 0.07, r - 0.07, 2.472, 2.55, 0.145, bronze, 0.098);
+      band(l + 0.07, r - 0.07, 0.032, 0.192, 0.145, hotelGlass[1], 0.098);
+      panel(l + 0.038, r - 0.038, 0.056, 0.083, champagne, 0.148);
+      const grip = point(at(0.161), 0.183);
+      for (const y of [0.905, 1.465]) {
+        const foot = point(at(0.047), 0.157);
+        tube(mass, point(at(0.047), 0.145), y, foot, y, 0.03, champagne, 0.024);
+        tube(mass, foot, y, grip, y, 0.013, silver);
+      }
+      tube(mass, grip, 0.853, grip, 1.517, 0.016, silver);
+    }
+    if (hood === 'drive' || hood === 'avenue') return;
+
+    // Fold the shed roofs down to the projecting drip. Keep the
+    // smaller flat hoods on the parking returns at their original height.
+    const shed = hood === 'shed', reach = shed ? 2.45 : 2.28;
+    const l = left - (shed ? 0.65 : 0.35), r = right + (shed ? 0.65 : 0.35);
+    if (shed) {
+      const roof = d => panelAt(l, r, d, 0);
+      mass.loft(roof(reach - 0.05), roof(0.18), head, 4.22, slate, { cap: true, soffit: true });
+      for (let j = 0; j <= 8; j++) {
+        const u = l + 0.044 + j * (r - l - 0.088) / 8;
+        const seam = d => panelAt(u - 0.017, u + 0.017, d, d - 0.065);
+        mass.loft(seam(reach - 0.008), seam(0.222), head, 4.22, recess, { cap: true });
+      }
+      band(l, r, 2.98, head, reach - 0.012, recess, reach - 0.14);
+      band(l, r, 3.066, 3.099, reach, silver, reach - 0.012);
+    } else {
+      band(l, r, head, 3.48, reach, slate);
+      band(l - 0.03, r + 0.03, 3.48, 3.56, 2.31, lintel);
+    }
+
+    // Line the soffit with five trays. Centre a lamp over each
+    // sidelight and leave the bronze joints visible from the walk.
+    const width = (r - l) / 5;
+    for (let j = 0; j < 5; j++) {
+      const u = l + j * width;
+      const tray = panelAt(u + 0.018, u + width - 0.018, reach - 0.15, 0.2);
+      mass.loft(tray, tray, head - 0.029, head, precast, { soffit: true });
+      if (j !== 1 && j !== 3) continue;
+      const rim = radius => Array.from({ length: 12 }, (_, k) => {
+        const angle = k * Math.PI / 6;
+        return point(u + width / 2 + radius * Math.cos(angle), 1.21 - radius * Math.sin(angle));
+      });
+      mass.loft(rim(0.124), rim(0.147), head - 0.062, head - 0.029, darkBronze, { soffit: true });
+      mass.loft(rim(0.103), rim(0.107), head - 0.07, head - 0.062, lintel, { soffit: true });
+    }
+  }
+
   // The lower ribbon turns the corners under the solid ballroom.
   // Keep the service doors in the same bays, with stone returns
   // either side of the recesses and a continuous projecting head.
@@ -257,7 +328,7 @@ function hotel(mass, { ring, top }, formwork, brick, panes, decks) {
     const left = centre - span / 2, right = centre + span / 2;
     bay(0.44, left);
     bay(right, w - 0.44);
-    entry(f, centre, span, { mass });
+    entry(f, centre, span, 'shed');
     band(0, w, 3.22, 3.43, 0.39, cornice);
     band(0, w, 3.43, 3.58, 0.42, lintel);
   }
@@ -305,8 +376,8 @@ function hotel(mass, { ring, top }, formwork, brick, panes, decks) {
     // the wing but the two end parapets rise above the bronze frame.
     const head = 4.46;
     const inner = wall(mass, doors[1], doors[2]);
-    entry(inner, inner.w / 2, inner.w, { hooded: false });
-    inner.panel(0, inner.w, 3.32, head, recess, 0.06, sky);
+    entry(inner, inner.w / 2, inner.w, 'avenue');
+    inner.panel(0, inner.w, avenueSoffit, head, recess, 0.06, sky);
     for (const [a, b] of [[doors[0], doors[1]], [doors[2], doors[3]]]) {
       const side = wall(mass, a, b);
       side.band(0, side.w, 0, head, 0.045, darkBronze);
@@ -342,7 +413,7 @@ function hotel(mass, { ring, top }, formwork, brick, panes, decks) {
     for (const [a, b, tone] of [[-4.62, -1.24, slate], [-1.24, 1.24, silver], [1.24, 4.62, slate]]) {
       mass.loft(roof(a, b, 3.26), roof(a, b, 0.32), 3.66, 5.46, tone, { cap: true, soffit: true });
     }
-    band(mid - 4.62, mid + 4.62, 3.48, 3.66, 3.26, darkBronze, -recessDepth);
+    band(mid - 4.62, mid + 4.62, avenueSoffit, 3.66, 3.26, darkBronze, -recessDepth);
     for (const t of [mid - 4.62, mid + 4.46]) {
       const cheek = d => [point(t, d), point(t + 0.16, d), point(t + 0.16), point(t)];
       mass.loft(cheek(3.21), cheek(0.24), 3.66, 5.46, bronze, { cap: true });
@@ -353,7 +424,7 @@ function hotel(mass, { ring, top }, formwork, brick, panes, decks) {
     for (let i = 1; i < bay.length; i++) {
       const f = wall(mass, bay[i - 1], bay[i]);
       if (i === 4) {
-        entry(f, f.w / 2, f.w, { hooded: false });
+        entry(f, f.w / 2, f.w, 'drive');
         continue;
       }
       if (i === 1 || i === bay.length - 1) {
