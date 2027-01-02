@@ -1,6 +1,6 @@
 import { CatmullRomCurve3, CylinderGeometry, Float32BufferAttribute, PlaneGeometry, TorusGeometry, TubeGeometry, Vector3 } from 'three';
 import { makeCar } from '../../../vehicles/Cars.js';
-import { FRONTAGE as t, planterFinish } from '../materials.js';
+import { FRONTAGE as t, flagColors, planterFinish } from '../materials.js';
 import { strips } from '../plan.js';
 import { STREET } from './Podium.js';
 import { casting, Parts } from './parts.js';
@@ -169,28 +169,70 @@ export function platformBase({ axis, block, shadow, stone }, s, d, length, width
 // the chain and strainer over the soil, well away from the aisle.
 function rainChain({ axis, mass }, plants, { s, d, base }) {
   const [x, z] = axis.point(s, d);
-  const rim = r => Array.from({ length: 16 }, (_, i) =>
-    axis.point(s + r * Math.cos(i * Math.PI / 8), d - r * Math.sin(i * Math.PI / 8)));
-  mass.loft(rim(.169), rim(.148), soil - .018, soil + .025, t.silver, { cap: true });
-  mass.loft(rim(.13), rim(.13), soil + .025, soil + .031, t.slate, { cap: true });
-  for (let i = -2; i <= 2; i++) {
-    const u = s + i * .043, r = Math.sqrt(.13 ** 2 - (u - s) ** 2);
-    axis.band(u - .008, u + .008, soil + .031, soil + .042, d + r, t.silver, d - r);
+  // Set a dark basket into the mulch. The grate bars terminate
+  // inside the rolled rim, with a small keeper over the centre bar.
+  const rim = r => round(x, z, r, 16);
+  // Set the strainer in a shallow gravel pocket. Two staggered
+  // rings of stones leave the grate and the coping clear.
+  mass.loft(rim(.324), rim(.293), soil - .016, soil + .01, t.recess, { cap: true });
+  for (const [count, radius] of [[17, .224], [23, .293]]) {
+    for (let j = 0; j < count; j++) {
+      const a = j * Math.PI * 2 / count + radius;
+      const r = radius + .009 * Math.cos(j * 2.3);
+      const u = x + r * Math.cos(a), v = z + r * Math.sin(a);
+      const size = .036 + .007 * Math.sin(j * 4.1);
+      const finish = [t.roofs[1], t.windows[3], t.precast, t.slate][j % 4];
+      mass.loft(round(u, v, size, 6), round(u, v, size * .58, 6),
+        soil - .003, soil + size * .87, finish, { cap: true });
+    }
   }
-  mass.loft(rim(.046), rim(.091), base - .11, base + .01, t.silver, { soffit: true });
-  // Interlock the ovals in alternating planes. A round section keeps
-  // the links visible edge-on from either boarding lane.
-  const span = base - .11 - soil - .04, links = Math.ceil(span / .074);
-  const link = tinted(new TorusGeometry(.021, .004, 4, 8).scale(1, 2.12, 1), t.silver);
+  mass.loft(rim(.198), rim(.172), soil - .018, soil + .024, t.windows[3], { cap: true });
+  mass.loft(rim(.162), rim(.162), soil + .024, soil + .032, t.slate, { cap: true });
+  const lip = tinted(new TorusGeometry(.159, .012, 6, 16).rotateX(Math.PI / 2), t.silver);
+  plants.add(lip, x, soil + .037, z);
+  for (let i = -3; i <= 3; i++) {
+    const u = s + i * .041, r = Math.sqrt(.158 ** 2 - (u - s) ** 2);
+    axis.band(u - .008, u + .008, soil + .032, soil + .044, d + r, t.silver, d - r);
+  }
+  mass.loft(rim(.046), rim(.038), soil + .044, soil + .079, t.windows[3], { cap: true });
+
+  // The collector fits under the narrow flange of the high cross tie.
+  mass.loft(rim(.046), rim(.091), base - .11, base - .026, t.silver, { soffit: true });
+  mass.loft(rim(.094), rim(.094), base - .026, base, t.windows[3], { soffit: true });
+  const bottom = soil + .079, span = base - .11 - bottom;
+  const links = Math.round(span / .097), pitch = span / links;
+  // Lengthen the straight sides without stretching the wire. The
+  // alternating end loops overlap one wire diameter at each joint.
+  const link = tinted(new TorusGeometry(.026, .0065, 4, 8).rotateZ(Math.PI / 8), t.silver);
+  const pos = link.attributes.position;
+  for (let j = 0; j < pos.count; j++) {
+    const y = pos.getY(j);
+    pos.setY(j, y + Math.sign(y) * (pitch / 2 + .0058 - .026 * Math.cos(Math.PI / 8)));
+  }
+  const [u, v] = axis.point(s + 1, d), turn = Math.atan2(z - v, u - x);
   for (let i = 0; i < links; i++) {
-    plants.add(link.clone(), x, soil + .04 + span * (i + .5) / links, z, i * Math.PI / 2);
+    plants.add(link.clone(), x, bottom + pitch * (i + .5), z, turn + i * Math.PI / 2);
+  }
+
+  // Open cups catch the fall from the links. Seat each throat on
+  // a link joint and roll the silver lip back over the flared wall.
+  const cup = tinted(new CylinderGeometry(.091, .033, .112, 12, 1, true), t.windows[3]);
+  const roll = tinted(new TorusGeometry(.091, .007, 4, 12).rotateX(Math.PI / 2), t.silver);
+  for (let i = 1; i < 6; i++) {
+    const y = bottom + Math.round(links * i / 6) * pitch;
+    mass.loft(rim(.032), rim(.039), y - .017, y + .009, t.silver, { cap: true, soffit: true });
+    plants.add(cup.clone(), x, y + .056, z);
+    plants.add(roll.clone(), x, y + .112, z);
   }
 }
 
 function plantingBed(ctx, plants, s, d, length, ties) {
   const { axis } = ctx;
   const reach = length / 2 - endCap;
-  const tie = ties.find(p => Math.abs(p.s - s) < reach);
+  // Pick the intermediate roof tie nearest the centre of this bed.
+  // The low bearings straddle the transfers, outside both planters.
+  const tie = ties.filter(p => Math.abs(p.s - s) < reach - .2 && Math.abs(p.d - d) < wellHalf - .2)
+    .sort((a, b) => Math.abs(a.s - s) - Math.abs(b.s - s))[0];
   const [x, z] = axis.point(s, d), [u, v] = axis.point(s + 1, d);
   const bed = tinted(new PlaneGeometry(2 * reach + .024, 2 * wellHalf + .024, 72, 6)
     .rotateX(-Math.PI / 2), t.bronze);
@@ -211,9 +253,12 @@ function plantingBed(ctx, plants, s, d, length, ties) {
     const seed = i * 2.39 + s;
     const a = s - reach + .38 + (2 * reach - .76) * i / (count - 1) + .058 * Math.sin(seed * 3);
     const b = d + (i % 2 ? .164 : -.164) + .049 * Math.sin(seed);
-    if (tie && Math.hypot(a - tie.s, b - tie.d) < .32) continue;
+    if (tie && Math.hypot(a - tie.s, b - tie.d) < .41) continue;
     const [px, pz] = axis.point(a, b);
-    tuft(plants, px, soil - .011, pz, .237 + .062 * Math.cos(seed), seed);
+    // Short flowering clumps alternate across the two seat fronts.
+    const flower = i % 7 === 2;
+    tuft(plants, px, soil - .011, pz, flower ? .212 : .237 + .062 * Math.cos(seed),
+      seed, flower ? flagColors[4] : null);
   }
 }
 

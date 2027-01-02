@@ -458,7 +458,7 @@ function clerestory(ctx) {
 // Beyond the waiting room the silver girders deepen at the bearings.
 // Trace the same arch as the roof panels, returning the lower flange
 // to the cross ties at the two ends of each open span.
-function openSlot({ axis, shell, center, height }, a, b, panels) {
+function openSlot({ axis, shell, center, height }, a, b, panels, ties) {
   const { point, band } = axis;
   const bottom = u => -.075 - .145 * (2 * u - 1) ** 2;
   for (const side of [-1, 1]) {
@@ -484,6 +484,7 @@ function openSlot({ axis, shell, center, height }, a, b, panels) {
   for (const u of [1 / 3, 2 / 3]) {
     const s = a + (b - a) * u, c = center(s), y = height(s, c);
     const reach = slot - .16;
+    ties.push({ s, d: c, base: y + .042 });
     band(s - .074, s + .074, y + .081, y + .341, c + reach, t.silver, c - reach);
     band(s - .096, s + .096, y + .042, y + .081, c + reach, t.windows[3], c - reach);
     for (const side of [-1, 1]) {
@@ -494,6 +495,7 @@ function openSlot({ axis, shell, center, height }, a, b, panels) {
 }
 
 function vaults(ctx) {
+  const ties = [];
   const { axis, mass, shell, spans, center, height } = ctx;
   const { point, band } = axis;
   for (let i = 2; i < spans.length - 1; i++) {
@@ -515,7 +517,7 @@ function vaults(ctx) {
     }
     // The roof monitor gives the waiting hall a band of high glass.
     // Beyond the hall the same slot opens to the sky between the wings.
-    if (i > 3) openSlot(ctx, a, b, panels);
+    if (i > 3) openSlot(ctx, a, b, panels, ties);
     else {
       const lights = 11;
       skin(shell, lights, 2, (u, v, h) => {
@@ -542,6 +544,7 @@ function vaults(ctx) {
       band(s - .155, s + .155, 4.284, 4.34, seat + .16, t.slate, seat - .16);
     }
   }
+  return ties;
 }
 
 const hallRadius = 4.52, tangent = 6.5;
@@ -799,9 +802,8 @@ export function transitCenter(mass, { id, ring }, glass, shadows, colliders, she
     endCanopy(stationPlan, true);
     endCanopy(stationPlan, false);
     clerestory(stationPlan);
-    vaults(stationPlan);
+    const ties = vaults(stationPlan);
     waitingRoom(stationPlan);
-    const ties = spans.slice(1, -1).map(s => ({ s, d: center(s), base: 4.31 }));
     platformFittings(stationPlan, ring, ties);
     group.add(stone.mesh(castStone(), 'Transit platform precast bases'));
     return group;
