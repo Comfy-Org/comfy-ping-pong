@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { casting } from './parts.js';
 
 // Half the width of the fan where it bears on the ring beam.
-const headWidth = 1.85;
+const headWidth = 1.66;
 // Seat both edges of the tangential head inside the continuous ring.
-const headDepth = 0.49;
+const headDepth = 0.46;
 function blade(side, radius, bearing, slope) {
   const { root, tip, inner, outer, bottom, top, halfWidth } = bearing;
   const vertices = [], uv = [], colors = [], triangles = [];
@@ -31,8 +31,8 @@ function blade(side, radius, bearing, slope) {
   // Pull the arrises in together before folding the rear corners so
   // the light face and the dark side both narrow below the shoulder.
   // https://www.stadiumjourney.com/stadiums/norfolk-scope-s868
-  const stations = [[0, .61], [.018, .92], [.12, .98], [.26, 1.04], [.42, 1.01],
-    [.59, 1.07], [.73, 1.01], [.85, 1.04], [.95, .91], [.987, .73], [1, .51]];
+  const stations = [[0, .48], [.018, .76], [.12, .89], [.26, 1.02], [.42, .94],
+    [.59, 1.06], [.73, .99], [.85, 1.04], [.95, .88], [.987, .67], [1, .41]];
   const loops = stations.map(([t]) => {
     const ring = pin.map((p, i) => p.map((v, j) => THREE.MathUtils.lerp(v, head[i][j], t)));
     const fold = 4 * t * (1 - t);
@@ -44,8 +44,8 @@ function blade(side, radius, bearing, slope) {
     for (const [back, edge, front] of [[0, 7, 6], [1, 2, 3]]) {
       // Move along the actual ruled surfaces. The pin is inclined
       // and the head is skew in plan, so world offsets twist the web.
-      ring[back] = ring[back].map((v, j) => THREE.MathUtils.lerp(v, middle[j], .56 * fold));
-      const bevel = fold * (.23 + .64 * t);
+      ring[back] = ring[back].map((v, j) => THREE.MathUtils.lerp(v, middle[j], .72 * fold));
+      const bevel = fold * (.32 + .68 * t);
       ring[edge] = ring[edge].map((v, j) => THREE.MathUtils.lerp(v, ring[front][j], bevel));
     }
     return ring;
@@ -113,19 +113,15 @@ function shoe(pin) {
   const neck = mirror(head).map(([x, v]) => [x, y + slope * v, z + v]);
   const level = (h, scale) => pad.map(([x, v]) => [x * scale, h, (v + 1) * scale - 1]);
   const vertices = [], uv = [], colors = [];
-  // A low continuous kicker under a long forward ramp. Step the
-  // footprint in on both sides of that ramp and carry the two
-  // short wings back to the vertical heel on the gallery side.
-  const toe = level(0.32, 1);
-  const along = (i, t) => toe[i].map((v, k) => THREE.MathUtils.lerp(v, neck[i][k], t));
-  // The plaza side sweeps up into the split above a narrow waist.
-  // Fold the wings in below the pin and keep a broad triangular
-  // return on the gallery side, within the original stone pad.
-  const knee = mirror([along(0, .41), [.76, 1.11, -3.12],
-    [.85, 1.19, -2.83], [.78, 1.32, -1.82], [.61, 1.36, -1.61],
-    [.57, 1.27, -.14], [.48, 1.27, -.03]]);
-  const courses = [[level(0, 0.975), 0.27], [level(0.055, 1), 0.54],
-    [toe, 0.79], [toe, 1.04], [knee, 1.02], [neck, 0.78]];
+  // The plaza ramp and the shorter side wings run straight to the
+  // bearing. Only the gallery heel folds back under the diagonal web.
+  // https://homepages.bluffton.edu/~sullivanm/virginia/norfolk/scope/detarena2.jpg
+  const toe = level(.22, 1);
+  const along = i => toe[i].map((v, k) => THREE.MathUtils.lerp(v, neck[i][k], .42));
+  const knee = mirror([along(0), [.85, 1.06, -2.86], [.92, 1.13, -2.54],
+    along(3), along(4), along(5), along(6)]);
+  const courses = [[level(0, .975), .27], [level(.055, 1), .54],
+    [toe, .79], [toe, 1.04], [knee, .98], [neck, .71]];
   for (let i = 0; i < pad.length; i++) {
     const j = (i + 1) % pad.length;
     let run = 0;
@@ -157,7 +153,7 @@ function shoe(pin) {
 export function buttress(radius, seat, soffit, step) {
   // The split is about a quarter of the way up to the beam as
   // seen from the plaza. Offset the plate along the joint normal.
-  const heel = [2.52, .98, 1.22, 0, -2.42, .92, .055];
+  const heel = [2.64, 1.02, 1.26, 0, -2.56, 1, .055];
   const neck = heel.slice();
   const rise = 0.036;
   neck[0] += rise;
@@ -169,7 +165,7 @@ export function buttress(radius, seat, soffit, step) {
   // Share the pin and head dimensions with the gallery reflections.
   const bearing = { bottom: neck[0], top: soffit + 0.04, inner: seat, outer: radius + neck[4],
     root: neck[1] / 4, depth: neck[2] / 2, tip: seat * Math.sin(step / 4),
-    halfWidth: headWidth, bevel: neck[6], waist: .52, step };
+    halfWidth: headWidth, bevel: neck[6], waist: .34, step };
   // The rakes run straight into the beam, without separate capitals.
   // Sink their open end cuts into the horizontal bed of the beam.
   for (const side of [-1, 1]) stone.push(blade(side, radius, bearing, neck[5]));
@@ -189,10 +185,9 @@ export function rimPanel(radius, beam, lip, soffit, rim, support) {
   // The inclined gutter face runs nearly to the bearing. Keep only
   // a short drip below it so the rim reads as a single flared band.
   const outline = [[0, .04], [seat - 1.68, .04], [seat - 1.56, -.22],
-    [seat + .06, -.22], [seat + .13, -.15], [seat + .13, .21],
-    [seat + .21, .27], [seat + .29, .27], [seat + .34, .22],
-    [seat + .45, .22], [seat + .51, .28], [edge - .69, .65],
-    [edge - .53, .75], [edge - .16, h - .23], [edge, h - .10],
+    [seat + .06, -.22], [seat + .15, -.13], [seat + .15, .23],
+    [seat + .22, .27], [seat + .29, .27], [seat + .34, .20],
+    [seat + .49, .12], [edge, h - .22], [edge, h - .10],
     [edge - .29, h - .10], [edge - .53, .86], [edge - .69, .77],
     [seat - .13, h - .59], [0, .67]];
   const face = new THREE.Shape(outline.map(([r, y]) => new THREE.Vector2(r, y)));
@@ -218,10 +213,10 @@ export function rimPanel(radius, beam, lip, soffit, rim, support) {
     // Keep the underside cool and the drip in shadow all the way
     // around the drum. The exposed fascia takes the afternoon light.
     const drip = r > beam + .15 && r < beam + .34 && y < .28;
-    const bearing = r < beam + .14 && y < .33;
+    const bearing = r < beam + .16 && y < .33;
     const light = Math.abs(along) > .9 ? .42
-      : bearing ? (radial > .9 ? .96 : .54) - .24 * contact
-        : drip ? .29 : normal.getY(i) < -.9 ? .63 : (.88 + .18 * rise) * (1 - .17 * contact * (1 - rise));
+      : bearing ? (radial > .9 ? 1.08 : .47) - .24 * contact
+        : drip ? .29 : normal.getY(i) < -.9 ? .63 : (.70 + .42 * rise) * (1 - .17 * contact * (1 - rise));
     uv.setXY(i, u / 4, (y + r - radius) / 8);
     tone.push(light, light, light * (1 - 0.06 * rise));
   }

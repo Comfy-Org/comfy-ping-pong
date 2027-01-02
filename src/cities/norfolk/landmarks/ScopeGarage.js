@@ -221,13 +221,13 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   const section = (near, far, marked = true, joint = false) => {
     for (const side of [-1, 1]) {
       const a = bank(near, side), b = bank(far, side);
-      for (const [i, tint] of [.74, .2, .66, .1, .47, .12].entries()) {
+      for (const [i, tint] of [.74, .29, .66, .22, .47, .19].entries()) {
         slab.pour([a.pan[i], a.pan[i + 1], b.pan[i + 1], b.pan[i]], joint ? .16 : tint);
       }
       // Fade the edge of each wheel path into the surrounding lane.
       // The strip widths track the road through both changes of radius.
       let prev = [a.track(0), b.track(0)], outer = joint ? .12 : .29;
-      for (const [t, tint] of [[.14, .254], [.29, .19], [.5, .255], [.71, .19], [.89, .24], [1, .26]]) {
+      for (const [t, tint] of [[.14, .246], [.29, .211], [.5, .236], [.71, .211], [.89, .24], [1, .26]]) {
         const next = [a.track(t), b.track(t)], inner = joint ? .12 : tint;
         slab.lane(prev, next, outer, inner);
         prev = next;
@@ -302,7 +302,12 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
   const line = [...lower.getPoints(steps), ...upper.getPoints(steps).slice(1)];
   const flareSlope = flare * (1 - levels.at(-2)) / (run - cuts.at(-2));
   const crestScale = 1 / Math.hypot(1, tangentAtCrest);
+  // Begin narrowing on the dock bend. Measure the closing rate from
+  // the last straight cut to the shared sill, leaving a little flare
+  // for the two unequal curb returns beyond it.
   const neckHalf = 3.92;
+  const sillHalf = (exitLip.at(-1)[1] - entryLip.at(-1)[1]) / 2;
+  const taper = (neckHalf - sillHalf) / (exitLip.at(-1)[0] - neck.x);
   const rows = line.map((p, i) => {
     if (i === 0) return grade(run);
     if (i === line.length - 1) return side => [neck.x, neck.y + side * neckHalf];
@@ -312,7 +317,9 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     // stay nearly north–south to match the walks, so solve for the
     // gutter offset along each cut as the centreline changes bearing.
     const direction = i < steps ? lower.getTangent(i / steps) : upper.getTangent((i - steps) / steps);
-    const half = reach * crestScale + neckHalf * tangent.x * eased;
+    const turn = Math.max(0, (i - steps) / steps);
+    const extra = taper * (neck.x - p.x) * turn ** 2;
+    const half = reach * crestScale + (neckHalf * eased + extra) * tangent.x;
     const dx = ux * reach, dz = (half + direction.y * dx) / direction.x;
     return side => [p.x + side * dx, p.y + side * dz];
   });
@@ -339,7 +346,9 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     // against the stone gradually, with room for the diagonal sill.
     const margin = lip.slice(-4).map(([x, z], j) => new THREE.Vector2(x, z - side * (3 - j) * 0.062));
     const out = margin[1].clone().sub(margin[0]).normalize();
-    const arc = new THREE.CubicBezierCurve(start, start.clone().addScaledVector(tangent, lead),
+    // Each gutter arrives on its own tangent as the drive narrows.
+    const incoming = start.clone().sub(new THREE.Vector2(...rows.at(-2)(side))).normalize();
+    const arc = new THREE.CubicBezierCurve(start, start.clone().addScaledVector(incoming, lead),
       margin[0].clone().addScaledVector(out, -tail), margin[0]);
     return [...arc.getPoints(12).slice(0, -1), ...margin];
   };
@@ -352,9 +361,10 @@ export function garageRamp(grove, dock, entryLip, exitLip) {
     turningLane(previous, next, i < north.length - 1);
     previous = next;
   }
-  const bankEdge = curve => curve.slice(0, -1).reverse().map(p => p.toArray());
-  slab.pour([...entryLip, ...bankEdge(north)], 0.83);
-  slab.pour([...exitLip, ...bankEdge(south)], 0.83);
+  // Carry the footway joint and curb cap through the returns, right
+  // up to the diagonal crossing where both margins vanish.
+  slab.apron(north.map(p => p.toArray()), entryLip);
+  slab.apron(south.map(p => p.toArray()), exitLip);
   return { slab: slope(slab), paint: slope(paint), gutter };
 }
 

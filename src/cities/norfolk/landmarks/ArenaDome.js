@@ -20,38 +20,32 @@ function sample(row, bay) {
   return (Math.imul(seed ^ (seed >>> 16), 1597334677) >>> 0) / 4294967296;
 }
 
-// A sweep covers four bays. Move its starting joint on each course.
-function sweepTone(row, bay) {
-  const offset = Math.floor(4 * sample(row, 24));
-  return sample(17 + row, Math.floor(((bay + offset) % 24) / 4));
-}
-
+// The applicator leaves overlapping passes around the shell. Stagger
+// the ends of the pours so they don't outline the structural bays.
 function coatingAt(angle, distance, radius) {
-  // Start the coating at a fork, half a bay from the entrance axis.
-  const station = angle * 12 / Math.PI + 0.5;
-  const sector = Math.floor(station), fraction = station - sector;
-  const id = sector % 24;
-  // Long fields run down the fall. Cross them with shorter sweeps
-  // shared by several bays. Stagger the two sets of laps so they
-  // don't break the continuous coating into rectangular panels.
-  const fall = distance / 8.4 + sample(0, id);
-  const lift = Math.floor(fall);
-  const field = lerp(sample(lift, id), sample(lift + 1, id), smoothstep(fall - lift, .32, 1));
-  const course = distance / 2.6 + .32 * Math.cos(3 * angle) + .14 * Math.sin(11 * angle);
+  const turn = angle / (2 * Math.PI);
+  const course = distance / 1.86 + .23 * Math.cos(3 * angle) + .11 * Math.sin(11 * angle);
   const row = Math.floor(course);
-  const pass = lerp(sweepTone(row, id), sweepTone(row + 1, id), smoothstep(course - row, .66, 1));
-  const lap = Math.min(fraction, 1 - fraction) * radius * Math.PI / 12;
-  const seam = (1 - smoothstep(lap, 0, 0.25)) * (0.09 + 0.048 * Math.sin(distance * .52 + angle * 5));
+  const pass = i => {
+    const count = 12 + (i % 3) * 4;
+    const bay = Math.floor(turn * count + sample(i, 42)) % count;
+    return .36 * sample(i, 41) + .64 * sample(i, bay);
+  };
+  const sweep = lerp(pass(row), pass(row + 1), smoothstep(course - row, .48, 1));
+  // Broken pale renewal patches near the vent. Keep the joints on
+  // the lower flank finer than the overlapping circumferential bands.
+  const station = turn * 24 + .5;
+  const lap = Math.abs(station - Math.round(station)) * radius * Math.PI / 12;
+  const seam = (1 - smoothstep(lap, 0, .24)) * (.036 + .029 * Math.sin(distance * .52 + angle * 5));
+  const patch = smoothstep(sweep, .62, .88) * (1 - smoothstep(radius, 12, 34));
   // The pale perimeter coating carries over the spring line. Vary
   // its reach along the fall, leaving the crown a continuous buff.
   // https://commons.wikimedia.org/wiki/File:Norfolk_Scope2.JPG
   const apron = 2.1 + .31 * Math.cos(angle * 5) + .14 * Math.sin(angle * 13);
   const skirt = 1 - smoothstep(distance, apron - .94, apron + .68);
-  // Broader variations cross the lap lines. Follow the fall in the
-  // lower courses, fading the runs together beneath the hood.
   const wash = Math.cos(7 * angle + .1 * distance) * Math.sin(13 * angle - .04 * distance);
-  const fieldTone = .17 * (field - .5) + .105 * (pass - .5) + .066 * wash;
-  return .99 + (fieldTone + .65 * seam) * smoothstep(radius, 7, 19) + .16 * skirt;
+  const finish = .23 * (sweep - .5) + .15 * patch + .046 * wash + seam;
+  return .94 + finish * smoothstep(radius, 6, 12) + .16 * skirt;
 }
 
 // Keep the crown spherical on both roofs. Below the join, follow the
@@ -73,15 +67,23 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     }
   }
   if (opening) {
-    // Carry the convex profile almost to the lip. A wide flat apron
-    // here reads as a second roof from across the plaza. Distribute
-    // the rings along the long exposed flank instead of the pole.
-    const toe = new THREE.Vector2(bed.x - 1.24, bed.y + .46);
-    const run = toe.x - x;
-    const shoulder = offset => new THREE.Vector2(toe.x - offset, toe.y + offset * .66);
-    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x - .44, bed.y + .025),
-      shoulder(-.42), toe), 8);
-    arc(new THREE.CubicBezierCurve(toe, shoulder(run * .31), tangent(run * .34), seam), 76);
+    // The collector projects beyond the structural sphere. Fit the
+    // exposed flank to a circular arc tangent at the crown seam. Its
+    // centre lies on the seam normal and is equidistant from both ends.
+    const toe = new THREE.Vector2(bed.x - 1.06, bed.y + .38);
+    const normal = new THREE.Vector2(Math.sin(foot), Math.cos(foot));
+    const chord = seam.clone().sub(toe);
+    const flank = chord.lengthSq() / (2 * chord.dot(normal));
+    const origin = seam.clone().addScaledVector(normal, -flank);
+    const outer = Math.atan2(toe.x - origin.x, toe.y - origin.y);
+    // Roll the final metre down onto the gutter with a common tangent.
+    arc(new THREE.CubicBezierCurve(bed, new THREE.Vector2(bed.x - .39, bed.y + .018),
+      new THREE.Vector2(toe.x + .36, toe.y - .36 * Math.tan(outer)), toe), 8);
+    for (let i = 0; i < 76; i++) {
+      const a = lerp(outer, foot, i / 76);
+      slopes.push(a);
+      profile.push(new THREE.Vector2(Math.sin(a), Math.cos(a)).multiplyScalar(flank).add(origin));
+    }
   } else {
     // Roll the hood down onto a short vertical edge over the louvres.
     // Cluster rings around the tight turn at the nose.
@@ -139,7 +141,7 @@ function cap(radius, rise, base, opening, rows, sides, bed, join, coating = 0) {
     // Cool the reflected light at the lip, keeping the upper roof
     // warmer than the exposed cement on the ring below it.
     const buff = opening ? smoothstep(d, .5, 3.5) : .6;
-    tint.setXYZ(i, light * 1.035, light * (1.07 - .035 * buff), light * (1.125 - .15 * buff));
+    tint.setXYZ(i, light * 1.01, light * (1.07 - .03 * buff), light * (1.125 - .045 * buff));
     // Unfold the surface along its meridians onto a disc. A metre
     // along the arc always covers the same number of texels, even
     // across the last meridian. Use an unused corner for the hood.
