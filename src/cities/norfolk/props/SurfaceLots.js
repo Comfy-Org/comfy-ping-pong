@@ -11,6 +11,7 @@ import { lotFittings, courtIsland, plantedIsland, stopBase, lampCrown } from './
 const marketCourt = 1195338300;
 const brambletonLot = 400696237;
 const festivalLot = 407837888;
+const parishWest = 407837881, parishEast = 407837879;
 
 // Local rectangles run along the rank, then across it into the bay.
 function rect(at, w, d, t = 0, v = 0) {
@@ -216,6 +217,7 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
     // over that layer along with the existing bay dividers.
     const street = id === 407837883 || id === festivalLot;
     const loading = id === 407836630;
+    const parishReturn = id === parishWest || id === parishEast;
     const paint = street ? avenues.white : avenues.stalls;
     const stripe = (t, d, u, v) => paint.ribbon([at(t, d), at(u, v)], 0.1, false);
     const turn = Math.atan2(z - b, a - x);
@@ -240,7 +242,7 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
       const strip = (l, r, d, e) => [at(l, d), at(r, d), at(r, e), at(l, e)];
       for (let j = 0; j < count; j++) {
         const l = start + j * pitch, r = l + pitch;
-        if (raised && id === brambletonLot) {
+        if (raised && (id === brambletonLot || parishReturn)) {
           // Roll down the last casting at each open end of the run.
           sidewalkCurb(mass, [d => at(l, d), d => at(r, d)], 0.197, !j, j === count - 1);
         } else if (raised) {
@@ -255,8 +257,15 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
             0, panHeight, tone.roofs[3], { cap: true });
         }
       }
-      if (raised) shadows.patch(0, STREET, 0, 0, [[strip(start, end, 0.16, 0.2), 0.48],
-        [strip(start, end, 0.1, 0.28), 0.16], [strip(start, end, 0, 0.42), 0]], 0.016);
+      if (raised) {
+        // Fade the shadow back from the dropped ends on the court walks.
+        const shade = (cut, d, e) => {
+          const inset = parishReturn ? cut : 0;
+          return strip(start + inset, end - inset, d, e);
+        };
+        shadows.patch(0, STREET, 0, 0, [[shade(0.53, 0.16, 0.2), 0.48],
+          [shade(0.31, 0.1, 0.28), 0.16], [shade(0, 0, 0.42), 0]], 0.016);
+      }
     }
     return { site, stripe, gutter, plant, street, loading };
   }
@@ -634,6 +643,56 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
       }
     }
   }
+
+  // The two courts east of the parish have separate blind aisles.
+  // Keep the gap between their mapped outlines open to the rear doors.
+  function parishReturns() {
+    // The shallow shoulder faces the existing five head-in spaces.
+    // Turn the new pair along the aisle, behind a low entrance bed.
+    parallel(edge(parishWest, 3, 0.56, 0.41), 2, true);
+
+    // The opposite edge flares away from the parked row. Follow the
+    // row with the pans and take up the taper in the concrete flags.
+    const ring = areas.find(a => a.id === parishWest).ring;
+    const { point, length } = edgeFrame(ring[5], ring[0]);
+    const start = 2.37, end = start + 14;
+    const width = t => 1.64 + (t - start) * 0.025;
+    const walk = shoulder(parishWest, (t, d) => point(t, -width(t) - d));
+    walk.gutter(start, start + 5.6);
+    walk.gutter(start + 5.6, end);
+    const joints = [0.05, 1.21, start];
+    for (let i = 1; i <= 10; i++) joints.push(start + i * 1.4);
+    joints.push(end + 1.28, end + 2.56, end + 3.84, length - 0.06);
+    for (let i = 1; i < joints.length; i++) {
+      const flag = inset => {
+        const a = joints[i - 1] + inset, b = joints[i] - inset;
+        return [point(a, -0.024 - inset), point(b, -0.024 - inset),
+          point(b, inset - width(Math.min(b, end))), point(a, inset - width(Math.min(a, end)))];
+      };
+      mass.loft(flag(0), flag(0.009), 0, 0.014, i % 3 ? tone.cornice : tone.roofs[2], { cap: true });
+    }
+
+    // Reserve a flush route around the southernmost stop. End the
+    // hatching before the turning head and the walk along the building.
+    const back = edge(parishWest, 5, 0, 0);
+    back.stripe(0.27, 2.46, 0.27, 7.03);
+    back.stripe(0.27, 2.46, start, 2.46);
+    back.stripe(0.27, 7.03, start, 7.03);
+    for (let j = 0; j < 5; j++) back.stripe(0.27, 2.55 + j * 0.86, start, 3.38 + j * 0.86);
+    back.plant(back.site(19.02, 4.61));
+
+    // The other aisle stops between two planted noses. The short
+    // right-hand pan must end before the pair facing the cross drive.
+    const left = edge(parishEast, 0, 0, 0.56);
+    left.gutter(2.7, 11.1);
+    left.gutter(11.1, 16.7);
+    left.plant(left.site(19.14, 2.96));
+    const right = edge(parishEast, 2, 0, 0.68);
+    right.gutter(5.42, 11.02);
+    right.plant(right.site(2.65, 2.78));
+  }
+  parishReturns();
+
   parallel(edge(407836632, 2, 0.4, 0.38), 2, true);
   parallel(edge(407836632, 0, 4.55, 0.12), 2, false);
   parallel(edge(407602265, 2, 1.15, 0.54), 3, false);
