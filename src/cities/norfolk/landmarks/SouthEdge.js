@@ -117,16 +117,26 @@ function yardParapets(mass, bricks, ring, top, tone) {
 
 // Cap the long clerestory with a shallow ridge. The two sheet runs
 // start at opposite eaves and meet under the same folded ridge cap.
-function monitorRoof(mass, decks, outline, high, tone) {
+function monitorRoof(mass, bricks, decks, outline, high, tone) {
   const [a, b, c, d] = outline;
   const end = face(mass, b, c), half = end.length / 2;
   const y = high + 0.11, rise = 1.21;
   gable(mass, [b, c, d, a], y, rise, tone);
-  endGable(mass, end, y);
-  endGable(mass, face(mass, d, a), y);
+  for (const gableEnd of [end, face(mass, d, a)]) {
+    brickGable(mass, bricks, gableEnd, y, rise, 0, gableEnd.length, tone, []);
+    endGable(mass, gableEnd, y);
+  }
   const ridge = face(mass, a, b);
   for (const wall of [ridge, face(mass, c, d)]) {
     roofSheets(decks, wall.rect(0, wall.length, 0, -half), y + 0.026, 0, 0.91, rise / half);
+    // Three pans above each group of steel casements. The seams
+    // climb both slopes to the same stations under the ridge cap.
+    const pans = 3 * Math.round(wall.length / 3.89);
+    for (let j = 1; j < pans; j++) {
+      const x = wall.length * j / pans;
+      const seam = d => wall.rect(x - 0.021, x + 0.021, d, d - 0.21);
+      mass.loft(seam(0), seam(0.1 - half), y + 0.077, y + rise + 0.077 - 0.1 * rise / half, slate, { soffit: true });
+    }
   }
   ridge.band(-0.09, ridge.length + 0.09, y + rise - 0.04, y + rise + 0.104, -half + 0.16, slate, -half - 0.16);
 }
@@ -576,6 +586,13 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
   const bay = (i, left, right, near, far) =>
     face(mass, b.ring[i], b.ring[(i + 1) % b.ring.length]).rect(left, right, -near, -far);
   const step = (outline, high, finish) => {
+    if (cornerShop || wilson) {
+      const cuts = [];
+      upperLights(mass, glass, outline, top, high, id, bricks, finish, cuts);
+      mass.block(cuts, { base: top, top: high, tone: finish, roof: roofs[0], edges: false });
+      monitorRoof(mass, bricks, decks, outline, high, finish);
+      return;
+    }
     mass.block(outline, { base: top, top: high, tone: finish, roof: roofs[0] });
     outline.forEach((p, i) => {
       const q = outline[(i + 1) % outline.length];
@@ -583,8 +600,7 @@ export function southEdge(mass, bricks, decks, b, glass, shingles) {
       mass.panel(p, q, high - 0.24, high, cornice, 0.035, lintel);
     });
     upperLights(mass, glass, outline, top, high, id, bricks, finish);
-    if (cornerShop || wilson) monitorRoof(mass, decks, outline, high, finish);
-    else if (stepped) shopRoof(mass, bricks, decks, outline, high, finish);
+    if (stepped) shopRoof(mass, bricks, decks, outline, high, finish);
     else roofSheets(decks, outline, high + 0.024, 0);
   };
   switch (id) {
