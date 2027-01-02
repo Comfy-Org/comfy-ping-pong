@@ -2,6 +2,7 @@ import { market, museum, pavilions, ship, shore, waterfront } from '../Waterfron
 import { Flat } from '../geometry.js';
 import * as surface from '../materials.js';
 import { battleship, maritimeMuseum, museumApron } from './Nauticus.js';
+import { museumLoop } from './MuseumQuay.js';
 import { parkWalks, parkPavilion } from './TownPointDetails.js';
 import { marketHalls, marinaPavilion, marketCourt } from './WatersideMarket.js';
 
@@ -12,14 +13,16 @@ export function watersideWaterfront(mass, lay) {
   lay(new Flat().shape(waterfront.forecourt), surface.greenFlags(), 'Museum forecourt', 4.8);
   // The first segment leads into the turning loop. Leave the asphalt
   // and the through walk above its grass island.
-  const turf = fill(lawns).shape(waterfront.dropOff.pts.slice(1, -1));
+  const { loop } = museumLoop(waterfront.dropOff.pts);
+  const turf = fill(lawns).shape(loop.slice(1, -1));
   lay(turf, surface.riverTurf(), 'Town Point Park', 22);
   lay(fill(meadow), surface.festivalTurf(), 'Festival lawn', 120);
   lay(fill(waterfront.terraces), surface.greenFlags(), 'Town Point pavilion aprons', 4.8);
   // The museum entrance clears the lawns and terraces. Share the brick
   // draw with the market, keeping the two sites in separate spatial runs.
   const paving = new Flat().shape(museumApron(museum));
-  const asphalt = bands(drives), flags = new Flat();
+  const asphalt = bands(drives.map(run => run === waterfront.dropOff ? { ...run, pts: loop } : run));
+  const flags = new Flat();
   marketCourt(mass, market, paving, flags, asphalt);
   lay(paving, surface.promenadeBrick(), 'Museum and market brickwork', surface.PROMENADE_TILE);
   // These narrower layers have their own bounds in the street manifest.

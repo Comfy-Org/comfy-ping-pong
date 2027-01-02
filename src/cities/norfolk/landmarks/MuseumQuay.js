@@ -1,8 +1,19 @@
+import { carriageway } from '../../shared/Carriageway.js';
 import { FRONTAGE as t } from '../materials.js';
 import { tube } from './NauticusSteel.js';
 import { banks } from '../props/WalkRuns.js';
 import { paintLadder } from '../props/SaintPaulsCrossings.js';
 import { edge, edgeFrame } from './Frontage.js';
+
+// Keep both crossing tangents and the quay junction on the survey.
+// Each end of the island uses the same stations for turf, road and kerb.
+export function museumLoop(pts) {
+  const steps = 5;
+  const north = carriageway([edgeFrame(pts[3], pts[2]).point(6), ...pts.slice(3, 8),
+    edgeFrame(pts[7], pts[8]).point(6)], 0, { steps }).points.slice(steps, -steps);
+  const south = carriageway(pts.slice(8), 0, { steps }).points.slice(steps);
+  return { north, south, branch: 3 * steps, loop: [...pts.slice(0, 3), ...north, pts[8], ...south] };
+}
 
 // Meet both legs of the museum loop squarely at the grass island. At
 // an oblique lane the painted span must include the skew of the kerbs.
@@ -26,13 +37,15 @@ function dropOffWalk({ pts, width }, { crossingBed, bars }, mass, pave) {
   // Break the outer kerb at the quay road and the drive mouth. Keep
   // the ends down on both sides of the refuge and the brick fan.
   const curb = (points, sides) => banks(mass, [], points, width, sides);
-  const north = [east.line(z - 5), ...pts.slice(3, 8), west.line(z - 5)];
-  curb(north, [1]);
-  curb(north.slice(0, 4), [-1]);
-  curb([east.line(z + 5), pts[2], edgeFrame(pts[2], pts[1]).point(19)], [-1]);
-  curb([east.line(z + 5), pts[2], pts[1], ...pts.slice(9, 14).reverse()], [-1]);
-  curb([west.line(z + 4), ...pts.slice(8, 10)], [1]);
-  curb(pts.slice(9, 14), [-1]);
+  const { north, south, branch } = museumLoop(pts);
+  const start = east.line(z - 5), end = west.line(z - 5);
+  curb([start, ...north, end], [1]);
+  // Leave a full lane open at the branch to the ship.
+  curb([start, ...north.slice(0, branch - 1)], [-1]);
+  curb([...north.slice(branch + 2), end], [-1]);
+  curb([east.line(z + 5), pts[2], edgeFrame(pts[2], pts[1]).point(22)], [1]);
+  curb(south.slice(0, -2), [-1]);
+  curb([west.line(z + 4), pts[8], ...south, pts[2], east.line(z + 5)], [1]);
 }
 
 // Paired steel rails on the outside of the two pier legs only. Leave

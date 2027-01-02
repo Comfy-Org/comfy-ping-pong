@@ -85,17 +85,23 @@ export function maritimeMuseum(mass, { plan, ring, rect, terminal, wing }) {
 
   // The silver exhibition loft is lifted over a shaded glass base.
   // Keep the long gallery and the taller curved theatre legible from the quay.
-  block(plan, 0, .44, t.roofs[1]);
-  block(plan, .44, 4.7, t.lancet);
+  // The slip-side glass sits behind the pier line. Keep the mapped
+  // outline at the apron and the closed ends of the colonnade.
+  const { point, length } = edgeFrame(plan[9], plan[10]);
+  const recess = [point(4), point(4, -3.8), point(length - 4, -3.8), point(length - 4)];
+  const base = [...plan.slice(0, 10), ...recess, ...plan.slice(10)];
+  // Only the vertical faces are exposed below the gallery floor.
+  for (const [i, a] of base.entries()) {
+    const b = base[(i + 1) % base.length];
+    mass.panel(a, b, 0, .44, t.roofs[1], 0);
+    mass.panel(a, b, .44, 4.7, t.lancet, 0);
+  }
+  mass.block(recess.reverse(), { base: 4.52, top: 4.7, tone: t.slate, soffit: true, edges: false });
   block(plan, 4.7, 5.2, t.slate);
   block(plan, 5.2, 16.6, t.silver, t.roofs[1]);
   block(plan, 16.6, 17, t.paint[0], t.roofs[1]);
-  block(rect(4, 101, 1.5, 26), 17, 18, t.windows[0]);
-  mass.loft(rect(4, 101, 1.5, 26), rect(8, 97, 6, 21), 18, 20.2, t.paint[1], { cap: true });
   const hall = ring([[96, 2], [153, 2], [153, 7], [127, 59], [117, 58], [106, 51], [97, 37]]);
   block(hall, 17, 21.2, t.silver, t.paint[1]);
-  mass.loft(rect(102, 128, 4, 41), rect(108, 126, 9, 35), 21.2, 26, t.paint[0], { cap: true });
-  block(rect(108, 126, 9, 35), 26, 28, t.sky, t.silver);
   entrance(mass, plan);
 
   block(wing, 0, 5.4, t.precast);

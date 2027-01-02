@@ -108,7 +108,97 @@ function gallery(mass, face, windows) {
   }
 }
 
-// Ridge caps and seams follow the actual slope breaks of the two roofs.
+// The gallery over the slip steps out over a recessed arcade. The
+// low strip lights climb with the two folded sections of the roof.
+function slipGallery(mass, { point, length, band }) {
+  const end = length - 4;
+  const glass = edge(mass, point(4, -3.8), point(end, -3.8));
+  curtainWall(mass, glass, .18, glass.length - .18, .52, 4.33);
+  for (let i = 0; i < 10; i++) {
+    const x = 4 + (i + .5) * (end - 4) / 10;
+    const foot = point(x, -1.26);
+    tube(mass, foot, 0, foot, 4.53, .66, t.silver, .66, 12);
+    tube(mass, foot, 0, foot, .46, .77, t.windows[1], .77, 12);
+    band(x - .52, x + .52, 4.19, 4.53, -.34, t.paint[1], -3.8);
+  }
+  // Run both creases of the folded skin up to the centre bay. Each
+  // shoulder climbs over six metres, with the same rake below the windows.
+  const shell = (a, b, back = -.12) => [point(a, 2.36), point(b, 2.36), point(b, back), point(a, back)];
+  const skin = t.exchangeStone;
+  for (const [a, b, c, d, low, high] of [
+    [0, 11, 0, 17, 6.1, 8], [80, length, 74, length, 6.1, 8],
+    [0, 26, 0, 32, 8, 10.1], [58, length, 52, length, 8, 10.1],
+  ]) {
+    mass.loft(shell(a, b), shell(c, d), low, high, skin, { soffit: true });
+  }
+  mass.block(shell(0, length), { base: 10.1, top: 17, tone: skin, soffit: true, edges: false });
+  for (const [a, b, low, high, back] of [[11, 80, 17, 18.9, -13], [26, 58, 18.9, 21, -8]]) {
+    mass.loft(shell(a, b, back), shell(a + 6, b - 6, back + 5), low, high, skin, { cap: true });
+  }
+  for (let y = 10.3; y < 17; y += .54) {
+    mass.panel(point(0), point(length), y, y + .042, t.paint[1], 2.385, t.silver);
+  }
+  // Three glazed runs sit over the high bay above the slip.
+  for (const x of [34, 40, 46]) {
+    band(x, x + 5, 21, 21.12, .1, t.slate, -2.76);
+    for (let i = 0; i < 4; i++) {
+      const a = x + .08 + i * 1.22;
+      band(a, a + 1.14, 21.12, 21.18, 0, t.paint[4], -2.62);
+    }
+  }
+  for (const [a, b, rise] of [[0, 11, 0], [17, 26, 1.9], [32, 52, 4], [58, 74, 1.9], [80, length, 0]]) {
+    const sill = 6.1 + rise;
+    const left = a + (b - a) * .15, right = b - (b - a) * .15;
+    band(a, b, sill - .23, sill, 2.36, t.paint[1]);
+    band(a, b, sill + 10.6, sill + 10.9, 2.46, t.silver, 2.31);
+    const brow = edge(mass, point(left, 2.4), point(right, 2.4));
+    brow.band(-.24, brow.length + .24, sill + 3.4, sill + 5.62, .12, t.paint[1], -.1);
+    const lights = edge(mass, point(left, 2.54), point(right, 2.54));
+    curtainWall(mass, lights, 0, lights.length, sill + 3.6, sill + 5.41, { pitch: 1.44 });
+  }
+}
+
+// Looking across the ship, the low roof breaks into north lights.
+// The deep folds over the slip return to the flat field behind them.
+function galleryRoof(mass, rect) {
+  const slab = (ring, base, top, tone) => mass.block(ring, { base, top, tone, edges: false });
+  slab(rect(1, 95, .28, 14.45), 17, 17.18, t.silver);
+  for (const x of [16, 46, 76, 97, 115]) {
+    const low = x < 96 ? 17.18 : 21.2, high = low + 3.9;
+    const v = x < 96 ? .28 : 2.1;
+    mass.loft(rect(x, x + 12, v, 13), rect(x + 3.5, x + 6.3, v, 13),
+      low, high, t.silver, { cap: true });
+    mass.loft(rect(x + 6.28, x + 12.06, v + .25, 12.75), rect(x + 6.28, x + 6.41, v + .25, 12.75),
+      low + .04, high, t.paint[4]);
+    for (let z = v + 2; z < 12.6; z += 2) {
+      mass.loft(rect(x + 11.93, x + 12.1, z, z + .09), rect(x + 6.25, x + 6.45, z, z + .09),
+        low, high + .06, t.lintel, { cap: true });
+    }
+  }
+
+  // The tall stack has a steep glazed back, a broader raked
+  // face and three round openings just below the projecting cap.
+  mass.loft(rect(98, 128, 13.4, 34), rect(105, 112, 13.4, 34),
+    21.2, 30.6, t.exchangeStone, { cap: true });
+  mass.loft(rect(97.87, 98.1, 14, 33.4), rect(104.87, 105.1, 14, 33.4),
+    21.2, 30.6, t.windows[0]);
+  for (let z = 13.8; z < 34; z += 1.7) {
+    for (const [x, top] of [[98, 105], [128, 112]]) {
+      mass.loft(rect(x - .24, x + .22, z, z + .09), rect(top - .24, top + .22, z, z + .09),
+        21.2, 30.6, t.paint[1], { cap: true });
+    }
+  }
+  const crown = rect(105, 112, 13.4, 34);
+  slab(crown, 30.6, 33.8, t.silver);
+  const vents = edge(mass, crown[1], crown[2]);
+  for (const x of [5, 10.3, 15.6]) {
+    tube(mass, vents.point(x), 32.1, vents.point(x, .35), 32.1, 1.17, t.paint[1], 1.17, 20);
+    tube(mass, vents.point(x, .35), 32.1, vents.point(x, .38), 32.1, .95, t.slate, .95, 20);
+  }
+  slab(rect(104.3, 112.7, 12.87, 34.53), 33.8, 34.23, t.lintel);
+}
+
+// Ridge caps and seams on the terminal roof.
 function roofRibs(mass, rect, a, b, left, right, inL, inR, base, top) {
   const rib = (x, z) => rect(x - .075, x + .075, z - .1, z + .1);
   for (let x = a; x <= b; x += 6) {
@@ -122,7 +212,7 @@ function roofRibs(mass, rect, a, b, left, right, inL, inR, base, top) {
 export function museumEnvelope(mass, { plan, rect, wing, terminal, hall }) {
   const side = (ring, i) => edge(mass, ring[i], ring[(i + 1) % ring.length]);
   gallery(mass, side(plan, 0), [[5, 32], [42, 87], [116, 148]]);
-  gallery(mass, side(plan, 9), [[4, 27], [37, 62], [68, 84]]);
+  slipGallery(mass, side(plan, 9));
   theatreWalk(mass, plan);
   // Shorter window files wrap the theatre and the return at the quay.
   for (const i of [1, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13]) {
@@ -170,32 +260,7 @@ export function museumEnvelope(mass, { plan, rect, wing, terminal, hall }) {
   entry.band(38.62, 52.42, 14.66, 14.95, .91, t.paint[0]);
   entry.band(38.63, 52.42, 7.79, 8, .56, t.windows[1]);
 
-  const skylight = rect(108, 126, 9, 35);
-  for (let i = 0; i < 4; i++) {
-    const face = side(skylight, i);
-    curtainWall(mass, face, .1, face.length - .1, 26, 27.95);
-    face.band(0, face.length, 28.08, 28.25, .32, t.paint[0], -.24);
-  }
-  // Standing seams continue over the pitched shoulders to the
-  // glass monitor. Cap the monitor with a shallow double-pitch lantern.
-  for (let i = 0; i <= 10; i++) {
-    const f = i / 10;
-    for (const [a, b] of [[102, 108], [128, 126]]) {
-      const v = 4 + 37 * f, w = 9 + 26 * f;
-      mass.loft(rect(a - .065, a + .065, v - .06, v + .06), rect(b - .065, b + .065, w - .06, w + .06),
-        21.26, 26.09, t.silver, { cap: true });
-    }
-  }
-  mass.loft(rect(108.3, 125.7, 9.3, 34.7), rect(116.6, 117.4, 9.3, 34.7),
-    28, 30.22, t.paint[4], { cap: true });
-  for (let j = 0; j <= 10; j++) {
-    const z = 9.3 + j * 2.54;
-    for (const x of [108.3, 125.7]) {
-      mass.loft(rect(x - .13, x + .13, z - .063, z + .063), rect(116.56, 117.44, z - .063, z + .063),
-        28.1, 30.33, t.silver, { cap: true });
-    }
-  }
-  roofRibs(mass, rect, 9, 93, 1.5, 26, 6, 21, 18, 20.2);
+  galleryRoof(mass, rect);
   roofRibs(mass, terminal.rect, 33, 90, -20, 7, -10, -3, 12.5, 17.5);
 
   // The terminal turns around the end of the slip. Keep one continuous
