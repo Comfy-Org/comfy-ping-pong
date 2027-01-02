@@ -2706,20 +2706,29 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   const widening = [...curve([-309.96, 702.6], [-310.51, 710.66], [-311.47, 718.73]), [-314.63, 747.6]];
   const west = [[-308.46, 603], [-308.24, 627.6], [-308.9, 677], northRamp,
     ...between, southRamp, ...widening, [-314.98, 751.2]];
-  // The brick pavement holds its width past the mirrored bays. Turn
-  // the gutter back into Plume before the two crossing landings.
+  // The eastern carriageway straightens beside the tower, then
+  // rolls into Plume. Keep the full brick walk behind the tree pits.
   const frontage = edgeFrame([-293.49, 699.4], [-300.01, 743.93]);
-  const shoulder = frontage.point(frontage.length + 2.87);
-  const plumeBend = [-299.18, 748.22];
-  const exit = plumeBend.map((v, i) => 2 * v - shoulder[i]);
-  const curbTurn = [...curve(frontage.point(frontage.length), shoulder, plumeBend),
-    ...curve(plumeBend, exit, [-294.65, 749.34]).slice(1)];
+  const tangent = frontage.length - 2.72;
+  const bow = t => 0.38 * Math.sin(Math.PI * t / tangent) ** 2;
+  const towerEdge = Array.from({ length: 25 }, (_, i) => {
+    const t = tangent * i / 24;
+    return frontage.point(t, bow(t));
+  });
+  // Meet the sloping crossing sill on its own bearing. Both arcs
+  // share the same tangent at the join, clear of the diagonal walk.
+  const shoulder = frontage.point(tangent + 4.38);
+  const landing = [-294.65, 749.34], exit = [-298.22, 749.64];
+  const plumeBend = shoulder.map((v, i) => (v + exit[i]) / 2);
+  const curbTurn = [...curve(towerEdge.at(-1), shoulder, plumeBend),
+    ...curve(plumeBend, exit, landing).slice(1)];
   // Ease away from the Brooke ramp into a single bow. The gutter,
   // brick verge and asphalt share the same stations up to City Hall.
   const gallery = [...curve([-292.15, 606.6], [-290.69, 623.4], [-291.25, 639.2]),
     ...curve([-291.25, 639.2], [-291.88, 657], [-292.86, 675.5]).slice(1)];
+  const stone = [...towerEdge.slice(0, -1), ...curbTurn];
   const east = [[-292.4, 603], ...gallery, [-292.98, 678], [-293.25, 696.4],
-    frontage.point(0), ...curbTurn, [-294.65, 751.2]];
+    ...stone, [-294.65, 751.2]];
   asphalt.shape([...west, ...east.slice().reverse()]);
   // Carry the asphalt up to the tip of the Tazewell median. The
   // east lane drops in width as it approaches the Brooke turning.
@@ -2858,9 +2867,20 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   flags([eastWalk, [-314.23, 614.94]], 2.4);
   banks(mass, borders, gallery, 0, [1]);
   kerbs.ribbon(gallery, 0.72, false);
-  const stone = [frontage.point(0), ...curbTurn];
   banks(mass, borders, stone, 0, [1]);
   kerbs.ribbon(stone, 0.68, false);
+  // Dish the gutter toward the lip. Take its offsets from the
+  // mitred curb so the pan cannot cut across the brick at the bend.
+  // Run the shoulders down to asphalt before either crossing.
+  const gutter = borders.at(-1).stations;
+  for (let i = 2; i < gutter.length - 1; i++) {
+    const a = gutter[i - 1], b = gutter[i];
+    const section = (near, far) => [a(-near), b(-near), b(-far), a(-far)];
+    const bed = section(0, 0.49);
+    mass.loft(bed, bed, 0, 0.008, FRONTAGE.roofs[1], { cap: true });
+    mass.loft(section(0, 0.26), section(0, 0.04), 0.008, 0.044, FRONTAGE.cornice, { cap: true });
+    mass.loft(section(0.32, 0.49), section(0.46, 0.49), 0.008, 0.021, FRONTAGE.roofs[0], { cap: true });
+  }
   // Turn the gutter around the clipped end of the low wing. The
   // surveyed route crosses the radius, so bed the granite flush from
   // the end of the straight run up to the City Hall landing.
@@ -2894,7 +2914,8 @@ function plumeApproach({ brick, walks, downtown, borders, trees, landings, white
   for (const t of [5.5, 13.8, 30.3, 38.6]) {
     const p = frontage.point;
     const at = p(t, 1.16);
-    turf.shape([p(t - 1.49, 0.51), p(t + 1.49, 0.51), p(t + 1.49, 1.81), p(t - 1.49, 1.81)]);
+    turf.shape([p(t - 1.49, 0.51 + bow(t - 1.49)), p(t + 1.49, 0.51 + bow(t + 1.49)),
+      p(t + 1.49, 1.61), p(t + 1.23, 1.87), p(t - 1.23, 1.87), p(t - 1.49, 1.61)]);
     trees.push({ id: -1000 - trees.length, at, clearance: 3.14, size: 0.78 });
   }
   const tower = building(407402905).ring;
