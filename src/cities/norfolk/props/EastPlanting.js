@@ -9,7 +9,7 @@ import { edgeFrame } from '../landmarks/Frontage.js';
 // Short hedges separated by the doors, tree wells and drive cuts. Offsets
 // are to the centre of the bed, measured from the same faces as the walks.
 export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, church, [worksWall, worksWing],
-  { reunion, reunionPaths, garden, postalWall, trees, aisleWalk, landings }) {
+  { reunion, reunionPaths, garden, postalWall, trees, aisleWalk, courts, landings }) {
   const row = (frame, start, end, offset, edging = true) => {
     const { point } = frame;
     const rim = (l, r, d) => [point(l, offset + d), point(r, offset + d),
@@ -107,6 +107,26 @@ export function eastPlanting(plan, mass, shrubs, shadows, lobby, chapel, gable, 
   // Follow the straight arcade past the bend in the access lane.
   row(west, 15.82, 19.67, 3.58, false);
   row(west, 20.98, 26.12, 3.58, false);
+
+  // Set the beds between porch pairs on the two Lincoln courts.
+  // Leave the rain shoes clear and shorten the beds on the Olney row.
+  for (const { court, pairs, green } of courts) {
+    const half = pairs.length === 2 ? 1.36 : 2.54;
+    for (let j = 1; j < pairs.length; j++) {
+      const mid = (pairs[j - 1] + pairs[j]) / 2;
+      row(court, mid - half, mid + half, 1.62, false);
+    }
+    if (!green) continue;
+    // Two seats face the long court from the tree side of the walk.
+    // The first slips past the nearer trunk, the second sits in front.
+    for (const t of [17.1, 35.6]) {
+      landings.push({ width: 3.12, length: 2.04, files: 3, at: (s, d) => green.at(t - d, green.half + s) });
+      const depth = green.half + 1.43;
+      seat(mass, green.at, t, depth);
+      const [x, z] = green.at(t, depth);
+      shadows.pad(x, STREET, z, 1.88, 0.64, green.turn, 0.28, 0.55);
+    }
+  }
 
   // Two low, unedged hedges on the Lincoln lawn, clear of both
   // the court turns and the full width of the end walk.
