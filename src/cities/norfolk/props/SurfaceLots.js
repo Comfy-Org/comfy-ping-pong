@@ -1,8 +1,10 @@
-import { IcosahedronGeometry } from 'three';
+import { Color, IcosahedronGeometry } from 'three';
 import { edgeFrame } from '../frame.js';
-import { FRONTAGE as tone } from '../materials.js';
+import { FRONTAGE as tone, flagColors } from '../materials.js';
 import { STREET } from '../landmarks/Podium.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
+import { Parts } from '../landmarks/parts.js';
+import { tuft } from './MonticelloPlanters.js';
 import { lotPlan } from './LotPlan.js';
 import { LotPaving, accessPairs, accessible } from './LotPaving.js';
 import { lotFittings, courtIsland, plantedIsland, stopBase, lampCrown } from './LotFittings.js';
@@ -193,6 +195,73 @@ function granbyIslands(south, mass, shrubs, shadows) {
         shrubs.add(new IcosahedronGeometry(1, 1).scale(0.69, h, 0.64), x, STREET + 0.77 * h, z, x);
         shadows.disc(x, STREET, z, 0.38, 0.68, 0.61);
       }
+    }
+  }
+}
+
+// Three low beds separate the two back-to-back rows behind the
+// parish. Keep the channels on the bay dividers, between stop ends.
+// Only the outer noses turn out towards the cross drives.
+function parishMedian(north, mass, shrubs, shadows, drains) {
+  const pitch = 2.8, centre = 3 * pitch, depth = -0.69;
+  const { at, yaw } = north.site(centre, depth);
+  const soil = 0.038, gap = 0.235, end = centre - 0.08;
+  // Turn the two grates across the strip and splay their concrete
+  // aprons towards the bay lines. Keep the channel lips exposed.
+  for (const x of [-pitch, pitch]) {
+    drains.push(north.site(centre + x, depth));
+    for (const side of [-1, 1]) {
+      const apron = inset => {
+        const outer = side * (0.626 - inset), inner = side * (0.505 + inset);
+        const a = 0.215 - inset, b = 0.352 - inset;
+        const slab = [at(x - a, inner), at(x + a, inner), at(x + b, outer), at(x - b, outer)];
+        return side > 0 ? slab : slab.reverse();
+      };
+      mass.loft(apron(0), apron(0.005), 0, 0.009, tone.roofs[3], { cap: true });
+    }
+  }
+  for (const [left, right] of [[-end, -pitch - gap], [-pitch + gap, pitch - gap], [pitch + gap, end]]) {
+    const cuts = [];
+    for (const [x, side, start] of [[right, 1, -1], [right, 1, 0], [left, -1, 1], [left, -1, 2]]) {
+      const radius = Math.abs(x) === end ? 0.49 : 0.31;
+      const centre = x - side * radius;
+      const back = (start === -1 || start === 2 ? -1 : 1) * (0.57 - radius);
+      for (let i = 0; i <= 4; i++) {
+        const angle = (start + i / 4) * Math.PI / 2;
+        cuts.push(d => at(centre + (radius - d) * Math.cos(angle), back + (radius - d) * Math.sin(angle)));
+      }
+    }
+    const rim = inset => cuts.map(c => c(inset));
+    sidewalkCurb(mass, [...cuts, cuts[0]], 0.166, false, false);
+    mass.block(rim(0.02), { top: soil, tone: tone.bronze, roof: tone.hotelGlass[0], edges: false });
+    shadows.patch(0, STREET, 0, 0, [[rim(0.16), 0.48], [rim(0), 0.34], [rim(-0.17), 0]], 0.012);
+  }
+  // Nest the original end groups inside the radiused kerbs. The
+  // lower centre planting keeps the view between the aisles open.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 5; i++) {
+      const [x, z] = at(side * (7.63 - i * 0.98), 0.044 * Math.sin(i * 2));
+      const h = 0.29 + 0.075 * Math.cos(i * 2 + side);
+      const bush = new IcosahedronGeometry(1, 1).rotateY(i * 1.7).scale(0.535, h, 0.344);
+      shrubs.add(bush, x, STREET + soil + h * 0.74, z, yaw);
+      shadows.disc(x, STREET + soil, z, 0.19, 0.34, 0.58, 10, 0.005);
+    }
+  }
+
+  // Use the same folded sedges as the adjacent lamp island. Bake
+  // this single strip into the lot mesh without another draw.
+  const fans = new Parts();
+  for (let i = -6; i <= 6; i++) {
+    const [x, z] = at(i * 0.347, i % 2 ? -0.105 : 0.105);
+    const size = 0.268 + 0.041 * Math.sin(i * 4.3);
+    tuft(fans, x, soil, z, size, i * 1.51, i % 4 ? null : flagColors[4]);
+    shadows.disc(x, STREET + soil, z, 0.098, size, 0.68, 10, 0.005);
+  }
+  const tint = new Color();
+  for (const { attributes: { position, normal, color } } of fans.list) {
+    for (let i = 0; i < position.count; i++) {
+      mass._corner(position.getX(i), position.getY(i), position.getZ(i),
+        normal.getX(i), normal.getY(i), normal.getZ(i), tint.fromBufferAttribute(color, i));
     }
   }
 }
@@ -808,27 +877,12 @@ function compactLots(areas, avenues, { paving, stops, beds, lamps, mass, turf, s
   const { point } = edgeFrame(pts[1], pts[2]);
   const north = shoulder(parish, (t, d) => point(9.325 + t, -width / 2 - 6.55 - d));
   rank(north, 6, []);
-  const median = north.site(8.4, -0.69);
-  const rim = inset => {
-    const t = 8.32 - inset, d = 0.57 - inset, r = 0.29 - inset / 2;
-    return [[-t + r, -d], [t - r, -d], [t, -d + r], [t, d - r],
-      [t - r, d], [-t + r, d], [-t, d - r], [-t, -d + r]].map(p => median.at(...p));
-  };
-  const outer = rim(0), inner = rim(0.16);
-  turf.shape(inner);
-  for (let i = 0; i < outer.length; i++) {
-    const j = (i + 1) % outer.length;
-    const curb = [outer[i], outer[j], inner[j], inner[i]];
-    mass.loft(curb, curb, 0, 0.13, tone.precast, { cap: true });
-  }
-  shadows.pad(median.x, STREET, median.z, 16.52, 1.08, median.yaw, 0.28, 0.34);
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 5; i++) {
-      const [x, z] = median.at(side * (7.68 - i * 0.79), 0.05 * Math.sin(i * 2));
-      const h = 0.32 + 0.07 * Math.cos(i * 2 + side);
-      shrubs.add(new IcosahedronGeometry(1, 1).scale(0.5, h, 0.36), x, STREET + h, z, median.yaw);
-      shadows.disc(x, STREET, z, 0.24, 0.46, 0.55);
-    }
+  parishMedian(north, mass, shrubs, shadows, drains);
+  // Turn the divider ends back inside the six bays. Leave the full
+  // width of the turning lane clear beyond the end of the paint.
+  for (let i = 0; i <= 6; i++) {
+    const t = i * 2.8;
+    north.stripe(t - (i ? 0.38 : 0), 4.69, t + (i < 6 ? 0.38 : 0), 4.69);
   }
 
   // Split both sides of the Freemason approach at the paved landing
