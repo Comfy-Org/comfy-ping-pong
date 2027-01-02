@@ -1,7 +1,8 @@
 import { tideAlignment } from './Median.js';
 import { squareTracks } from './MacArthurSquare.js';
 import { at as square } from './MacArthurSquareLayout.js';
-import { BEARING, toGame } from './frame.js';
+import { BEARING } from './frame.js';
+import { busPoint } from './BusClock.js';
 
 // Turn both tracks on concentric arcs into the City Hall median.
 // Take the offset along the normal so the gauge survives the turn.
@@ -61,10 +62,9 @@ export const axes = [makeAxis(0), makeAxis(1)];
 // Same equirectangular survey as scripts/fetch-norfolk-osm.mjs. The
 // schematic MacArthur curve lies up to 38 m from the published stop.
 // Reject off-corridor fixes and points clamped to either open end.
-const degree = 6371000 * Math.PI / 180;
 export function projectVehicle({ lat, lon, dir, bearing }) {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
-  const [x, z] = toGame([(lon + 76.2869) * degree * Math.cos(36.8529 * Math.PI / 180), (lat - 36.8529) * degree]);
+  const [x, z] = busPoint(lat, lon);
   if (dir !== 0 && dir !== 1) {
     if (!Number.isFinite(bearing)) return null;
     const angle = bearing * Math.PI / 180 - BEARING;
