@@ -25,3 +25,15 @@ export function loraineBays(width) {
 
 export const displayDoor = { depth: 1, half: 1, splay: 0.46 };
 export const awningShop = { id: 613609608, front: 2, ...displayDoor };
+
+// The corner entrance is on the short diagonal, below the projecting
+// sash wall. The College Place door falls between the last two pairs
+// of windows. Measure both paving fans from the same recessed sills.
+export const collegeShop = { id: 408624588, turn: 4.4, bays: 6, doorBay: 4 };
+export function collegeDoors(side, cut) {
+  const run = side.length - collegeShop.turn;
+  return [
+    { wall: side, x: run * collegeShop.doorBay / collegeShop.bays, half: 0.78, depth: 0.72, reach: 1.38 },
+    { wall: cut, x: cut.length / 2, half: 0.94, depth: 0.86, reach: 2.32 },
+  ];
+}

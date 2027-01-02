@@ -18,7 +18,7 @@ import { Flat } from './geometry.js';
 import { FRONTAGE } from './materials.js';
 import { olneyGarage } from './landmarks/GranbyApproach.js';
 import { shulmanShops } from './landmarks/GranbyCivic.js';
-import { adamsShop, paintedShop, displayInset, shopCuts, awningShop, loraineBays } from './landmarks/GranbyCollege.js';
+import { collegeShop, collegeDoors, adamsShop, paintedShop, displayInset, shopCuts, awningShop, loraineBays } from './landmarks/GranbyCollege.js';
 import { merchantShops } from './landmarks/GranbyTazewell.js';
 import { brookeEntry } from './landmarks/GranbyBrooke.js';
 import { garageBays, hotelDoorAxis, plumePlan } from './landmarks/GranbyMain.js';
@@ -33,17 +33,27 @@ function granbyCrossing({ crossingBed, bars, landings }, a, b, near, far) {
   landings.push({ width: 3.2, length: far, granby: true, at: (t, d) => point(length + far - t, -d) });
 }
 
-function campusCrossings(avenues) {
+function granbyTable(avenues, tables, a, b, slope, near, far) {
+  const { point, length } = edgeFrame(a, b);
+  const at = (t, d) => point(t + slope * d, d);
+  tables.shape([at(0, -1.6), at(length, -1.6), at(length, 1.6), at(0, 1.6)]);
+  for (const d of [-1.51, 1.51]) avenues.bars.ribbon([at(0, d), at(length, d)], 0.18, false);
+  const ramp = { width: 3.2, files: 3, granby: true };
+  avenues.landings.push({ ...ramp, length: near, at: (t, d) => at(t - near, d) },
+    { ...ramp, length: far, at: (t, d) => at(length + far - t, -d) });
+}
+
+function campusCrossings(avenues, tables) {
   const crossing = (...args) => granbyCrossing(avenues, ...args);
   crossing([-171.54, 410.29], [-163.98, 407.98], 3.31, 4.62);
-  crossing([-177.13, 423.89], [-176.93, 428.91], 1.74, 2.21);
-  crossing([-171.64, 438.14], [-164.14, 438.27], 3.24, 4.03);
+  granbyTable(avenues, tables, [-177.13, 423.89], [-176.93, 428.91], 0.037, 1.74, 2.21);
+  granbyTable(avenues, tables, [-171.64, 438.14], [-164.14, 438.27], -0.012, 3.24, 4.03);
   crossing([-157.18, 443.93], [-156.61, 448.91], 3.14, 2.89);
 }
 
 // College Place changes sides on Granby. Turn the three gutters
 // independently and keep the mapped crossings between their tangents.
-function collegeShops(avenues, kerbs, asphalt, mass) {
+function collegeShops(avenues, kerbs, asphalt, mass, ring) {
   const { promenade, borders, downtown } = avenues;
   promenade.shape([[-204, 428.91], [-171.53, 428.91], [-171.47, 452],
     [-177.1, 452], [-177.1, 433.3], [-204, 433.1]]);
@@ -53,8 +63,7 @@ function collegeShops(avenues, kerbs, asphalt, mass) {
     [-157.6, 455.1], [-157.6, 452], [-164.15, 452]]);
   // Splay each bank into the side street. The last station lines up
   // with the straight stones beyond the return.
-  function bend(x, z, sx, sz, slope, run, tail) {
-    const radius = 2.08;
+  function bend(x, z, sx, sz, slope, run, tail, radius = 2.08) {
     const at = (u, v) => [x + sx * u, z + sz * v + u * slope];
     const stations = Array.from({ length: 10 }, (_, i) => {
       const a = i * Math.PI / 18;
@@ -73,21 +82,51 @@ function collegeShops(avenues, kerbs, asphalt, mass) {
     sidewalkCurb(mass, stations, 0.31);
     borders.push({ stations, width: 0.31 });
   }
-  bend(-171.72, 428.91, -1, 1, -0.003, 7.38, 3.54);
+  // Open the Granby turn to the edge of the College Place landing.
+  bend(-171.72, 428.91, -1, 1, -0.003, 7.38, 3.54, 3.22);
   bend(-164.1, 444.75, 1, -1, -0.118, 4.63, 5.22);
   bend(-164.05, 449.79, 1, 1, -0.118, 2.21, 5.61);
-  banks(mass, borders, [[-179.03, 428.89], [-203.95, 428.82]], 0, [1]);
+  // Ease the gutter out along the long brick wall, keeping the
+  // entire crossing flush before the first raised stone.
+  const gutter = [[-179.03, 428.89], [-181, 428.88]];
+  for (let j = 1; j <= 8; j++) {
+    const t = j / 8;
+    gutter.push([-181 - t * 5, 428.88 + 0.31 * t * t * (3 - 2 * t)]);
+  }
+  gutter.push([-199, 429.11]);
+  for (let j = 1; j <= 8; j++) {
+    const t = j / 8;
+    gutter.push([-199 - t * 4.95, 429.11 - 0.29 * t * t * (3 - 2 * t)]);
+  }
+  avenues.crossingBed.shape([[-179.03, 428.44], ...gutter, [-203.95, 428.44]]);
+  kerbs.ribbon(gutter, 0.62, false);
+  banks(mass, borders, gutter, 0, [1]);
   banks(mass, borders, [[-171.62, 440.1], [-171.55, 452]], 0, [-1]);
   banks(mass, borders, [[-164.21, 429.84], [-164.16, 436.46]], 0, [1]);
   for (const side of [-1, 1]) {
     banks(mass, borders, [[-154.9, 446.2 + side * 2.52], [-127, 442.76 + side * 2.52]], 0, [-side]);
   }
-  const flags = points => {
+  const flags = (points, cuts) => {
     const runs = [];
     panels(runs, points, 2.4);
-    for (const run of runs) downtown.push({ ...run, promenade: true });
+    for (const run of runs) downtown.push({ ...run, ...cuts, promenade: true });
   };
-  flags([[-204, 431.02], [-177, 431.1], [-173.32, 432.73], [-173.16, 436.42]]);
+  // The flags fan around the chamfer. Both tangent joints are
+  // square to the curve, so skip the usual straight-run mitres.
+  const radius = 3.54, length = Math.PI * radius / 2;
+  const x = -176.9, z = 431.1 + radius;
+  flags([[-204, 431.02], [x, z - radius]], { endCut: 0 });
+  downtown.push({ half: 1.2, length, turn: -Math.PI / 4, startCut: 0, endCut: 0, promenade: true, at(t, d) {
+    const a = t / radius;
+    return [x + (radius + d) * Math.sin(a), z - (radius + d) * Math.cos(a)];
+  } });
+  flags([[x + radius, z], [x + radius, 436.42]], { startCut: 0 });
+  const side = edgeFrame(ring[1], ring[2]), cut = edgeFrame(ring[2], ring[3]);
+  for (const { wall, x, half, depth, reach } of collegeDoors(side, cut)) {
+    const width = half * 2;
+    const at = (t, d) => wall.point(x - d * (1 + Math.max(0, t - depth) * 0.31), t - depth);
+    avenues.landings.push({ width, length: depth + reach, files: 2, at });
+  }
   flags([[-159.89, 429.87], [-160.04, 440.69], [-157.53, 440.73], [-127, 436.59]]);
   flags([[-156.21, 451.77], [-127, 448.3]]);
 }
@@ -110,7 +149,7 @@ function campusWalk(avenues, kerbs, asphalt, mass, paths, garden) {
   asphalt.shape([nose, ...returnArc(4)]);
   kerbs.ribbon(returnArc(3.86), 0.66, false);
   // Stop the lip before both pedestrian crossings at College Place.
-  campusCrossings(avenues);
+  campusCrossings(avenues, garden.tables);
   const corner = returnArc(4).slice(0, 14).map(([x, z]) =>
     d => [x - (x + 175.72) * d / 4, z - (z - 419.94) * d / 4]);
   const college = [d => [-179.36, 423.89 - d], d => [-205, 423.82 - d]];
@@ -2274,17 +2313,8 @@ function plumeCorners(avenues, kerbs, mass, road, path, wing, shadows, street, t
   // Brick crossings on the two Albemarle approaches. Cut both ends
   // and the ramp flags to the same skew while keeping the warning
   // plates centred on the mapped pedestrian axes.
-  function table(a, b, slope, near, far) {
-    const { point, length } = edgeFrame(a, b);
-    const at = (t, d) => point(t + slope * d, d);
-    tables.shape([at(0, -1.6), at(length, -1.6), at(length, 1.6), at(0, 1.6)]);
-    for (const d of [-1.51, 1.51]) avenues.bars.ribbon([at(0, d), at(length, d)], 0.18, false);
-    const ramp = { width: 3.2, files: 3, granby: true };
-    avenues.landings.push({ ...ramp, length: near, at: (t, d) => at(t - near, d) },
-      { ...ramp, length: far, at: (t, d) => at(length + far - t, -d) });
-  }
-  table([-162.64, 739.68], [-162.64, 748.27], -0.147, 3.21, 2.13);
-  table([-172.69, 751.12], [-165.19, 751.12], 0.013, 2.47, 2.01);
+  granbyTable(avenues, tables, [-162.64, 739.68], [-162.64, 748.27], -0.147, 3.21, 2.13);
+  granbyTable(avenues, tables, [-172.69, 751.12], [-165.19, 751.12], 0.013, 2.47, 2.01);
 }
 
 // Fit the radius to the skew of the side street. Only raise the
@@ -2685,7 +2715,7 @@ export function granbyStreet({ roads, buildings, paths }, avenues, kerbs, asphal
   eastCourts({ buildings, roads, paths }, avenues, kerbs, asphalt, mass);
   olneyCourt(roads.find(r => r.id === granbyDrive), avenues, kerbs, asphalt, mass);
   campusWalk(avenues, kerbs, asphalt, mass, paths, garden);
-  collegeShops(avenues, kerbs, asphalt, mass);
+  collegeShops(avenues, kerbs, asphalt, mass, buildings.find(b => b.id === collegeShop.id).ring);
   schoolWalk({ roads, buildings, paths }, avenues, kerbs, asphalt, mass);
   studentCourt(avenues);
   theatreWalk(avenues, kerbs, asphalt, mass, buildings, paths);
