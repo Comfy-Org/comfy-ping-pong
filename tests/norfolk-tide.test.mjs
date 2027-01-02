@@ -65,6 +65,17 @@ test('HRT local service days, headways, two station dwells and overnight runs', 
   assert.equal(scheduledAt(noon, [])[0].dir, 0);
 });
 
+test('Tide follows local clock readings across both daylight saving transitions', () => {
+  const sunday = { start: 20261101, end: 20270314, days: [1, 0, 0, 0, 0, 0, 0], exceptions: {},
+    runs: [[5400, 5520], [10800, 10920]] };
+  // Both occurrences of 01:30 in autumn, then 03:00 immediately after
+  // the spring jump. Each is a scheduled departure from the same island.
+  for (const time of ['2026-11-01T01:30:00-04:00', '2026-11-01T01:30:00-05:00', '2027-03-14T03:00:00-04:00']) {
+    assert.deepEqual(scheduledAt(Date.parse(time) / 1000, [sunday]),
+      [{ dir: 0, source: 'schedule', distance: axes[0].mont }]);
+  }
+});
+
 test('fresh in-bounds fixes win, stale and out-of-town fixes fall back', () => {
   const service = tideService();
   const receive = vehicles => service.receive({ vehicles, schedule: [weekday] });
@@ -132,11 +143,13 @@ test('Tide culls moving batches inside rail cells and holds uploads during stati
   look(5);
   const batches = train.children.filter(m => m.isInstancedMesh);
   assert.deepEqual(batches.map(m => m.count), [2, 1, 1]);
+  const [ends, centre, lights] = batches;
+  assert.equal(lights.instanceMatrix, ends.instanceMatrix);
   const contact = train.getObjectByName('Contact shade').parent;
   const [middle, outer] = contact.children;
   assert.deepEqual(contact.children.map(m => m.count), [1, 2]);
-  assert.equal(middle.instanceMatrix, batches[1].instanceMatrix);
-  assert.equal(outer.instanceMatrix, batches[0].instanceMatrix);
+  assert.equal(middle.instanceMatrix, centre.instanceMatrix);
+  assert.equal(outer.instanceMatrix, ends.instanceMatrix);
   for (const mesh of contact.children) {
     assert.ok(mesh.isInstancedMesh && !mesh.castShadow && !mesh.receiveShadow);
     assert.equal(mesh.renderOrder, -1);
@@ -144,7 +157,7 @@ test('Tide culls moving batches inside rail cells and holds uploads during stati
   }
   const versions = () => batches.map(m => m.instanceMatrix.version);
   const stopped = versions();
-  const [ends] = batches, closeUp = ends.geometry;
+  const closeUp = ends.geometry;
   seconds += 8;
   look(77);
   assert.deepEqual(versions(), stopped);
@@ -189,6 +202,12 @@ test('Tide culls moving batches inside rail cells and holds uploads during stati
     group.onBeforeRender({}, group, camera);
     assert.notEqual(train.parent, cell);
     assert.ok(train.parent.visible);
+    // Exactly one lit end follows the forward pivot on either track.
+    const [frontX, frontZ] = axes[dir].at(distance + (dir ? -3.1 : 3.1));
+    assert.equal(lights.count, 1);
+    lights.getMatrixAt(0, matrix);
+    assert.equal(matrix.elements[12], Math.fround(frontX));
+    assert.equal(matrix.elements[14], Math.fround(frontZ));
     for (const mesh of moving) {
       assert.ok(mesh.visible);
       const positions = mesh.geometry.attributes.position;

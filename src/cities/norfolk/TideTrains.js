@@ -67,6 +67,9 @@ function train(models) {
         ends = batch(model.cab, walkMetal(), 2);
         centre = batch(model.centre, walkMetal(), 1);
         lights = batch(model.lamps, lampGlass(), 1);
+        // The leading cab is always instance zero, in either direction.
+        // Draw only that matrix from the same buffer as the two cabs.
+        lights.instanceMatrix = ends.instanceMatrix;
         lights.castShadow = false;
       } else {
         ends.geometry = model.cab;
@@ -98,9 +101,8 @@ function train(models) {
       const [a, b] = axis.at(distance + sign * (i ? -11.38 : 11.38));
       matrix.makeRotationY(Math.atan2(a - u, b - v)).setPosition(u, 0, v);
       ends.setMatrixAt(i, matrix);
-      if (!i) lights.setMatrixAt(0, matrix);
     }
-    ends.instanceMatrix.needsUpdate = centre.instanceMatrix.needsUpdate = lights.instanceMatrix.needsUpdate = true;
+    ends.instanceMatrix.needsUpdate = centre.instanceMatrix.needsUpdate = true;
   }
   return { group, pose };
 }

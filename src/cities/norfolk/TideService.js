@@ -1,10 +1,7 @@
+import { serviceDays } from './BusClock.js';
 import { axes, projectVehicle } from './TideRoute.js';
 import timetable from './tide-schedule.json' with { type: 'json' };
 
-const local = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit',
-  day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
-});
 const clearance = 14.6, dwell = 18;
 const clamp = (x, limit) => Math.min(limit, Math.max(0, x));
 
@@ -31,16 +28,13 @@ function run(mont, mac, now, source) {
 }
 
 function activeRuns(now, schedule) {
-  const parts = Object.fromEntries(local.formatToParts(now * 1000).map(p => [p.type, +p.value]));
-  const seconds = parts.hour * 3600 + parts.minute * 60 + parts.second;
   const result = [];
   let inService = false;
-  for (const offset of [0, 1]) {
-    const day = new Date(Date.UTC(parts.year, parts.month - 1, parts.day - offset));
-    const date = +day.toISOString().slice(0, 10).replaceAll('-', '');
-    const t = seconds + offset * 86400;
+  // Rail and bus schedules use the same civil clock, including yesterday's
+  // extended service after midnight and both readings of a repeated hour.
+  for (const { date, weekday, seconds: t } of serviceDays(now)) {
     for (const service of schedule) {
-      if (!(service.exceptions[date] ?? (date >= service.start && date <= service.end && service.days[day.getUTCDay()]))) continue;
+      if (!(service.exceptions[date] ?? (date >= service.start && date <= service.end && service.days[weekday]))) continue;
       const runs = service.runs;
       if (!runs.length || t < runs[0][0] - 240 || t > runs.at(-1)[0] + 240) continue;
       inService = true;
