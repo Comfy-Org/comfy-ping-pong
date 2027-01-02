@@ -1,3 +1,4 @@
+import { nearestOnPath } from '../../shared/StreetFrame.js';
 import { farragutPark } from '../landmarks/FarragutPark.js';
 import { Flat } from '../geometry.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
@@ -96,7 +97,9 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   }
 
   const hall = plan.buildings.find(b => b.id === 407401693).ring;
-  hallWalk(paths.get(400602386), hall, clay, paving, gardens);
+  const promenade = paths.get(400602386);
+  const garage = plan.buildings.find(b => b.id === 407401924).ring;
+  hallWalk(promenade, hall, garage, clay, paving, gardens);
 
   // The last leg on the west bank of Yarmouth shares a parking
   // aisle. Keep that stretch and the three drive crossings flush.
@@ -486,12 +489,12 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   dukeDrives({ mass, borders, landings, clay, paving, gardens, trees, crossingBed, bars },
     duke, dukeBend, paths, road(400685132), road(400685134), footprint(407402065), footprint(407402093));
   deckPassage({ mass, borders, paving, clay, gardens, crossingBed, landings },
-    road(400602395), footprint(407401924), footprint(407401923));
+    road(400602395), garage, footprint(407401923));
   farragutWalk({ mass, borders, clay, gardens, trees, paving, landings }, shopRing,
     plan.areas.find(a => a.id === 400602390).ring, parkDrive, paths);
   sillStones(mass, paving.plates);
   const ramp = landings.find(l => l.crossing === 1324742539 && l.at(0, 0)[1] < y[11][1]);
-  hallApproach({ mass, borders, clay, paving, gardens, trees }, street, linkBank, ramp, hall, paths.get(400602386));
+  hallApproach({ mass, borders, clay, paving, gardens, trees }, street, linkBank, ramp, hall, promenade);
   for (const id of new Set(westDrives.values())) {
     const r = road(id);
     // York's walk ends at the apartment wall.
@@ -504,6 +507,7 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   crossingBed.ribbon([seam.point(seam.length / 2, 0.61), ...b.slice(0, 7), [-562, 237.76]], street.width, false);
   crossingBed.ribbon(york.pts.slice(1), york.width, false);
   farragutPark(plan, mass, trees, { clay, gardens, paving });
+  hallSeating(promenade, mass, paving, gardens, trees);
   const { trim, drains, plates } = paving;
   return { clay, setts, tables, trim, drains, plates, gutter: paving.gutter };
 }
@@ -1152,23 +1156,31 @@ function terracePaths({ clay, gardens, paving, trees }, walk, front, curb, roadE
 // The mapped path runs from Bute to York. Measure back from York to
 // pick up the two offset doors, keeping the original walking line and
 // the short branches between the porch columns and stair piers flush.
-function hallWalk({ pts, width }, hall, clay, paving, gardens) {
+function hallWalk({ pts, width }, hall, garage, clay, paving, gardens) {
   const { point, length } = edgeFrame(pts[1], pts[0]);
   clay.shape([point(1.12, -4.45), hall[38], hall[39], ...hall.slice(0, 16),
     point(length, -17.37), point(length, 6.46), point(51.1, 6.46),
     point(51.1, 4.54), point(1.12, 4.65)]);
-  const deck = edgeFrame(point(39.97, 4.57), point(39.97, width / 2));
-  paving.trim.landing({ at: deck.point, length: deck.length, width: 3.48 });
 
-  // Leave a brick apron beneath the red columns. Square the sill to
-  // the doors, then taper the flag joints to the skewed promenade.
+  // Measure each branch from the actual opening. The second of the
+  // five garage bays faces the opposite way from the hall porch.
+  const stair = edgeFrame(garage[4], garage[0]);
   const porch = edgeFrame(hall[2], hall[3]);
-  const mid = porch.length / 2, reach = 4.68 - 1.32 - width / 2;
+  const mid = porch.length / 2;
+  const entry = (wall, x, depth, span, side) => {
+    const start = wall.point(x, depth);
+    const foot = nearestOnPath(pts, ...start);
+    const station = edgeFrame(pts[1], [foot.x, foot.z]).length;
+    const reach = foot.distance - width / 2;
+    paving.trim.landing({ width: span, length: reach, at(t, d) {
+      const a = wall.point(x - d, depth), b = point(station + side * d, side * width / 2);
+      return a.map((v, i) => v + (b[i] - v) * t / reach);
+    } });
+  };
+  entry(stair, stair.length * 0.3, 0.15, 3.48, 1);
+  // Leave the brick apron between the red columns and the stone sill.
   paving.sill(porch.point(mid - 1.27, 0.33), porch.point(mid + 1.27, 0.33));
-  paving.trim.landing({ width: 2.74, length: reach, at(t, d) {
-    const start = porch.point(mid - d, 1.32), end = point(31.19 - d, -width / 2);
-    return start.map((v, i) => v + (end[i] - v) * t / reach);
-  } });
+  entry(porch, mid, 1.32, 2.74, -1);
   for (const side of [-1, 1]) {
     const x = mid + side * 2.08;
     gardens.bed(porch.point(x, 1.68), porch.point(x, 3.32));
@@ -1177,5 +1189,41 @@ function hallWalk({ pts, width }, hall, clay, paving, gardens) {
   for (const [start, end, d] of [[5, 12, 3.57], [16, 23, -4.03], [22, 30, 3.46],
     [38.7, 43.6, -3.88], [45.1, 49.9, 3.49], [48, 56, -9.55], [53, 60, 5.22]]) {
     gardens.bed(point(start, d), point(end, d));
+  }
+}
+
+// The hall steps back between the porch and Bute. Take the short
+// flag walk through the gap in the hedges, then frame a brick court
+// in the same flush granite as the nearby stair and storefronts.
+function hallSeating({ pts, width, id }, mass, paving, gardens, trees) {
+  const { point } = edgeFrame(pts[1], pts[0]);
+  const court = (x, depth) => point(50.72 - x, -depth);
+  const half = 1.52, front = 3.62, back = 8.37, edge = 3.16;
+  paving.trim.landing({
+    width: half * 2, length: front - width / 2, at: (t, d) => court(-d, width / 2 + t),
+  });
+  // Each transverse course laps the ends of the two side courses.
+  // Leave the entire entrance and the space between the seats clear.
+  const outer = edge + 0.32;
+  paving.sill(court(-outer, back), court(outer, back));
+  paving.sill(court(-edge, front), court(-edge, back));
+  paving.sill(court(edge, back), court(edge, front));
+  paving.sill(court(-half, front), court(-outer, front));
+  paving.sill(court(outer, front), court(half, front));
+  for (const side of [-1, 1]) seat(mass, court, side * 1.73, back - 0.61);
+
+  // Reserve the broad crown for the open side of the court. Use
+  // smaller trees in the narrow gaps beside the deck and hall.
+  const shade = [
+    [court(3.94, 2.42), 0.6], [court(-4.41, 5.92), 0.85, true],
+    [point(15.62, 2.37), 0.5], [point(33.24, 2.37), 0.55],
+  ];
+  shade.forEach(([at, size, spreading = false], i) => {
+    gardens.well(at);
+    trees.push({ id: id * 10 + i, at, clearance: 4.35, spreading, size });
+  });
+  seat(mass, point, 18.18, 3.36);
+  for (const [s, d] of [[11.64, 3.57], [22.57, -4.03], [29.62, 3.46], [43.19, -3.88], [53.43, -2.3]]) {
+    hallLantern(mass, point(s, d));
   }
 }
