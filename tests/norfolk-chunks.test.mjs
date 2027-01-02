@@ -2061,23 +2061,34 @@ test('Scope gardens share the arena download and preserve animated bounds and pa
   const uv = gardens.surface.geometry.attributes.uv;
   const before = uv.version;
   chunks.update({ x, z });
-  for (const [name, count] of [
+  // Shift the slice across the stepped beds. Reconstruct the cuts from
+  // expanded positions so the same check covers indexed and flat walls.
+  const terrace = slice.clone().translate(new Vector3(-45, 0, 0));
+  const bed = meshTriangleRanges(2, 144), stone = meshTriangleRanges(4, 72);
+  for (const [name, rule, patch = slice] of [
     ['Reflecting pool', 26], ['Pool terrace brickwork', 2], ['Fountain jets', 48], ['White water', 2],
+    ['Fluted planters', bed, terrace], ['Seat wall planting', bed, terrace], ['Plaza hedges', bed, terrace],
+    ['Terrace coping and treads', stone, terrace], ['Basin and seat walls', stone, terrace],
   ]) {
     const mesh = group.getObjectByName(name);
     const { index, attributes, drawRange } = mesh.geometry;
     assert.equal(index.usage, DynamicDrawUsage, name);
     const original = index.array.slice(), expected = [];
-    const xyz = mesh.geometry.toNonIndexed().attributes.position.array;
-    for (let i = 0; i < original.length; i += count * 3) {
+    const geometry = mesh.geometry.toNonIndexed();
+    const xyz = geometry.attributes.position.array;
+    const sizes = typeof rule === 'number' ? Array(original.length / (rule * 3)).fill(rule) : rule({ geometry });
+    let i = 0;
+    for (const count of sizes) {
       const bounds = new Box3().setFromArray(xyz.subarray(i * 3, i * 3 + count * 9));
-      if (slice.intersectsBox(bounds.applyMatrix4(mesh.matrixWorld))) {
+      if (patch.intersectsBox(bounds.applyMatrix4(mesh.matrixWorld))) {
         expected.push(...original.subarray(i, i + count * 3));
       }
+      i += count * 3;
     }
+    assert.equal(i, original.length, name);
     if (name === 'Fountain jets') assert.ok(attributes.position.count < index.count / 4);
     assert.ok(expected.length && expected.length < index.count, name);
-    chunks.update({ x, z }, slice);
+    chunks.update({ x, z }, patch);
     assert.ok(mesh.visible, name);
     assert.deepEqual([...index.array.subarray(0, drawRange.count)], expected, name);
     chunks.update({ x, z });

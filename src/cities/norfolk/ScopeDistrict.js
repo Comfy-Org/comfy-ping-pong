@@ -1,6 +1,6 @@
 import { StaticDrawUsage } from 'three';
 import { indexMaterialRanges } from '../shared/IndexedRanges.js';
-import { meshTriangleRanges, nearbyPartRanges, nearbyTriangleRanges } from '../shared/StaticRange.js';
+import { meshTriangleRanges, nearbyPartRanges } from '../shared/StaticRange.js';
 import { FLAG_COUNT, SEAT_PITCH } from './landmarks/Terrace.js';
 import * as surface from './materials.js';
 
@@ -37,7 +37,9 @@ export function podiumRanges(group) {
 export function gardenRanges(gardens) {
   const pool = gardens.surface, cloth = surface.flagCloth(), ripples = surface.ripples();
   const froth = surface.aeration(), plume = surface.poolPlume();
-  const bed = meshTriangleRanges(3, 144), stone = meshTriangleRanges(6, 96);
+  // Keep the two sides of each planting bed separate. Cut the longer
+  // stepped stone courses at most every 36 quads around the terrace.
+  const bed = meshTriangleRanges(2, 144), stone = meshTriangleRanges(4, 72);
   // The water, flags and seat instances keep their own buffers. Cut
   // static courses before sharing corners across neighboring runs.
   const fixed = [
@@ -70,8 +72,9 @@ export function gardenRanges(gardens) {
     // The initial high arcs span the nozzles and crest to within
     // 1 cm. Low drops can travel up to 0.78 m from their landing.
     rangePadding: mesh => mesh.isPoints ? 0.8 : mesh.material === cloth ? 2 : 0,
-    rangeSize: indexMaterialRanges(gardens.group, fixed, ({ material, geometry, isPoints, userData }) => {
-      if (isPoints) return userData.airborneCount;
+    rangeSize: indexMaterialRanges(gardens.group, fixed, mesh => {
+      const { material, geometry } = mesh;
+      if (mesh.isPoints) return mesh.userData.airborneCount;
       if (material === cloth) return geometry.index.count / (3 * FLAG_COUNT);
       // Take a quarter of each 52-quad water row. Each brick course
       // wraps all four sides, so stop at each corner of the apron.
@@ -79,8 +82,9 @@ export function gardenRanges(gardens) {
       // Each jet has three fans. Keep four rows of six quads together.
       if (material === plume) return 48;
       if (material === froth) return 2;
-      // Unpacked planters and flowers still split at gaps between beds.
-      return geometry.index ? 36 : nearbyTriangleRanges(geometry.attributes.position.array, 3, 144);
+      // The fluted walls and flowers use the same cuts as the hedges
+      // without trying to share corners across their hard edges.
+      return bed(mesh);
     }),
   };
 }
