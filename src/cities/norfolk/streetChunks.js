@@ -730,12 +730,13 @@ export function streetChunks(street, shadows, benches, mass) {
       chunkBounds(-340, 80, -90, 940, -2, 90), panelRanges(24)),
     buildingSurface('warehouse-masonry', 'Monticello warehouse masonry', limewash,
       chunkBounds(-125, -95, 140, 175, -2, 25), panelRanges(12), loadRoads),
-    // Separate neighbouring window bays while keeping a single reflective mesh.
+    // Group adjacent panes within a four-metre bay. The compact draw
+    // visits every visible run, so keep dense banks of up to 12 panes together.
     {
       id: 'tower-glass', load: loadDowntown,
       bounds: chunkBounds(-660, 620, -640, 1080, -2, 100),
       cameraOnly: true, cullRanges: 'compact',
-      rangeSize: meshTriangleRanges(4, 12),
+      rangeSize: meshTriangleRanges(4, 24),
       build: ({ buildTowerGlass }, panes) => buildTowerGlass(panes),
     },
     // Both layers draw from the finished district massing. Seal the faces
@@ -744,9 +745,9 @@ export function streetChunks(street, shadows, benches, mass) {
       id: 'buildings', load: loadDowntown,
       bounds: chunkBounds(-660, 630, -640, 1080, -5, 100),
       cullRanges: 'paged',
-      // Separate opposite frontages across a narrow street at 12 m.
+      // Split opposing frontages when the lane exceeds ten metres.
       // Dense floors within that radius still split after 112 quads.
-      rangeSize: meshTriangleRanges(12, 224),
+      rangeSize: meshTriangleRanges(10, 224),
       build: ({ buildBlocks }) => buildBlocks(mass),
     },
     {

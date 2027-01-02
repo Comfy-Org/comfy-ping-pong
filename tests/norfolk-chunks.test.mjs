@@ -1096,6 +1096,29 @@ test('tower glass can drop a neighbouring bay without changing pane order', asyn
   assert.deepEqual(index.array, original);
 });
 
+test('dense tower glazing keeps a dozen nearby panes together and clips the next bank', async () => {
+  const chunks = streetChunks({ group: new Group() }, new Shadows());
+  const glass = new Massing();
+  for (let i = 0; i < 12; i++) {
+    glass.panel([i / 3, 0], [(i + 1) / 3, 0], 0, 1, TONES.plain[0], 0);
+  }
+  // The upper pane is within the same four-metre cut but past its face cap.
+  glass.panel([0, 0], [1 / 3, 0], 2, 3, TONES.plain[0], 0);
+  const { group } = await chunks.preloadId('tower-glass', glass);
+  isolateChunk(chunks, 'tower-glass');
+  const { index, drawRange } = group.geometry, full = index.array.slice();
+  const edge = y => new Box3(new Vector3(-.1, STREET + y, -.1), new Vector3(.2, STREET + y + .5, .1));
+  const eye = { x: 0, z: 1 };
+  chunks.update(eye, edge(0), edge(2));
+  assert.equal(drawRange.count, 12 * 6);
+  assert.deepEqual(index.array.slice(0, drawRange.count), full.slice(0, 12 * 6));
+  chunks.update(eye, edge(2), edge(0));
+  assert.equal(drawRange.count, 6);
+  assert.deepEqual(index.array.slice(0, 6), full.slice(12 * 6));
+  chunks.update(eye);
+  assert.deepEqual(index.array, full);
+});
+
 test('Freemason Harbour and the south-edge rows share one paged draw with independent cuts', async t => {
   stubStreetCanvas(t);
   const mass = new BlockMassing(), glass = new Massing();
@@ -1157,7 +1180,7 @@ test('Saint Pauls station and north-edge roofs keep independent camera and shado
 test('opposite frontages across a narrow street leave the paged draw independently', async () => {
   const mass = new BlockMassing();
   const chunks = streetChunks({ group: new Group() }, new Shadows(), [], mass);
-  for (const z of [0, 13]) mass.panel([0, z], [4, z], 0, 3, TONES.plain[0], 0);
+  for (const z of [0, 11]) mass.panel([0, z], [4, z], 0, 3, TONES.plain[0], 0);
   const { group } = await chunks.preloadId('buildings');
   isolateChunk(chunks, 'buildings');
   const { index, drawRange } = group.geometry;
@@ -1165,9 +1188,9 @@ test('opposite frontages across a narrow street leave the paged draw independent
   const eye = { x: 2, z: 6 };
   chunks.update(eye, side(0));
   assert.deepEqual(drawRange, { start: 0, count: 6 });
-  chunks.update(eye, side(13));
+  chunks.update(eye, side(11));
   assert.deepEqual(drawRange, { start: 6, count: 6 });
-  chunks.update(eye, side(13), side(0));
+  chunks.update(eye, side(11), side(0));
   assert.deepEqual(drawRange, { start: 0, count: 12 });
   assert.equal(group.geometry.index, index);
 });
