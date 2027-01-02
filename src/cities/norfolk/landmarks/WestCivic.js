@@ -454,27 +454,75 @@ export function studioScreen(mass, { length: w, band, rect }, bottom, top) {
   }
 }
 
+// Cut the recessed floor and the narrower apron as one slab, with
+// a ribbed mat between the sidewalk and the silver door saddle.
+function boushEntry(mass, { point, band }, back, l, r, depth) {
+  const x = (l + r) / 2, width = r - l;
+  doors(back, width / 2, width / 4, t.slate);
+  mass.block([
+    point(l), point(x - 1.29), point(x - 1.29, 0.49), point(x + 1.29, 0.49),
+    point(x + 1.29), point(r), point(r, -depth), point(l, -depth),
+  ], { top: 0.026, tone: t.precast, edges: false });
+  band(l, r, 0.026, 0.05, -depth + 0.18, t.silver, -depth);
+  band(x - 1.19, x + 1.19, 0.026, 0.033, -0.04, t.tires, -depth + 0.18);
+  for (let j = 0; j < 8; j++) {
+    const d = -0.068 - j * 0.064;
+    band(x - 1.17, x + 1.17, 0.033, 0.039, d, t.slate, d - 0.027);
+  }
+  band(l - 0.21, r + 0.21, 3.06, 3.23, 1.26, t.slate, -depth);
+  band(l - 0.23, r + 0.23, 3.23, 3.29, 1.29, t.silver);
+  for (const u of [x - 0.85, x + 0.85]) {
+    band(u - 0.31, u + 0.31, 3.039, 3.06, 0.67, t.tires, 0.46);
+    band(u - 0.26, u + 0.26, 3.03, 3.039, 0.63, t.lintel, 0.5);
+  }
+}
+
 // Boush at Grace. The red brick base steps back under a pale upper
 // floor. Broad windows at grade have dark heads and metal drip sills.
-function boushWindows(glass, f, count, entrance = -1) {
-  const { band, panel, length: w } = f;
-  const pitch = w / count;
+function boushWindows(mass, bricks, glass, f, outline, belt, shop) {
+  const { band, point, rect, length: w } = f;
+  const count = shop ? 5 : Math.round(w / 5.4), pitch = w / count, brick = t.masonry[0];
+  const skin = (l, r, base, top) => brickFace(bricks, point(l), point(r), top, brick, base,
+    { offset: w - r, rise: base });
+  let start = 0;
   for (let j = 0; j < count; j++) {
     const l = j * pitch + 0.42, r = (j + 1) * pitch - 0.42;
-    const x = (l + r) / 2;
-    if (j === entrance) {
-      lights(glass, f, l, r, 0.05, 2.48, 4, t.slate, j);
-      doors(f, x, (r - l) / 4, t.slate);
-      band(l - 0.21, r + 0.21, 3.06, 3.23, 1.26, t.slate);
-      band(l - 0.23, r + 0.23, 3.23, 3.29, 1.29, t.silver);
-    } else {
-      lights(glass, f, l, r, 0.58, 2.48, 3, t.slate, j);
-      band(l - 0.084, r + 0.084, 0.46, 0.58, 0.19, t.precast);
+    const entry = shop && j === 2;
+    const depth = entry ? 0.74 : 0.32, sill = entry ? 0.05 : 0.58, panes = entry ? 4 : 3;
+    const a = point(l, -depth), b = point(r, -depth);
+    outline.push(point(l), a, b, point(r));
+    skin(start, l, 0, belt);
+    skin(l, r, 3.19, belt);
+    band(l, r, 3.19, belt, 0, brick, -depth);
+    brickFace(bricks, point(l, 0.017), a, 3.08, brick, sill, { offset: w - l - depth, rise: sill });
+    brickFace(bricks, b, point(r, 0.017), 3.08, brick, sill, { offset: w - r - 0.017, rise: sill });
+    start = r;
+
+    // Recess the transom with the display. Run each vertical cap
+    // through both lights, keeping the paired door hardware in front.
+    const back = face(mass, a, b), width = r - l;
+    lights(glass, back, 0, width, sill, 2.48, panes, t.slate, j);
+    lights(glass, back, 0, width, 2.48, 3.08, panes, t.slate, j + 1);
+    for (let k = 0; k <= panes; k++) {
+      const u = k * width / panes;
+      back.band(u - 0.038, u + 0.038, sill, 3.08, 0.123, t.slate);
     }
-    lights(glass, f, l, r, 2.48, 3.08, j === entrance ? 4 : 3, t.slate, j + 1);
-    panel(l, r, 2.42, 2.54, t.slate, 0.102);
-    band(l - 0.08, r + 0.08, 3.08, 3.19, 0.135, t.masonry[2]);
+    back.band(0, width, 2.42, 2.54, 0.111, t.slate);
+    if (entry) {
+      band(0, l, 0, 0.26, 0.052, t.masonry[2]);
+      band(r, w, 0, 0.26, 0.052, t.masonry[2]);
+      boushEntry(mass, f, back, l, r, depth);
+    } else {
+      band(l - 0.08, r + 0.08, 3.08, 3.19, 0.135, t.masonry[2], -depth);
+      band(l, r, 0, 0.46, 0, brick, -depth);
+      skin(l, r, 0, 0.46);
+      band(l - 0.084, r + 0.084, 0.46, 0.535, 0.19, t.precast, -depth);
+      const stone = d => rect(l - 0.084, r + 0.084, d, -depth);
+      mass.loft(stone(0.19), stone(0.12 - depth), 0.535, sill, t.precast, { cap: true });
+      back.band(0, width, sill, sill + 0.065, 0.135, t.slate);
+    }
   }
+  skin(start, w, 0, belt);
 }
 
 // The parking aisle ends under the Grace return. Keep the planters
@@ -523,24 +571,35 @@ function graceCurb(mass, f, left, right) {
 
 // Fold the metal spandrels around all four short chords of the
 // surveyed corner. Continue the glass through the turn without a pier.
-function graceUpper(glass, f, i) {
-  const { length: w, band, panel } = f;
+function graceUpper(mass, glass, f, i, corners, outline) {
+  const { length: w, point } = f;
   const turn = i >= 3 && i <= 6;
   const count = Math.max(1, Math.round(w / 5.1)), pitch = w / count;
   for (let j = 0; j < count; j++) {
     const left = turn || (i === 7 && j === 0);
     const right = turn || (i === 2 && j === count - 1);
-    const l = j * pitch + (left ? 0 : 0.54);
-    const r = (j + 1) * pitch - (right ? 0 : 0.54);
-    const n = Math.max(1, Math.round((r - l) / 1.28));
-    lights(glass, f, l, r, 4.67, 6.78, n, t.slate, i + j);
-    panel(l, r, 6.19, 6.27, t.slate, 0.096);
-    band(l, r, 4.13, 4.67, 0.078, t.silver);
-    band(l, r, 4.56, 4.67, 0.136, t.slate);
-    band(l, r, 6.78, 6.91, 0.21, t.cornice);
-    for (let k = 1; k < n; k++) {
-      const u = l + (r - l) * k / n;
-      panel(u - 0.019, u + 0.019, 4.13, 4.56, t.slate, 0.09);
+    const l = j * pitch + 0.54, r = (j + 1) * pitch - 0.54;
+    const start = left ? corners[i] : d => point(l, d);
+    const end = right ? corners[i + 1] : d => point(r, d);
+    // The previous chord already supplied the shared inside corner.
+    if (!left) outline.push(point(l), start(-0.22));
+    outline.push(end(-0.22));
+    if (!right) outline.push(point(r));
+
+    const back = face(mass, start(-0.22), end(-0.22)), width = back.length;
+    const n = Math.max(1, Math.round(width / 1.28));
+    lights(glass, back, 0, width, 4.67, 6.78, n, t.slate, i + j);
+    const fold = (base, top, depth, tone) => mass.block([
+      start(depth), end(depth), end(-0.22), start(-0.22),
+    ], { base, top, tone, soffit: true, edges: false });
+    fold(4.13, 4.56, 0.078, t.silver);
+    fold(4.56, 4.67, 0.136, t.slate);
+    fold(6.19, 6.27, -0.1, t.slate);
+    fold(6.78, 6.91, 0.21, t.cornice);
+    for (let k = 0; k <= n; k++) {
+      const u = width * k / n;
+      back.band(u - 0.038, u + 0.038, 4.67, 6.78, 0.148, t.slate);
+      if (k < n && (k || left)) back.band(u - 0.019, u + 0.019, 4.13, 4.56, 0.318, t.slate);
     }
   }
 }
@@ -558,20 +617,20 @@ export function boushGrace(mass, bricks, glass, decks, ring) {
   ];
   graceCurb(mass, grace, left, right);
   const brick = t.masonry[0];
-  mass.block(base, { top: belt, tone: brick, edges: false });
+  const lower = [];
   around(mass, base, (f, i) => {
+    lower.push(base[i]);
     const { point, length: w } = f;
-    brickFace(bricks, point(0), point(w), belt, brick, 0, { offset: 0 });
+    if (i === 4 || w <= 3.1) brickFace(bricks, point(0), point(w), belt, brick, 0, { offset: 0 });
     if (i === 4) return gracePorch(mass, glass, f, depth);
-    f.band(0, w, 0, 0.26, 0.052, t.masonry[2]);
-    if (i === 8) {
-      // Join the door to the inner brick border without a projecting step.
-      f.band(w / 2 - 1.29, w / 2 + 1.29, 0, 0.026, 0.49, t.precast);
-      boushWindows(glass, f, 5, 2);
-    } else if (w > 3.1) boushWindows(glass, f, Math.round(w / 5.4));
+    // The shop plinth stops at both jambs of the middle bay.
+    if (i !== 8) f.band(0, w, 0, 0.26, 0.052, t.masonry[2]);
+    if (w > 3.1) boushWindows(mass, bricks, glass, f, lower, belt, i === 8);
   });
+  mass.block(lower, { top: belt, tone: brick, edges: false });
 
-  mass.block(ring, { base: belt, top: roof, tone: t.lintel, roof: t.roofs[1], soffit: true, edges: false });
+  const shell = { tone: t.lintel, edges: false };
+  mass.block(ring, { ...shell, base: belt, top: 4.13, soffit: true });
   roofSheets(decks, ring, roof + 0.027, 7);
   const walls = ring.map((p, i) => face(mass, p, ring[(i + 1) % ring.length]));
   const corners = walls.map((f, i) => mitre(walls.at(i - 1), f));
@@ -581,7 +640,13 @@ export function boushGrace(mass, bricks, glass, decks, ring) {
   // Drop the metal drip just below the exposed soffit of the overhang.
   rim(belt - 0.025, belt + 0.11, 0.16, t.slate);
   rim(belt + 0.11, 4.13, 0.22, t.precast);
-  walls.forEach((f, i) => graceUpper(glass, f, i));
+  const upper = [];
+  walls.forEach((f, i) => {
+    if (i < 3 || i > 7) upper.push(ring[i]);
+    graceUpper(mass, glass, f, i, corners, upper);
+  });
+  mass.block(upper, { ...shell, base: 4.13, top: 6.91 });
+  mass.block(ring, { ...shell, base: 6.91, top: roof, roof: t.roofs[1] });
   rim(roof - 0.21, roof + 0.18, 0.13, t.precast);
   rim(roof + 0.18, roof + 0.28, 0.19, t.slate);
 }
