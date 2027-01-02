@@ -1,4 +1,5 @@
 import { nearestOnPath } from '../../shared/StreetFrame.js';
+import { houseGrid, terraceWalls } from '../landmarks/WestHouses.js';
 import { farragutPark } from '../landmarks/FarragutPark.js';
 import { Flat } from '../geometry.js';
 import { sidewalkCurb } from '../PlazaApproach.js';
@@ -168,9 +169,12 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   ];
   run(freemason, [[-536.4, 312.55], [-548, 318.4]]);
   const bay = plan.buildings.find(b => b.id === 407402941).ring;
+  const housesCorner = plan.buildings.find(b => b.id === 407401933);
   const limit = [-494.8, 417.9];
   const exitCurbs = run(yarmouth, [limit, y[2], [-481.41, 365.5]], [-1, 1], { frameInlets: true });
-  yarmouthBend({ clay, paving }, exitCurbs, edgeFrame(y[2], limit), bay);
+  const exitBank = edgeFrame(y[2], limit);
+  yarmouthBend({ clay, paving }, exitCurbs[1], exitBank, bay);
+  yarmouthStoops({ mass, shadows, clay, grass, paving }, exitCurbs[0], exitBank, housesCorner);
   const bend = [[-482.94, 352.4], y[5], [-491.9, 331.4]];
   const [eastBend] = run(yarmouth, bend, [-1]);
   banks(mass, borders, bend, yarmouth.width, [1], false);
@@ -230,9 +234,8 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   banks(mass, borders, [[-486.14, 364.6], [-489.69, 364.23]], 0, [1], false);
   const lane = road(20597647);
   const footprint = id => plan.buildings.find(b => b.id === id).ring;
-  const housesCorner = footprint(407401933);
   mewsLane({ mass, borders, paving, gardens, clay, grass, crossingBed }, lane, south[5], laneWalk, {
-    workshop: footprint(407403262), block: footprint(407401977), houses: housesCorner,
+    workshop: footprint(407403262), block: footprint(407401977), houses: housesCorner.ring,
   });
   const alleyCurbs = run(alley, [[-483.52, 323], ...alley.pts.slice(2, 7), [-417, 303.14]]);
   const courtWall = footprint(407401911);
@@ -282,14 +285,12 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   const stoops = [
     [407403066, 0, 8.76, 1.68], [407401918, 2, 1.75, 1.94],
     [407401941, 8, 1.52, 6.88],
-    [407401933, 10, 1.21, 3.22], [407401933, 12, 1.23, 3.54], [407401933, 14, 1.52, 4.85],
-    [407401933, 16, 1.22, 4.21], [407401933, 18, 1.26, 5.26],
   ];
   for (const [id, edge, station, depth] of stoops) {
     const { ring } = plan.buildings.find(b => b.id === id);
     const { point } = edgeFrame(ring[edge], ring[(edge + 1) % ring.length]);
     brickWalk([point(station, 0.13), point(station, depth)], 1.62);
-    if (id === 407401941 || (id === 407401933 && edge >= 16)) {
+    if (id === 407401941) {
       banks(mass, borders, [point(station - 0.8, depth - 0.22), point(station + 0.8, depth - 0.22)], 0, [1], false);
     }
   }
@@ -330,10 +331,10 @@ export function westWalks(plan, { downtown, borders, brick, walks, grass, crossi
   // Align the long root opening with the clipped hedge. Its end
   // courses stop before the first stoop and the turn onto the lane.
   const cornerTree = [-473.08, 369.57];
-  const hedge = edgeFrame(housesCorner[19], housesCorner[18]);
+  const hedge = edgeFrame(housesCorner.ring[19], housesCorner.ring[18]);
   const verge = (t, d) => {
     const [x, z] = hedge.point(t, d - 1.04);
-    return [x + cornerTree[0] - housesCorner[19][0], z + cornerTree[1] - housesCorner[19][1]];
+    return [x + cornerTree[0] - housesCorner.ring[19][0], z + cornerTree[1] - housesCorner.ring[19][1]];
   };
   gardens.treeStrip(verge, 0, () => 1.74);
 
@@ -1102,6 +1103,43 @@ function stoopPath(clay, paving, point, inner, gate, step, flare) {
       d => point(gate + side * (0.91 - d), step + 0.32),
       d => mouth(side * (flare - d)),
     ] });
+  }
+}
+
+// Past the Mews the walk widens as the three recessed fronts step
+// back. End the paving at the last gate inside the survey circle.
+function yarmouthStoops({ mass, shadows, clay, grass, paving }, { stations }, { point }, { id, ring, top }) {
+  const [, turn, lip] = stations;
+  const start = turn(3.05), end = point(21.4, 7.2);
+  const margin = edgeFrame(start, end), reach = walkReach([start, end]);
+  clay.shape([lip(0), turn(0), point(18.6, 3.75), end, start, lip(3.05)]);
+  grass.shape([lip(3.05), start, end, point(21.4, 11.52), ...ring.slice(15, 20)]);
+
+  // Cut the soldier course at the actual mouths of the splayed
+  // paths. The first joint shares the mitre of the turning curb.
+  let previous = [d => lip(3.05 - d), d => turn(3.05 - d)];
+  for (const i of terraceWalls.get(id).slice().reverse()) {
+    const wall = edgeFrame(ring[i], ring[i + 1]);
+    const { pitch, doorBay } = houseGrid(wall.length, top, true, id);
+    const gate = (doorBay + 0.5) * pitch, inner = reach(wall.point, 0);
+    const flare = 0.98;
+    stoopPath(clay, paving, wall.point, inner, gate, 1.43, flare);
+    const joint = t => {
+      const along = edgeFrame(start, wall.point(t, inner(t))).length;
+      return d => margin.point(along, -d);
+    };
+    paving.trim.curbBorder({ width: 0, stations: [...previous, joint(gate + flare)] });
+    previous = [joint(gate - flare)];
+  }
+
+  // Set the low ironwork between the hedge beds and the public
+  // walk. The lanterns stand in the gaps beside the end piers.
+  gardenWall(mass, shadows, [point(3.58, 7.52), point(6.57, 7.52), point(9.75, 7.52)]);
+  gardenWall(mass, shadows, [point(13.34, 7.41), point(15.74, 7.41), point(18.08, 7.41)]);
+  for (const t of [0.23, 18.87]) {
+    const at = (s, d) => point(t + s - 0.32, 7.56 + d);
+    paving.trim.landing({ at, length: 0.64, width: 0.64, files: 1 });
+    hallLantern(mass, at(0.32, 0));
   }
 }
 
