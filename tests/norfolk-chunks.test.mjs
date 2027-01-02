@@ -7,7 +7,7 @@ import { streetTrees } from '../src/cities/shared/StreetTrees.js';
 import { quality } from '../src/render/Quality.js';
 import { meshTriangleRanges, nearbyTriangleRanges } from '../src/cities/shared/StaticRange.js';
 import { levelsThrough, rangeMatcher } from '../src/cities/shared/DistanceLOD.js';
-import { building, plan, PLAZA, CHRYSLER_HALL, SCOPE_ARENA } from '../src/cities/norfolk/plan.js';
+import { building, plan, PLAZA, CHRYSLER_HALL, SCOPE_ARENA, ANDREWS } from '../src/cities/norfolk/plan.js';
 import { boulevards } from '../src/cities/norfolk/Boulevards.js';
 import { splitLanePaint, trackLayers } from '../src/cities/norfolk/RoadBuild.js';
 import { streetShelterId, transitIslandId } from '../src/cities/norfolk/TransitLayout.js';
@@ -1198,7 +1198,7 @@ test('Saint Pauls station and north-edge roofs keep independent camera and shado
 test('opposite frontages across a narrow street leave the paged draw independently', async () => {
   const mass = new BlockMassing();
   const chunks = streetChunks({ group: new Group() }, new Shadows(), [], mass);
-  for (const z of [0, 11]) mass.panel([0, z], [4, z], 0, 3, TONES.plain[0], 0);
+  for (const z of [0, 10]) mass.panel([0, z], [4, z], 0, 3, TONES.plain[0], 0);
   const { group } = await chunks.preloadId('buildings');
   isolateChunk(chunks, 'buildings');
   const { index, drawRange } = group.geometry;
@@ -1206,9 +1206,9 @@ test('opposite frontages across a narrow street leave the paged draw independent
   const eye = { x: 2, z: 6 };
   chunks.update(eye, side(0));
   assert.deepEqual(drawRange, { start: 0, count: 6 });
-  chunks.update(eye, side(11));
+  chunks.update(eye, side(10));
   assert.deepEqual(drawRange, { start: 6, count: 6 });
-  chunks.update(eye, side(11), side(0));
+  chunks.update(eye, side(10), side(0));
   assert.deepEqual(drawRange, { start: 0, count: 12 });
   assert.equal(group.geometry.index, index);
 });
@@ -1568,9 +1568,9 @@ test('downtown landmarks share one download and keep separate glazing and granit
   const glass = 'andrews-glazing', stone = 'epworth-stone';
   const loader = chunks.chunks.get('pavilion').load;
   for (const id of [glass, stone]) assert.equal(chunks.chunks.get(id).load, loader);
-  const school = await chunks.preloadId(glass, {
-    streetBrick: new Parts(), towerPanes: new Massing(), roofDecks: new Parts(),
-  });
+  const { buildAndrews } = await chunks.prefetchId(glass);
+  const surfaces = () => ({ streetBrick: new Parts(), towerPanes: new Massing(), roofDecks: new Parts() });
+  const school = await chunks.preloadId(glass, surfaces());
   assert.equal(chunks.get(stone), undefined);
   const church = await chunks.preloadId(stone);
   assert.ok(await chunks.preloadId(glass) === school);
@@ -1589,45 +1589,47 @@ test('downtown landmarks share one download and keep separate glazing and granit
   assert.equal(blocked(-289, 258), true);
   assert.equal(blocked(-287, 258), false);
 
+  // Compare every packed corner with the builder, including the graduated UVs.
+  const source = buildAndrews(new Massing(), building(ANDREWS), new Shadows(), surfaces()).group.geometry;
+  const { geometry } = school.group;
+  assert.equal(chunks.chunks.get(glass).rangeLOD, undefined);
+  assert.equal(geometry.attributes.position.count * 6, source.attributes.position.count * 4);
+  const expanded = geometry.toNonIndexed();
+  for (const [name, attr] of Object.entries(source.attributes)) {
+    assert.deepEqual(expanded.attributes[name].array, attr.array, name);
+  }
+
   // At the corner the first and last panes can be visible together.
   // Compare the packed draw to a direct per-pane test in source order.
   const corner = new Box3(new Vector3(-189, -2, 388), new Vector3(-179, 10, 398));
   const tower = chunks.chunks.get(stone).box;
   const position = { x: -182, z: 395 };
-  chunks.update(position, corner, tower);
-  assert.ok(church.group.visible && school.group.visible);
-  const { geometry } = school.group;
-  const xyz = geometry.attributes.position.array, expected = [];
+  const full = geometry.index.array.slice();
+  const xyz = source.attributes.position.array, expected = [];
   for (let i = 0; i < xyz.length; i += 18) {
     const box = new Box3().setFromArray(xyz.subarray(i, i + 18)).translate(school.group.position);
-    if (corner.intersectsBox(box)) for (let j = 0; j < 6; j++) expected.push(i / 3 + j);
+    if (corner.intersectsBox(box)) expected.push(...full.subarray(i / 3, i / 3 + 6));
   }
-  assert.ok(expected.length < expected.at(-1) - expected[0] + 1);
-  const visible = geometry.index.array.subarray(0, geometry.drawRange.count);
-  checkOrderedCorners(geometry.attributes, visible, expected);
-  assert.ok(visible.every((index, i) => Math.floor(index / 6) === Math.floor(expected[i] / 6)));
+  assert.ok(new Set(expected).size < Math.max(...expected) - Math.min(...expected) + 1);
+  const drawn = () => Array.from(geometry.index.array.subarray(0, geometry.drawRange.count));
+  chunks.update(position, corner, tower);
+  assert.ok(church.group.visible && school.group.visible);
+  assert.deepEqual(drawn(), expected);
   chunks.update(position, tower, corner);
   assert.equal(school.group.visible, false);
   chunks.update(position, corner);
   assert.equal(church.group.visible, false);
   assert.equal(school.group.visible, true);
 
-  // One pane is two triangles. Move vertically to keep the visible pane
-  // fixed while testing both sides of the hysteresis band.
-  const point = school.group.localToWorld(new Vector3().fromBufferAttribute(geometry.attributes.position, 0));
-  const pane = new Box3(point.clone(), point.clone()).expandByScalar(.01);
-  const at = height => {
-    chunks.update(point.clone().setY(point.y + height), pane);
-    return geometry.index.array.slice(0, geometry.drawRange.count);
-  };
-  const near = at(0);
-  assert.ok(near.length && near.length < geometry.index.count);
-  assert.deepEqual(at(11), near);
-  const far = at(20);
-  assert.equal(new Set(far).size, near.length * 4 / 6);
-  checkOrderedCorners(geometry.attributes, far, near);
-  assert.deepEqual(at(10), far);
-  assert.deepEqual(at(0), near);
+  // Crossing the old distance band must not rewrite an unchanged draw.
+  const version = geometry.index.version;
+  for (const y of [20, 10, 0]) {
+    chunks.update({ ...position, y }, corner);
+    assert.deepEqual(drawn(), expected);
+    assert.equal(geometry.index.version, version);
+  }
+  chunks.update(position);
+  assert.deepEqual(geometry.index.array, full);
 });
 
 const slabLOD = { midAt: 6, farAt: 6, includeHeight: true, hysteresis: 2, returnHysteresis: 2 };
