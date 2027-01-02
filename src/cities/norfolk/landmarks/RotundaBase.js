@@ -1,5 +1,6 @@
 import { Color, Vector3 } from 'three';
 import { FRONTAGE, leafTints } from '../materials.js';
+import { tube } from './NauticusSteel.js';
 import { brickFace } from './StreetFront.js';
 
 const { masonry, tires, silver, recess, slate, cornice, roofs, theatreBlock } = FRONTAGE;
@@ -47,6 +48,7 @@ export function windowCourt(mass, bricks, f, depth, scale, screened, radius, sha
     mass.loft(cap, rect(l, r, 0.45, 0.01), 1.751, 1.785, roofs[2], { cap: true });
   }
   patioScreen(mass, f);
+  patioBeds(mass, shadows, street, f);
 }
 
 // Two rows of flags drain into a narrow slot behind the ironwork.
@@ -76,27 +78,64 @@ function patioPaving(mass, shadows, street, { length: w, rect, band, point }, ba
 
 // Seat the two panels on a shared shoe and bolt the three rails
 // into the brick returns. The pickets pass behind the rail faces.
-function patioScreen(mass, { length: w, rect, band, panel }) {
+function patioScreen(mass, { length: w, rect, band, panel, point }) {
   const mid = w / 2, end = 0.51, run = mid - end, count = Math.round(run / 0.134);
   const post = half => rect(mid - half, mid + half, 0.29 + half, 0.29 - half);
   mass.loft(post(0.078), post(0.078), 0.122, 0.147, tires, { cap: true });
-  mass.loft(post(0.069), post(0.042), 0.147, 0.207, recess, { cap: true });
+  mass.loft(post(0.054), post(0.042), 0.147, 0.207, recess, { cap: true });
+  for (const u of [-0.064, 0.064]) {
+    for (const d of [0.226, 0.354]) {
+      const anchor = point(mid + u, d);
+      tube(mass, anchor, 0.147, anchor, 0.162, 0.012, slate, 0.011, 6);
+    }
+  }
   band(mid - 0.038, mid + 0.038, 0.207, 1.65, 0.328, tires, 0.252);
   mass.loft(post(0.054), post(0.054), 1.65, 1.674, recess, { cap: true, soffit: true });
   mass.loft(post(0.054), post(0.014), 1.674, 1.704, slate, { cap: true });
   for (const side of [-1, 1]) {
     const jamb = mid + side * run;
     const span = (a, b) => side < 0 ? [mid - b, mid - a] : [mid + a, mid + b];
+    // Return the folded cap to the brick, enclosing the picket heads.
+    const [l, r] = span(0.038, run - 0.033);
+    const cap = inset => rect(l, r, 0.337 - inset, 0.245 + inset);
+    mass.loft(cap(0), cap(0), 1.577, 1.604, recess, { soffit: true });
+    mass.loft(cap(0), cap(0.014), 1.604, 1.618, slate, { cap: true });
     for (const y of [0.238, 1.372, 1.535]) {
       band(...span(0.038, run), y, y + 0.042, 0.321, tires, 0.275);
       panel(...span(0.038, run - 0.067), y + 0.031, y + 0.042, recess, 0.322);
-      band(jamb - 0.033, jamb + 0.033, y - 0.045, y + 0.087, 0.356, recess, 0.224);
+      band(...span(run - 0.033, run), y - 0.045, y + 0.087, 0.356, recess, 0.224);
+      const bolts = y === 1.535 ? [y - 0.027] : [y - 0.027, y + 0.069];
+      for (const h of bolts) {
+        tube(mass, point(jamb - side * 0.033, 0.321), h,
+          point(jamb - side * 0.048, 0.321), h, 0.012, roofs[1], 0.011, 6);
+      }
       band(...span(run - 0.064, run), y - 0.01, y + 0.052, 0.336, tires, 0.256);
     }
     for (let j = 1; j < count; j++) {
       const t = mid + side * run * j / count;
-      band(t - 0.012, t + 0.012, 0.184, 1.631, 0.284, tires, 0.26);
+      band(t - 0.012, t + 0.012, 0.184, 1.577, 0.284, tires, 0.26);
     }
+  }
+}
+
+// Pair the planting with the outer lights, leaving the centre flags
+// and drain exposed. The troughs sit entirely behind the ironwork.
+function patioBeds(mass, shadows, street, { length: w, point, rect, band }) {
+  const shrub = drumShrubs(mass, 0.482);
+  for (const left of [true, false]) {
+    const l = left ? 0.35 : w - 1.73, r = l + 1.38;
+    const bed = inset => rect(l + inset, r - inset, -0.105 - inset, -0.765 + inset);
+    shadows.patch(0, street, 0, 0, [[bed(0.092), 0.62], [bed(0.018), 0.31], [bed(-0.14), 0]], 0.126);
+    mass.loft(bed(0.092), bed(0.092), 0.122, 0.166, recess);
+    mass.loft(bed(0.068), bed(0.018), 0.166, 0.491, roofs[1], { soffit: true });
+    // Slope the lip outwards and turn its inner face down to the soil.
+    mass.loft(bed(0), bed(0.008), 0.491, 0.544, cornice, { soffit: true });
+    mass.loft(bed(0.008), bed(0.052), 0.544, 0.552, cornice);
+    mass.loft(bed(0.056).reverse(), bed(0.052).reverse(), 0.521, 0.552, roofs[1]);
+    band(l + 0.035, r - 0.035, 0.491, 0.521, -0.14, FRONTAGE.bronze, -0.73);
+    const seed = left ? 3 : 8;
+    shrub(point(left ? l + 0.41 : r - 0.41, -0.435), 0.69, seed);
+    shrub(point(left ? r - 0.35 : l + 0.35, -0.435), 0.51, seed + 1);
   }
 }
 
@@ -128,12 +167,28 @@ export function vergeGarden(mass, shadows, at, street) {
       shadows.patch(0, street, 0, 0, [[lip, 0.42], [stone(-0.002, -0.081), 0]], 0.036);
     }
   }
+  const shrub = drumShrubs(mass, 0, shadows, street);
+  for (let i = 1; i < count; i++) {
+    const t = i / count;
+    const size = Math.min(0.9 + 0.14 * Math.sin(i * 3.7), (width(t) - 0.28) / 1.34);
+    shrub(edge(t, inner + 0.15 + size * 0.61), size, i);
+  }
+  // Stagger a low second row in the gaps, fading down to lawn level.
+  for (let i = 3; i < 11; i++) {
+    const t = (i + 0.5) / count;
+    const size = 0.44 + 0.27 * Math.sin((t - 0.25) * 2 * Math.PI);
+    shrub(edge(t, lawn(t) - 0.18 - size * 0.65), size, i + count);
+  }
+}
+
+function drumShrubs(mass, lift, shadows, street) {
   // Keep the crowns and their new growth in the same opaque batch.
   // The lower leaves stay shaded even outside the live shadow map.
   const greens = leafTints.map(tone => new Color(tone));
   const shoots = greens.map(tone => tone.clone().lerp(new Color(theatreBlock), 0.16));
-  function shrub([x, z], size, seed) {
-    shadows.disc(x, street, z, 0.31 * size, 0.74 * size, 0.57, 10, 0.038);
+  return function shrub([x, z], size, seed) {
+    // Only the verge needs individual shadows. The raised beds shade the flags.
+    shadows?.disc(x, street, z, 0.31 * size, 0.74 * size, 0.57, 10, 0.038);
     for (let j = 0; j < 4; j++) {
       const a = seed + j * 2.09, spread = j ? 0.29 * size : 0;
       const cx = x + spread * Math.cos(a), cz = z + spread * Math.sin(a);
@@ -146,7 +201,7 @@ export function vergeGarden(mass, shadows, at, street) {
         const reach = radius * r * (0.93 + 0.07 * Math.sin(k * 2.7 + a));
         const normal = new Vector3(u, slope, v).normalize();
         const tint = greens[4].clone().lerp(tone, y).multiplyScalar(0.58 + 0.39 * y + 0.13 * Math.sin(a + k * 5));
-        return () => mass._corner(cx + reach * u, 0.032 + (h - 0.032) * y, cz + reach * v,
+        return () => mass._corner(cx + reach * u, lift + 0.032 + (h - 0.032) * y, cz + reach * v,
           normal.x, normal.y, normal.z, tint);
       });
       const foot = crown(0.55, 0, -0.83, 0);
@@ -158,7 +213,7 @@ export function vergeGarden(mass, shadows, at, street) {
         foot[n](); waist[k](); waist[n]();
         waist[k](); shoulder[k](); shoulder[n]();
         waist[k](); shoulder[n](); waist[n]();
-        shoulder[k](); mass._corner(cx, h, cz, 0, 1, 0, tone); shoulder[n]();
+        shoulder[k](); mass._corner(cx, lift + h, cz, 0, 1, 0, tone); shoulder[n]();
       }
 
       // Stagger short sprays across the top and shoulder. Draw both
@@ -170,7 +225,7 @@ export function vergeGarden(mass, shadows, at, street) {
         const tip = shoots[(seed + j + k) % shoots.length];
         for (const side of [-1, 1]) {
           const vertex = (r, w, y) => new Vector3(cx + radius * (r * u - w * v),
-            base + y * rise, cz + radius * (r * v + w * u));
+            lift + base + y * rise, cz + radius * (r * v + w * u));
           const root = vertex(start, 0, 0);
           const edge = vertex(start + 0.24, side * 0.195, 0.52);
           const point = vertex(start + 0.45, side * 0.08, 1);
@@ -182,18 +237,7 @@ export function vergeGarden(mass, shadows, at, street) {
         }
       }
     }
-  }
-  for (let i = 1; i < count; i++) {
-    const t = i / count;
-    const size = Math.min(0.9 + 0.14 * Math.sin(i * 3.7), (width(t) - 0.28) / 1.34);
-    shrub(edge(t, inner + 0.15 + size * 0.61), size, i);
-  }
-  // Stagger a low second row in the gaps, fading down to lawn level.
-  for (let i = 3; i < 11; i++) {
-    const t = (i + 0.5) / count;
-    const size = 0.44 + 0.27 * Math.sin((t - 0.25) * 2 * Math.PI);
-    shrub(edge(t, lawn(t) - 0.18 - size * 0.65), size, i + count);
-  }
+  };
 }
 
 // The threshold is a straight chord behind a curved walk. Start each
