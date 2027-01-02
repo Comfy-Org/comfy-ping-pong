@@ -408,21 +408,19 @@ export function shopMonitor(mass, glass, bricks, f, base, top, tone, count, cuts
     band(l, r, base + 0.03, base + 0.18, 0.245, lintel);
     if (j === count) break;
     const x = u + pitch / 2, width = pitch - 0.76;
-    if (cuts) cuts.push(...monitorLight(mass, glass, bricks, f, x, width, base, top, tone, j));
-    else factoryLight(mass, glass, f, x, width, base + 0.34, top - base - 0.86, j, true);
+    cuts.push(...monitorLight(mass, glass, bricks, f, x, width, base, top, tone, j));
   }
 }
 
 export function upperLights(mass, glass, ring, base, top, id, bricks, tone, cuts) {
   const stepped = id === 407402631 || id === 407401767;
-  const piers = !!cuts || stepped;
   ring.forEach((p, i) => {
     cuts?.push(p);
     const f = span(mass, p, ring[(i + 1) % ring.length])?.wall;
     if (!f) return;
     const { length: w, band } = f;
     band(0, w, top - 0.26, top, 0.22, lintel, -0.14);
-    if (piers) {
+    if (cuts) {
       // The rectangular monitors have piers on every face.
       // Turn each projecting corner once, including the sill course.
       band(-0.21, 0, base, top - 0.26, 0.21, tone);
@@ -436,7 +434,7 @@ export function upperLights(mass, glass, ring, base, top, id, bricks, tone, cuts
     if (!stepped) band(0, w, top, top + 0.15, 0.28, slate, -0.18);
     if (w < 2.4) return;
     const n = Math.max(1, Math.round(w / 3.89));
-    if (piers) return shopMonitor(mass, glass, bricks, f, base, top, tone, n, cuts);
+    if (cuts) return shopMonitor(mass, glass, bricks, f, base, top, tone, n, cuts);
     for (let j = 0; j < n; j++) {
       const x = (j + 0.5) * w / n, width = w / n - 0.56, h = top - base - 0.86;
       if (glazedWorkshops.has(id)) {
