@@ -1,31 +1,18 @@
 import * as THREE from 'three';
 import { castStone, concreteDeep, coping, galleryShrubs, ribbed, flagColors, planterFinish } from '../materials.js';
 import { strips } from '../plan.js';
+import { BAYS as BUTTRESSES } from '../interiors/arenaEntrances.js';
 import { tuft } from '../props/MonticelloPlanters.js';
 import { Parts } from './parts.js';
 import { arenaPour, buttress, padStone, rimPanel } from './ArenaStone.js';
 import { arenaDome } from './ArenaDome.js';
 import { buildGallery } from './ArenaGallery.js';
 
-/** Norfolk Scope. The mapped circle is the drum inside the supports. */
-const BUTTRESSES = 24;
 // Keep the outer collector above the bearing and the upper lights.
 // The mapped glass line is outside the clear span of the shell.
 const SOFFIT = 12.6;
 const RIM_Y = SOFFIT + 1.34;
 const FOOT_R = 67;
-
-/** The middle of a ring of points, and how far out they are. */
-function circle(ring) {
-  let x = 0;
-  let z = 0;
-  for (const p of ring) (x += p[0]), (z += p[1]);
-  x /= ring.length;
-  z /= ring.length;
-  let r = 0;
-  for (const p of ring) r += Math.hypot(p[0] - x, p[1] - z);
-  return { x, z, r: r / ring.length };
-}
 
 // Bow the south beds to follow the glass. The ends draw in under the
 // forks so the whole section fits inside the old rectangular seat wall.
@@ -138,12 +125,11 @@ function galleryBed({ trim, beds, edges, leaves, flowers }, point, turn, radius,
 }
 
 /**
- * `footprint`: the arena's outline from the map ([x, z] points). Returns the group to add, with
+ * The drum uses the same circle as the entrances. Returns the group to add, with
  * `centre` ({ x, z }), `radius` (of the glass wall) and `colliders` (the feet of its struts: the
  * drum itself is the footprint, which Ground.js boxes like any other).
  */
-export function buildScopeArena(footprint, shadows) {
-  const { x: cx, z: cz, r: R } = circle(footprint);
+export function buildScopeArena({ x: cx, z: cz, r: R }, shadows) {
   const group = new THREE.Group();
   group.name = 'Scope Arena';
   // Set out the ring from the surveyed clear span and beam width

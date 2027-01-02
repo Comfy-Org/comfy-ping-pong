@@ -16,7 +16,8 @@ import {
   plazaTurf, poolMosaic, promenadeBrick, PROMENADE_TILE, ribbed, roofDeck, satinMetal, sidewalk, stairStone,
   streetBrick, terraceBrick, transitAluminium, travertine, water, yellow,
 } from './materials.js';
-import { building, plan, PLAZA, SCOPE_ARENA, CHRYSLER_HALL, EPWORTH, ANDREWS } from './plan.js';
+import { building, plan, PLAZA, EPWORTH, ANDREWS } from './plan.js';
+import { arenaDrum, hallFront } from './ScopeLayout.js';
 
 // The opal globes already share all reusable corners. Only the brass
 // bands gain vertex reuse beyond the iron standards' mid tier.
@@ -182,8 +183,6 @@ function plazaGardens(shadows, benches) {
 // captures, contact shadows and collision index. Keep their full geometry
 // anywhere the camera or the sun can see it.
 export function streetChunks(street, shadows, benches, mass) {
-  const arena = building(SCOPE_ARENA);
-  const hall = building(CHRYSLER_HALL);
   const church = building(EPWORTH);
   const school = building(ANDREWS);
   let parkHardware;
@@ -685,9 +684,9 @@ export function streetChunks(street, shadows, benches, mass) {
       chunkBounds(-80, -61, 75, 96)),
     hasGardens && plazaLayer('plaza-bands', 'Plaza bands', inlay, 1, arenaBounds),
     hasGardens && plazaLayer('pool-apron', 'Pool apron', terraceBrick, PAVER * 16, plazaBounds, entranceRanges),
-    (hasGardens || arena) && plazaLayer('plaza-stone', 'Plaza stone bands', entranceStone, 1, plazaBounds, entranceRanges),
-    (hasGardens || arena) && plazaLayer('plaza-joints', 'Plaza control joints', entranceInlay, 1, plazaBounds, entranceRanges),
-    arena && {
+    (hasGardens || arenaDrum) && plazaLayer('plaza-stone', 'Plaza stone bands', entranceStone, 1, plazaBounds, entranceRanges),
+    (hasGardens || arenaDrum) && plazaLayer('plaza-joints', 'Plaza control joints', entranceInlay, 1, plazaBounds, entranceRanges),
+    arenaDrum && {
       id: 'arena',
       // Split planting at gaps between beds and keep each canopy together.
       ...venueRanges(() => [
@@ -715,7 +714,7 @@ export function streetChunks(street, shadows, benches, mass) {
         // Leave the concourse and soffit in separate depth-sorted draws.
         // Trim the stairs and curved spans independently in both passes.
         [granite(), 4, 48], [concreteDeep(), 4, 36],
-      ], ({ buildScopeArena }) => buildScopeArena(arena.ring, shadows)),
+      ], ({ buildScopeArena }) => buildScopeArena(arenaDrum, shadows)),
       bounds: chunkBounds(-84, 55, -107, 32, -2, 36),
       load: loadDowntown,
     },
@@ -800,7 +799,7 @@ export function streetChunks(street, shadows, benches, mass) {
       bounds: chunkBounds(15, 67, 130, 158, -2, 12),
       load: loadDowntown,
     },
-    hall && {
+    hallFront && {
       id: 'hall',
       // The drapes and lining find every match in the adjacent face.
       // Hold the compact index from 12 m out to 4 m on return.
@@ -824,7 +823,7 @@ export function streetChunks(street, shadows, benches, mass) {
         [concreteDeep(), 10, 96],
         // Separate the roof hatches and vent banks from the ground-level trim.
         [coping(), 8, 48],
-      ], ({ buildChryslerHall }) => buildChryslerHall(hall.ring, shadows, benches)),
+      ], ({ buildChryslerHall }) => buildChryslerHall(hallFront, shadows, benches)),
       bounds: chunkBounds(47, 131, 30, 95, -2, 31),
       load: loadDowntown,
     },

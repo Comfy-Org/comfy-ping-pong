@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { castStone, concrete, concreteDeep, coping, travertine, hallDrape, hallScreenStone, granite, bowlLining, landingStone, stairStone } from '../materials.js';
-import { hallFrontage, hallStairs } from '../interiors/hallFrontage.js';
+import { hallStairs } from '../interiors/hallFrontage.js';
 import { Parts, casting, roofSheets } from './parts.js';
 import { STREET } from './Podium.js';
 import { stairSlab } from './PlazaSteps.js';
@@ -1378,12 +1378,9 @@ function arcadePaving(w, d, setback, poolCut, southCut, poolLine, sideLine) {
   return slabs.mesh(landingStone(), 'Chrysler Hall arcade paving', { keepIndex: true });
 }
 
-export function buildChryslerHall(footprint, shadows, benches) {
-  const xs = footprint.map((p) => p[0]);
-  const zs = footprint.map((p) => p[1]);
-  const [x0, x1, z0, z1] = [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)];
+export function buildChryslerHall(frontage, shadows, benches) {
+  const { box, x0, x1, z0, z1, cx: x, cz: z, sideBay: pitch, foyerW, foyerD, west } = frontage;
   const w = x1 - x0, d = z1 - z0;
-  const x = (x0 + x1) / 2, z = (z0 + z1) / 2;
   const group = new THREE.Group();
   group.name = 'Chrysler Hall';
   const stone = new Parts(), trim = new Parts(), shade = new Parts();
@@ -1394,7 +1391,6 @@ export function buildChryslerHall(footprint, shadows, benches) {
   const entryWidth = (d - 2 * inset) * 3 / 7;
   const panels = new Parts();
   const structure = { group, shade, trim, caps, stone, panels, cuts: new Map(), concrete: new Parts(), decks: new Parts() };
-  const pitch = (w - 2 * inset) / 9;
   const dockDepth = northDock(structure, facade, x0, x1, z0, pitch);
   // Set the flag course into the existing podium. Its top stays
   // exactly level with both flights and the recessed vestibules.
@@ -1413,7 +1409,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   // Only the west and south terraces meet plaza grade. Stop the
   // fade inside the platform on the two street-level elevations.
   shadows.pad(x - 3, 0, z + 3, w - 6, d - 6, 0, 5);
-  shadows.pad(x, FLOOR, z, w - 2 * setback, d - 2 * setback, 0, 6.2, 0.72);
+  shadows.pad(x, FLOOR, z, foyerW, foyerD, 0, 6.2, 0.72);
   shadows.pad(x1, STREET, z, 0.48, entryWidth, 0, 2.15, 0.52);
   shadows.pad(x1 + 1.18, STREET, z, 2.8, entryWidth - 2.6, 0, 1.94, 0.46);
   // Stepped podium with returns on both ends of the flight. The same
@@ -1478,7 +1474,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   bearings.sideGlass = [centre - x, sideSpan / 2];
   // Travertine at the corners and across the back frames the three glass
   // elevations. The central west bay has a ticket booth under the balcony.
-  const west = x0 + setback, height = PIER_H - FLOOR;
+  const height = PIER_H - FLOOR;
   const span = 5 * bearings.plazaPitch;
   // Measure both stone returns from the lower wall line.
   const projection = 0.62, shoulder = setback - projection;
@@ -1566,8 +1562,7 @@ export function buildChryslerHall(footprint, shadows, benches) {
   // after projecting the vertical cuts on the walls below.
   hallRoof(structure, { ...plan, stageInset }, shadows);
   group.add(panels.mesh(travertine(), 'Travertine screens and ticket windows'));
-  foyer(group, facade, shade, x, z, w - 2 * setback, d - 2 * setback, bearings.plazaPitch, lights);
-  const frontage = hallFrontage({ minX: x0, maxX: x1, minZ: z0, maxZ: z1 });
+  foyer(group, facade, shade, x, z, foyerW, foyerD, bearings.plazaPitch, lights);
   stairScreens(group, hallStairs(frontage));
   group.add(hallRailings(facade, shadows, {
     x0, x1, z0, z1, inset, floor: FLOOR, gallery: GALLERY, rail, span, west: wing, bearings,
@@ -1579,5 +1574,5 @@ export function buildChryslerHall(footprint, shadows, benches) {
   group.add(stone.mesh(concrete(), 'Fascia and gallery beams'),
     shade.mesh(concreteDeep(), 'Podium and stage house'), trim.mesh(granite(), 'Recessed courses'), caps.mesh(coping(), 'Roof coping'));
   const galleryView = new THREE.Vector3(wing, GALLERY + 2.3, z);
-  return { group, galleryView, box: { minX: x0, maxX: x1, minZ: z0, maxZ: z1 }, top: STAGE_TOP, groundAt, reflect, colliders };
+  return { group, galleryView, box, top: STAGE_TOP, groundAt, reflect, colliders };
 }
