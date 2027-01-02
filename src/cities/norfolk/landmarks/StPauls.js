@@ -76,11 +76,23 @@ function portal(mass, bricks, glass, f) {
     for (const lip of [a, a + 0.318]) band(lip, lip + 0.022, 0.045, 2.78, 0.142, silver, 0.038);
     band(a, a + 0.34, 2.49, 2.535, 0.155, slate, 0.08);
 
-    // Dark metal wall lanterns flank the opening, clear of the path.
+    // The cage sits on a narrow wall plate. Keep its curved face
+    // inside the old lantern projection and clear of the metal jamb.
     const light = x + sign * 2.11;
-    band(light - 0.095, light + 0.095, 1.63, 2.18, 0.09, tires);
-    band(light - 0.064, light + 0.064, 1.72, 2.09, 0.154, FRONTAGE.lintel, 0.09);
-    for (const y of [1.66, 1.89, 2.09]) band(light - 0.103, light + 0.103, y, y + 0.052, 0.18, tires, 0.08);
+    band(light - 0.091, light + 0.091, 1.63, 2.18, 0.061, tires);
+    const lens = radius => Array.from({ length: 10 }, (_, k) => {
+      const angle = k * Math.PI / 5;
+      return point(light + radius * Math.cos(angle), 0.104 - radius * Math.sin(angle));
+    });
+    mass.loft(lens(0.056), lens(0.056), 1.697, 2.113, FRONTAGE.lintel);
+    for (const y of [1.665, 1.891, 2.113]) {
+      mass.loft(lens(0.076), lens(0.076), y, y + 0.032, tires, { cap: true, soffit: true });
+    }
+    for (const dx of [-0.062, 0, 0.062]) {
+      const depth = dx ? 0.137 : 0.171;
+      band(light + dx - 0.009, light + dx + 0.009, 1.695, 2.115, depth, tires, depth - 0.018);
+    }
+    mass.loft(lens(0.076), lens(0.046), 2.145, 2.18, slate, { cap: true });
   }
 
   // Cut the brick arch and the metal head to concentric circular
@@ -162,7 +174,13 @@ function courtWall(mass, bricks, glass, f, tone, index, centre = false) {
       // Raked bands in the lighter ground storey stop at each opening.
       for (let i = 1; i <= 5; i++) {
         const line = i * 0.586;
-        if (line > y && line < h) f.panel(l, r, line, line + 0.032, masonry[2], 0.032);
+        if (line <= y || line >= h) continue;
+        if (frontage) {
+          // A shadow under the upper arris and a sunlit lower bevel
+          // distinguish the widely spaced bands from the mortar.
+          f.panel(l, r, line, line + 0.016, FRONTAGE.brick[1], 0.026, masonry[2]);
+          f.panel(l, r, line + 0.016, line + 0.044, masonry[2], 0.026, bronze);
+        } else f.panel(l, r, line, line + 0.032, masonry[2], 0.032);
       }
     }
     brickFace(bricks, point(l), point(r), h, color, y, { offset: l, rise: y });
@@ -177,11 +195,17 @@ function courtWall(mass, bricks, glass, f, tone, index, centre = false) {
     // The triple sash sits farther back in the recessed central bay.
     const recess = framed ? (panes === 3 ? 0.42 : 0.29) : (panes === 3 ? 0.29 : 0.19);
     band(l, r, sill, head, -recess, tires, back);
+    // On the boulevard the ground-floor sash has a high transom.
+    // The narrow opening light sits below the rail upstairs.
+    const transom = frontage && sill < pitch;
+    const rail = transom ? head - 0.57 : sill + 0.5;
     const step = (r - l) / panes;
     for (let i = 0; i < panes; i++) {
       const a = point(l + step * i + 0.046), b = point(l + step * (i + 1) - 0.046);
-      glass.panel(a, b, sill + 0.06, sill + 0.51, windows[3], 0.02 - recess, windows[1]);
-      glass.panel(a, b, sill + 0.57, head - 0.06, windows[(seed + i) % 3], 0.02 - recess, sky);
+      const tint = windows[(seed + i) % 3];
+      glass.panel(a, b, sill + 0.06, rail + 0.01, transom ? tint : windows[3],
+        0.02 - recess, transom ? sky : windows[1]);
+      glass.panel(a, b, rail + 0.07, head - 0.06, transom ? windows[3] : tint, 0.02 - recess, sky);
     }
     if (framed) {
       // Carry the bond around the jambs. Outer sash, meeting rail and
@@ -195,7 +219,7 @@ function courtWall(mass, bricks, glass, f, tone, index, centre = false) {
         const t = l + i * step;
         band(Math.max(l, t - 0.055), Math.min(r, t + 0.055), sill, head, 0.112 - recess, tires, -recess);
       }
-      for (const y of [sill, sill + 0.5, head - 0.07]) {
+      for (const y of [sill, rail, head - 0.07]) {
         band(l, r, y, y + 0.07, 0.086 - recess, tires, -recess);
       }
       // A folded drip under the soldier course and a projecting

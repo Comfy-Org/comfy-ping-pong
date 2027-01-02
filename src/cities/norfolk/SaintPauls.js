@@ -1923,6 +1923,37 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
       const p = (u, t) => at(t, side * u);
       grass.shape([p(2.14, 0.16), p(18.01, 0.16), p(18.01, 2.16), p(17.43, 2.75),
         p(2.56, 2.75), p(2.14, 2.33)]);
+
+      // In front of the paired end windows, the foundation planting
+      // steps up to a single upright evergreen at the brick corner.
+      // Keep the bed between the splayed lawn edge and the patio flags.
+      const plot = (u, v) => point(x - side * 15.89 + u, 0.84 + v);
+      const bed = d => {
+        const a = 1.99 + d, b = 0.55 + d;
+        return [plot(-a, b - 0.22), plot(-a + 0.22, b), plot(a - 0.22, b), plot(a, b - 0.22),
+          plot(a, -b + 0.22), plot(a - 0.22, -b), plot(-a + 0.22, -b), plot(-a, -b + 0.22)];
+      };
+      mass.loft(bed(0), bed(-0.034), 0, 0.024, FRONTAGE.hotelGlass[0], { cap: true });
+      corners.shadows.patch(0, STREET, 0, 0, [[bed(-0.06), 0.44], [bed(0), 0.18], [bed(0.07), 0]], 0.026);
+      for (let k = 0; k < 5; k++) {
+        const upright = k === 4;
+        const u = side * (1.49 - k * 0.77), v = 0.085 * Math.cos(k * 2.6 + side);
+        const height = upright ? 1.31 : 0.51 + 0.09 * Math.sin(k * 2.2 + j);
+        const radius = upright ? 0.32 : 0.414;
+        const crown = scale => Array.from({ length: 9 }, (_, n) => {
+          const angle = n * Math.PI * 2 / 9 + k;
+          const r = radius * scale * (1 + 0.073 * Math.sin(3 * angle));
+          return plot(u + r * Math.cos(angle), v - r * Math.sin(angle));
+        });
+        const [cx, cz] = plot(u, v);
+        corners.shadows.disc(cx, STREET, cz, radius * 0.46, radius * 0.82, 0.58, 10, 0.028);
+        const waist = height * (upright ? 0.27 : 0.46), shoulder = height * 0.78;
+        const lower = crown(1), upper = crown(upright ? 0.68 : 0.88);
+        mass.loft(crown(0.58), lower, 0.024, waist, leafTints[4]);
+        mass.loft(lower, upper, waist, shoulder, leafTints[k % 2 ? 2 : 4]);
+        mass.loft(upper, crown(upright ? 0.21 : 0.52), shoulder, height,
+          leafTints[upright ? 2 : k % 2], { cap: true });
+      }
     }
     walks.shape([at(0, -2.08), at(0, 2.08), at(span + 0.38, 2.08), at(span + 0.38, -2.08)]);
     // Low foundation hedges stay beneath the sills. Break at each
@@ -1930,6 +1961,10 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
     for (const [l, r] of [[0.26, x - 2.36], [x + 2.36, length - 0.26]]) {
       // Keep the low ironwork within the old planting strip. Break
       // the clipped hedge into rounded crowns behind the pickets.
+      const mulch = d => [point(l + d, 1.03 - d), point(r - d, 1.03 - d),
+        point(r - d, 0.085 + d), point(l + d, 0.085 + d)];
+      mass.loft(mulch(0), mulch(0.024), 0, 0.021, FRONTAGE.hotelGlass[0], { cap: true });
+      corners.shadows.patch(0, STREET, 0, 0, [[mulch(0.12), 0.58], [mulch(0), 0.16], [mulch(-0.06), 0]], 0.023);
       const count = Math.ceil((r - l) / 0.87), step = (r - l) / count;
       for (let i = 0; i < count; i++) {
         const t = l + (i + 0.5) * step, top = 0.48 + 0.064 * Math.cos(t * 3);
@@ -1951,6 +1986,12 @@ function courtWalk({ roads, paths, buildings }, { walks, brick, grass, downtown,
         const t = l + 0.05 + (r - l - 0.1) * i / bays;
         bar(t - 0.037, t + 0.037, 0, 0.98, 0.037);
         bar(t - 0.049, t + 0.049, 0.98, 1.015, 0.049);
+        // Small ball finials above the square caps on the entry fence.
+        const finial = radius => Array.from({ length: 8 }, (_, k) =>
+          point(t + radius * Math.cos(k * Math.PI / 4), 0.92 - radius * Math.sin(k * Math.PI / 4)));
+        const rim = finial(0.046);
+        mass.loft(finial(0.023), rim, 1.015, 1.059, FRONTAGE.tires);
+        mass.loft(rim, finial(0.017), 1.059, 1.099, FRONTAGE.slate, { cap: true });
       }
       for (let i = 1; i < bays * 12; i++) {
         if (i % 12 === 0) continue;
