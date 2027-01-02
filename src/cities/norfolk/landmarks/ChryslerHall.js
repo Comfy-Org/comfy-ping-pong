@@ -71,7 +71,7 @@ function stairScreens(group, { flights, floor, rise, run }) {
     sheet.computeVertexNormals();
     cloth.add(sheet);
   }
-  group.add(cloth.mesh(hallDrape(), 'Pool entrance stair drapes'));
+  group.add(cloth.mesh(hallDrape(), 'Pool entrance stair drapes', { keepIndex: true }));
 }
 
 /** A warm auditorium core, a wraparound gallery and twin flights in
@@ -145,7 +145,7 @@ function foyer(group, facade, shade, x, z, w, d, bay, lights) {
       }
     }
   }
-  group.add(wood.mesh(bowlLining(), 'Auditorium lining'));
+  group.add(wood.mesh(bowlLining(), 'Auditorium lining', { keepIndex: true }));
 }
 
 // The four secondary exits have solid pale leaves, set back in the
